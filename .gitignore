@@ -2,3 +2,4 @@ module/out/
 dist/
 __pycache__/
 tests/emulator/out/
+selftest/out/
