@@ -1,6 +1,6 @@
 # Thor NPU unlock
 
-**Research, not a release.** The check below is ready. The unlock itself has not run on any Thor yet.
+**Research, not a release.** The check below is ready. The unlock works in an emulator with the Thor's own kernel, and has not run on any Thor yet.
 
 The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off at every boot. The goal is to let any owner switch it on:
 
@@ -27,7 +27,7 @@ The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off 
 | `scripts/thor-npu-check.sh` | The check |
 | `module/` | The kernel module that switches the NPU on, and its build (Android NDK only) |
 | `scripts/thor-npu-on.in.sh` | The switch-on script. `module/pack.py` puts the module inside it |
-| `tests/` | Checks of the built module that need no Thor |
+| `tests/` | Checks of the built module that need no Thor, one of them in an emulator |
 | `docs/FINDINGS.md` | How it works, what is proven and what is not, and the test plan |
 
 The module is GPL-2.0, as the kernel is.

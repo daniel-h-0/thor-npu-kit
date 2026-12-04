@@ -26,7 +26,7 @@ The kernel then never creates the device. Its driver, its signed firmware (`cdsp
 | Way back | Any restart | Writing the old image back. From a Thor that no longer boots: a PC and fastboot, **untested** |
 | After a firmware update | Works as long as Android 13's module interface is the same | Gone, and has to be made again for the new image |
 | Needed at every boot | Yes: run the script again, or a small app later | No |
-| State | **Never run** | Proven on one Thor since 2026-12-01 |
+| State | **Works in an emulator with the Thor's own kernel (2026-12-04). Never run on a Thor** | Proven on one Thor since 2026-12-01 |
 
 The Retroid Pocket 6 has a public unlock by the second kind of route ([rp6-npu-unlock](https://github.com/puzzled-pancake/rp6-npu-unlock)): a patched `dtbo` partition,
 flashed from a PC. It shows that Qualcomm's signed NPU firmware starts on these chips.
@@ -42,14 +42,16 @@ the Thor comes back without anybody having asked for a restart, the next run say
 
 ## Not known
 
-- Whether the module loads, and whether the driver accepts a device created this late. Both are testable without a Thor (below).
+- Whether Qualcomm's driver accepts a device created this late. The emulator does not have that driver, so only a Thor can tell.
 - How other units behave. The fault in the NPU may be different on each. A self-test that tells an owner is missing; it must not contain Qualcomm's own files.
 - What caused the three restarts of 2026-12-01 and 2026-12-02.
 - The Thor Lite. It has another chip, and nothing here is made for it.
 
 ## Test plan
 
-1. **Emulator.** The Thor's own kernel in QEMU on a PC, with a device tree that has the same switched-off entry: does the module load, refuse what it must refuse, and create the device?
+1. **Emulator: done, 2026-12-04, 12 of 12 as wanted.** `tests/emulator/run.py` starts the Thor's own kernel in QEMU with the same switched-off entry. The module loads, changes the entry and the
+   kernel creates the device. A second load, another chip, another status and a missing entry are refused with nothing changed. The check module changes nothing. Tried on two emulated processors,
+   one of them with pointer signing, branch protection and memory tags.
 2. **One Thor, module only.** `thor_npu_check.ko` (says what it finds, changes nothing, is not kept).
 3. **One Thor as it left the factory** (the stock boot image back for one test): the whole script, then FastRPC, then a game with frame generation.
 4. **Other owners:** the check script first, from as many firmware versions as possible. Then the unlock with a few volunteers.
