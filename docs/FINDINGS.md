@@ -1,0 +1,56 @@
+# Findings
+
+State of 2026-12-04. One Thor was looked at (firmware `Thor_V1.0.0.377_20260206`). It is rooted and has its NPU on by another method, so everything
+about a *stock* Thor below says where it comes from.
+
+## Why the NPU is off
+
+It is not AYN's doing. The chip (QCS8550, `QCS_KALAMAP-3-AC`) reports its NPU block as a "subset part": partly good (`/sys/devices/soc0/nsp` 0x1,
+`subset_parts` 8000). Because of that flag, the boot chain writes `status = "no"` into the device tree's entry `/soc/remoteproc-cdsp@32300000` at every boot.
+The kernel then never creates the device. Its driver, its signed firmware (`cdsp.mdt`), its memory and its power supplies are all on the device.
+
+## What a stock Thor already offers
+
+| Question | Answer | How sure |
+|---|---|---|
+| Root without rooting | AYN's `pservice` runs commands as root for any app that asks. "Run script as Root" in the settings uses it, and so does the app OdinTools | **Tested here:** a plain, non-root user got `uid=0(root)`, and the check ran that way from start to end |
+| Why that can load a kernel module | SELinux is permissive: AYN's "Force SELinux" switch is off by default. With it on, this would fail | Read here; that "off" is the default on a new Thor is an inference |
+| Bootloader | Unlocked here. LineageOS's official Thor guide flashes without an unlock step | Likely for every Thor; only matters for the fallback |
+| What the module calls | All four kernel functions are exported to modules, and their checksums were read from the vendor's own modules | Read here |
+
+## The routes
+
+| | Switch on at runtime (chosen) | Patch the boot partition (fallback) |
+|---|---|---|
+| What is changed | One word in the running kernel's memory | Four bytes in `vendor_boot` |
+| Way back | Any restart | Writing the old image back. From a Thor that no longer boots: a PC and fastboot, **untested** |
+| After a firmware update | Works as long as Android 13's module interface is the same | Gone, and has to be made again for the new image |
+| Needed at every boot | Yes: run the script again, or a small app later | No |
+| State | **Never run** | Proven on one Thor since 2026-12-01 |
+
+The Retroid Pocket 6 has a public unlock by the second kind of route ([rp6-npu-unlock](https://github.com/puzzled-pancake/rp6-npu-unlock)): a patched `dtbo` partition,
+flashed from a PC. It shows that Qualcomm's signed NPU firmware starts on these chips.
+
+## How the runtime route works
+
+1. `thor_npu.ko` looks up the entry and refuses unless it is exactly the expected one and says "no".
+2. It points that word at "ok" and asks the kernel to create the device. Qualcomm's own driver takes it from there.
+3. The script then starts the NPU's processor, with automatic recovery on and crash-dump mode off.
+
+**The known danger is step 3.** This kernel restarts the whole Thor when the NPU's firmware is refused. So the script writes a note to storage before it starts. If
+the Thor comes back without anybody having asked for a restart, the next run says so and stops, and only a second run goes on.
+
+## Not known
+
+- Whether the module loads, and whether the driver accepts a device created this late. Both are testable without a Thor (below).
+- How other units behave. The fault in the NPU may be different on each. A self-test that tells an owner is missing; it must not contain Qualcomm's own files.
+- What caused the three restarts of 2026-12-01 and 2026-12-02.
+- The Thor Lite. It has another chip, and nothing here is made for it.
+
+## Test plan
+
+1. **Emulator.** The Thor's own kernel in QEMU on a PC, with a device tree that has the same switched-off entry: does the module load, refuse what it must refuse, and create the device?
+2. **One Thor, module only.** `thor_npu_check.ko` (says what it finds, changes nothing, is not kept).
+3. **One Thor as it left the factory** (the stock boot image back for one test): the whole script, then FastRPC, then a game with frame generation.
+4. **Other owners:** the check script first, from as many firmware versions as possible. Then the unlock with a few volunteers.
+5. **Then** a small app: one button, and on again after a restart.
