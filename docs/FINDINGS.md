@@ -43,9 +43,27 @@ the Thor comes back without anybody having asked for a restart, the next run say
 ## Not known
 
 - Whether Qualcomm's driver accepts a device created this late. The emulator does not have that driver, so only a Thor can tell.
-- How other units behave. The fault in the NPU may be different on each. A self-test that tells an owner is missing; it must not contain Qualcomm's own files.
+- How other units behave. The fault in the NPU may be different on each. The self-test (below) tells an owner.
 - What caused the three restarts of 2026-12-01 and 2026-12-02.
 - The Thor Lite. It has another chip, and nothing here is made for it.
+
+## The self-test
+
+Run on one Thor on 2026-12-04, with the NPU switched on by its boot image. Three parts, each in a process of its own:
+
+| Part | What is compared | Result there |
+|---|---|---|
+| Vector unit and fast memory | The whole frame generation engine on made-up weights and computed pictures, against the answers of its code in Qualcomm's simulator (`selftest/exact`) | Exact: 560 million values at three speeds |
+| Frame generation | With the owner's own `Lossless.dll`: the frame between two known ones, against the true one; the time for 2x, 3x and 4x to 120 fps; 25 repeats | 36.6 dB (19.9 dB for the old frame again), 11 ms, 20 ms and 28 ms, always the same answer |
+| Tensor unit | Convolutions that only copy bytes, so that one answer is right. 8, 16, 24 and 32 channels | Exact up to 16. Above that about 1 value in 13,000 is wrong, in 3 or 6 fixed places, always by the same two bits |
+
+The last line is the fault that was known from this Thor, found again by an independent program, and by two versions of Qualcomm's software. So the test finds real faults.
+
+What the tensor test had to learn about the Thor's own system, which is where it gets Qualcomm's software (QNN) from:
+
+- It is version 2.0.1 of July 2022. Its function table is shorter than later ones (`selftest/qnn_abi.h`).
+- It does not know the Thor's chip number (603) and stops. The test process gets a private view in which the number is 519, the phone version of the same chip. Nothing outside it sees that.
+- It cannot build a convolution that also carries the optional parameters `dilation` and `group`.
 
 ## Test plan
 

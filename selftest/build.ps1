@@ -11,6 +11,6 @@ $engineSources = Get-ChildItem "$Engine\host\lsfg_npu_*.c" | Where-Object Name -
 if (-not $engineSources) { throw "no engine sources under $Engine\host" }
 # (-ffp-contract=off: the engine's parameters and this test's scene are defined bit for bit)
 & $cc --target=aarch64-linux-android33 -std=gnu11 -O2 -ffp-contract=off -fPIE -pie -s -Wall -Wextra -Wno-unused-parameter -I "$Engine\host" -I $PSScriptRoot `
-    -o "$out\thor-npu-test" "$PSScriptRoot\main.c" "$PSScriptRoot\frame.c" "$PSScriptRoot\tensor_unit.c" @engineSources -lz -lm -ldl
+    -o "$out\thor-npu-test" "$PSScriptRoot\main.c" "$PSScriptRoot\exact.c" "$PSScriptRoot\frame.c" "$PSScriptRoot\tensor_unit.c" @engineSources -lz -lm -ldl
 if ($LASTEXITCODE) { throw 'the build failed' }
 Get-FileHash "$out\thor-npu-test" | ForEach-Object { "$($_.Hash.Substring(0,16).ToLower())  $((Get-Item $_.Path).Length) bytes  thor-npu-test" }

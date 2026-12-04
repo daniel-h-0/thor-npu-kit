@@ -3,11 +3,15 @@
 // Three 3x3 convolutions in which every output byte is a plain copy of one input byte: of another channel and of a neighbouring pixel. There is nothing to round, so
 // exactly one answer is right, and every other one is the chip's doing. Each layer is compared with what it really got from the layer before, so a fault is counted
 // where it happens. Frame generation does not use this unit (the vector unit does that work: frame.c).
+#define _GNU_SOURCE
 #include <dlfcn.h>
+#include <errno.h>
+#include <sched.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mount.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -65,7 +69,7 @@ static int run(int c, result *r)
 {
     qnn_handle log = NULL, backend = NULL, context = NULL, graph = NULL;
     qnn_rc rc;
-    if (getenv("NPU_TEST_DEBUG")) F->log_create(on_log, 4, &log);
+    if (getenv("NPU_TEST_DEBUG")) F->log_create(on_log, atoi(getenv("NPU_TEST_DEBUG")), &log);
     if ((rc = F->backend_create(log, NULL, &backend))) return fail(r, 1, rc);
     if ((rc = F->context_create(backend, NULL, NULL, &context))) return fail(r, 2, rc);
     if ((rc = F->graph_create(context, "copy", NULL, &graph))) return fail(r, 3, rc);
@@ -73,7 +77,7 @@ static int run(int c, result *r)
     uint32_t dims[4] = {1, H, W, (uint32_t)c}, wdims[4] = {3, 3, (uint32_t)c, (uint32_t)c}, bdims[1] = {(uint32_t)c}, two[1] = {2}, pads[2] = {2, 2};
     static uint32_t ones[2] = {1, 1}, pad[4] = {1, 1, 1, 1};
     static const char *OUT[LAYERS] = {"layer1", "layer2", "layer3"}, *WN[LAYERS] = {"w1", "w2", "w3"}, *BN[LAYERS] = {"b1", "b2", "b3"}, *NN[LAYERS] = {"conv1", "conv2", "conv3"};
-    static const char *DN[LAYERS] = {"d1", "d2", "d3"}, *PN[LAYERS] = {"p1", "p2", "p3"}, *SN[LAYERS] = {"s1", "s2", "s3"};
+    static const char *PN[LAYERS] = {"p1", "p2", "p3"}, *SN[LAYERS] = {"s1", "s2", "s3"};
     const size_t n = (size_t)H * W * c;
     uint8_t *in = malloc(n), *got[LAYERS], *want = malloc(n);
     int32_t *bias = calloc((size_t)c, 4);
@@ -84,21 +88,20 @@ static int run(int c, result *r)
         copy_weights(w, l, c);
         got[l] = malloc(n);
         tout[l] = tensor(OUT[l], QNN_APP_READ, QNN_U8Q, 4, dims, NULL, 0);
-        qnn_tensor t[5] = {tensor(WN[l], QNN_STATIC, QNN_U8Q, 4, wdims, w, 9u * (uint32_t)(c * c)), tensor(BN[l], QNN_STATIC, QNN_S32Q, 1, bdims, bias, 4u * (uint32_t)c),
-                           tensor(DN[l], QNN_STATIC, QNN_U32, 1, two, ones, 8), tensor(PN[l], QNN_STATIC, QNN_U32, 2, pads, pad, 16), tensor(SN[l], QNN_STATIC, QNN_U32, 1, two, ones, 8)};
-        for (int i = 0; i < 5; i++) if ((rc = F->tensor_create_graph(graph, &t[i]))) return fail(r, 5, rc);
+        qnn_tensor t[4] = {tensor(WN[l], QNN_STATIC, QNN_U8Q, 4, wdims, w, 9u * (uint32_t)(c * c)), tensor(BN[l], QNN_STATIC, QNN_S32Q, 1, bdims, bias, 4u * (uint32_t)c),
+                           tensor(SN[l], QNN_STATIC, QNN_U32, 1, two, ones, 8), tensor(PN[l], QNN_STATIC, QNN_U32, 2, pads, pad, 16)};
+        for (int i = 0; i < 4; i++) if ((rc = F->tensor_create_graph(graph, &t[i]))) return fail(r, 5, rc);
         if ((rc = F->tensor_create_graph(graph, &tout[l]))) return fail(r, 6, rc);
         // arrays of tensors and parameters, at the distance this QNN has
-        uint8_t ins[3 * sizeof(qnn_tensor)] = {0}, outs[sizeof(qnn_tensor)] = {0}, params[4 * sizeof(qnn_param)] = {0};
+        uint8_t ins[3 * sizeof(qnn_tensor)] = {0}, outs[sizeof(qnn_tensor)] = {0}, params[2 * sizeof(qnn_param)] = {0};
         memcpy(ins, l ? &tout[l - 1] : &tin, T); memcpy(ins + T, &t[0], T); memcpy(ins + 2 * T, &t[1], T); memcpy(outs, &tout[l], T);
-        static const char *PNAME[4] = {"dilation", "pad_amount", "stride", "group"};
-        for (int i = 0; i < 4; i++) {
-            uint8_t *at = params + (size_t)i * QNN_PARAM_SIZE(T);
-            qnn_param p = {.type = i < 3, .name = PNAME[i]};
-            if (i < 3) memcpy(&p.u.tensor, &t[2 + i], T); else { p.u.scalar.data_type = QNN_U32; p.u.scalar.u32 = 1; }
-            memcpy(at, &p, QNN_PARAM_SIZE(T));
+        static const char *PNAME[2] = {"stride", "pad_amount"};   // (the 2022 version cannot build the layer when dilation and group are given too, at their defaults)
+        for (int i = 0; i < 2; i++) {
+            qnn_param p = {.type = 1, .name = PNAME[i]};
+            memcpy(&p.u.tensor, &t[2 + i], T);
+            memcpy(params + (size_t)i * QNN_PARAM_SIZE(T), &p, QNN_PARAM_SIZE(T));
         }
-        qnn_op op = {.version = 1, .name = NN[l], .package = "qti.aisw", .op = "Conv2d", .nparams = 4, .params = params, .nin = 3, .in = ins, .nout = 1, .out = outs};
+        qnn_op op = {.version = 1, .name = NN[l], .package = "qti.aisw", .op = "Conv2d", .nparams = 2, .params = params, .nin = 3, .in = ins, .nout = 1, .out = outs};
         if ((rc = F->graph_add_node(graph, op))) return fail(r, 7, rc);
     }
     if ((rc = F->graph_finalize(graph, NULL, NULL))) return fail(r, 8, rc);
@@ -134,8 +137,24 @@ static int run(int c, result *r)
 
 static const char *STEP[] = {"", "starting it", "opening the NPU", "making a network", "describing its input", "describing its weights", "describing its output", "adding a layer", "preparing the network", "running it"};
 
+// The QNN in the Thor's system is from 2022 and knows the chip only by its phone number, 519 (SM8550); the Thor's says 603 (QCS8550, the same NPU), and it stops at "Unknown SoC".
+// So this process, and nothing else, gets a view of the system in which that one file reads 519. It needs root, changes nothing and ends with the process.
+static int name_the_chip(const char *folder)
+{
+    static const char *ID = "/sys/devices/soc0/soc_id";
+    char id[16] = "", file[512];
+    FILE *f = fopen(ID, "r");
+    if (f) { if (!fgets(id, sizeof id, f)) id[0] = 0; fclose(f); }
+    if (atoi(id) != 603 && atoi(id) != 604) return 0;
+    snprintf(file, sizeof file, "%s/soc_id", folder);
+    if (!(f = fopen(file, "w"))) return -1;
+    fputs("519\n", f); fclose(f);
+    if (unshare(CLONE_NEWNS) || mount("none", "/", NULL, MS_REC | MS_PRIVATE, NULL)) return -1;   // (private first: what follows must not reach the others' view)
+    return mount(file, ID, NULL, MS_BIND, NULL);
+}
+
 // In a process of its own: a crash or a hang there is an answer too. 0: the result is complete
-static int in_child(const char *lib, int c, size_t size, result *r, int *signal)
+static int in_child(const char *folder, const char *lib, int c, size_t size, result *r, int *signal)
 {
     int p[2];
     memset(r, 0, sizeof *r); *signal = 0;
@@ -144,11 +163,13 @@ static int in_child(const char *lib, int c, size_t size, result *r, int *signal)
     pid_t pid = fork();
     if (!pid) {
         close(p[0]); alarm(90);
+        if (!freopen("/dev/null", "w", stdout)) _exit(1);   // (QNN writes lines of its own to the output)
+        if (name_the_chip(folder)) fprintf(stderr, "  (the chip could not be named for the old QNN: %s)\n", strerror(errno));
         const qnn_provider **list = NULL; uint32_t n = 0;
         void *h = dlopen(lib, RTLD_NOW);
         qnn_get_providers get = h ? (qnn_get_providers)dlsym(h, "QnnInterface_getProviders") : NULL;
         if (!get || get(&list, &n) || !n) { if (getenv("NPU_TEST_DEBUG")) fprintf(stderr, "%s\n", dlerror()); fail(r, 0, 0); }
-        else { F = &list[0]->f; T = size; run(c, r); }
+        else { static qnn_functions f; f = qnn_functions_of(list[0]); F = &f; T = size; run(c, r); }
         for (size_t at = 0; at < sizeof *r;) { ssize_t k = write(p[1], (char *)r + at, sizeof *r - at); if (k <= 0) break; at += (size_t)k; }
         _exit(0);
     }
@@ -163,7 +184,7 @@ static int in_child(const char *lib, int c, size_t size, result *r, int *signal)
     return -1;
 }
 
-int test_tensor_unit(void)
+int test_tensor_unit(const char *folder)
 {
     static const char *LIB = "libQnnHtp.so";
     void *h = dlopen(LIB, RTLD_NOW);
@@ -172,20 +193,21 @@ int test_tensor_unit(void)
     if (!get || get(&list, &n) || !n) { printf("  not tested: this firmware has no usable QNN (%s)\n", h ? "no interface" : dlerror()); return TEST_SKIPPED; }
     const uint32_t minor = list[0]->core[1];
     const char *id = "?";
-    if (list[0]->f.backend_build_id) list[0]->f.backend_build_id(&id);
+    qnn_functions f = qnn_functions_of(list[0]);
+    if (list[0]->core[0] == 2 && f.backend_build_id) f.backend_build_id(&id);
     printf("  with the system's own QNN, interface %u.%u.%u, %s\n", list[0]->core[0], minor, list[0]->core[2], id);
     if (list[0]->core[0] != 2) { printf("  not tested: that interface is not one this test knows\n"); return TEST_SKIPPED; }
 
     static const int WIDTHS[] = {8, 16, 24, 32};
-    size_t size = minor < 15 ? QNN_TENSOR_SIZE_1 : QNN_TENSOR_SIZE_2;
+    size_t size = minor < 14 ? QNN_TENSOR_SIZE_1 : QNN_TENSOR_SIZE_2;
     static result r;
     int bad = 0, sure = 0;
     for (unsigned i = 0; i < sizeof WIDTHS / sizeof *WIDTHS; i++) {
-        int c = WIDTHS[i], sig, e = in_child(LIB, c, size, &r, &sig);
+        int c = WIDTHS[i], sig, e = in_child(folder, LIB, c, size, &r, &sig);
         if (!sure && (e || r.rc)) {   // (the other size of the tensor structure, once)
             size_t other = size == QNN_TENSOR_SIZE_1 ? QNN_TENSOR_SIZE_2 : QNN_TENSOR_SIZE_1;
             static result r2; int sig2;
-            if (!in_child(LIB, c, other, &r2, &sig2) && !r2.rc) { r = r2; e = 0; size = other; }
+            if (!in_child(folder, LIB, c, other, &r2, &sig2) && !r2.rc) { r = r2; e = 0; size = other; }
         }
         if (e || r.rc) {
             if (e) printf("  %2d channels: the test ended by itself (signal %d)\n", c, sig);

@@ -66,3 +66,15 @@ typedef struct {
 
 typedef struct { uint32_t backend_id, pad; const char *name; uint32_t core[3], backend[3]; qnn_functions f; } qnn_provider;
 typedef qnn_rc (*qnn_get_providers)(const qnn_provider ***list, uint32_t *n);
+
+// The functions of the provider found, in the order above: interface 2.9 put two of them in between (backend_set_config and graph_create_sub), and the Thor's own system has 2.0.
+static inline qnn_functions qnn_functions_of(const qnn_provider *p)
+{
+    qnn_functions f;
+    void **to = (void **)&f, *const *from = (void *const *)&p->f;
+    for (size_t i = 0; i < sizeof f / sizeof *to; i++) {
+        int later = i == offsetof(qnn_functions, backend_set_config) / sizeof *to || i == offsetof(qnn_functions, graph_create_sub) / sizeof *to;
+        to[i] = later && p->core[1] < 9 ? NULL : *from++;
+    }
+    return f;
+}

@@ -1,6 +1,6 @@
 # Thor NPU unlock
 
-**Research, not a release.** The check below is ready. The unlock works in an emulator with the Thor's own kernel, and has not run on any Thor yet.
+**Research, not a release.** The check and the test below work. The unlock works in an emulator with the Thor's own kernel, and has not run on any Thor yet.
 
 The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off at every boot. The goal is to let any owner switch it on:
 
@@ -12,6 +12,31 @@ The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off 
 1. Copy `thor-npu-check.sh` onto the Thor.
 2. Open Settings, then the Thor settings, then **Run script as Root**, and pick the file.
 3. The answer is in `thor-npu-check.txt` beside it. It holds the model, the versions and the chip's type, and no serial number or account.
+
+## Test your NPU (once it is on)
+
+`thor-npu-test.sh` runs the same way and takes about a minute. It answers two questions separately, because these chips can be good for one and not for the other:
+
+1. **Can it do frame generation?** First it checks, to the last bit, the parts of the NPU that frame generation uses. If you put your own `Lossless.dll` (from
+   Lossless Scaling) beside the script, it then makes a frame between two real ones, measures it, and saves the three side by side as `thor-npu-test.png`.
+2. **Is there a fault anywhere else?** It checks the tensor unit, which AI models use and frame generation does not, and says how many values are wrong and where.
+
+The report is `thor-npu-test.txt`. On the one Thor tested so far:
+
+```
+1. Vector unit and fast memory (what frame generation uses)
+  at the highest speed: exact, all 120 answers (187 million values)
+2. Frame generation itself, with your own Lossless.dll
+  60 to 120 fps (2x): 11.3 ms of 16.7 ms a frame, longest 12.2: fast enough
+  the generated picture: 36.6 dB from the truth (the old frame shown again: 19.9 dB; more is better): good
+3. Tensor unit (what AI models use; frame generation does not)
+  16 channels: exact, all 56.6 million values
+  32 channels: 8969 of 113.2 million values WRONG (1 in 12626)
+
+ANSWER
+  Frame generation: WORKS on this NPU
+  AI models:        a fault in the tensor unit: their results can be slightly wrong
+```
 
 ## Before you want this
 
@@ -28,6 +53,7 @@ The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off 
 | `module/` | The kernel module that switches the NPU on, and its build (Android NDK only) |
 | `scripts/thor-npu-on.in.sh` | The switch-on script. `module/pack.py` puts the module inside it |
 | `tests/` | Checks of the built module that need no Thor, one of them in an emulator |
+| `selftest/` | The test. Nothing of Qualcomm's and nothing of Lossless Scaling's is in it |
 | `docs/FINDINGS.md` | How it works, what is proven and what is not, and the test plan |
 
-The module is GPL-2.0, as the kernel is.
+The module is GPL-2.0, as the kernel is. The test is GPL-3.0-or-later, as the frame generation engine in it is ([lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon)).

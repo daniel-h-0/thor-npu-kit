@@ -1,0 +1,25 @@
+"""dist/thor-npu-test.sh: the self-test as one file to pick.   python selftest/pack.py <libthorflow_skel.so of the engine's release>"""
+import base64
+import gzip
+import hashlib
+import io
+import sys
+import tarfile
+from pathlib import Path
+
+R = Path(__file__).resolve().parents[1]
+files = {"thor-npu-test": (R / "selftest/out/thor-npu-test").read_bytes(), "libthorflow_skel.so": Path(sys.argv[1]).read_bytes()}
+text = (R / "scripts/thor-npu-test.in.sh").read_text(encoding="utf-8")
+assert text.count("@SHA@") == 1 and "\r" not in text
+tar = io.BytesIO()
+with tarfile.open(fileobj=tar, mode="w", format=tarfile.USTAR_FORMAT) as t:
+    for name, data in files.items():
+        info = tarfile.TarInfo(name)
+        info.size, info.mode = len(data), 0o755
+        t.addfile(info, io.BytesIO(data))
+b = base64.b64encode(gzip.compress(tar.getvalue(), 9, mtime=0)).decode()
+text = text.replace("@SHA@", hashlib.sha256(b"".join(files.values())).hexdigest()) + "".join(f"#BIN {b[i:i + 1000]}\n" for i in range(0, len(b), 1000))
+(R / "dist").mkdir(exist_ok=True)
+out = R / "dist/thor-npu-test.sh"
+out.write_text(text, encoding="utf-8", newline="\n")
+print(hashlib.sha256(out.read_bytes()).hexdigest(), out.name, len(text), "bytes; the engine's library", hashlib.sha256(files["libthorflow_skel.so"]).hexdigest()[:16])

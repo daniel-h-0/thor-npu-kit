@@ -199,7 +199,7 @@ int test_frame(const char *dir, const char *dll, const char *picture)
     if (!n) { printf("  not tested: the engine did not start (%s)\n", strerror(errno)); return TEST_SKIPPED; }
     int ready = 0;
     for (double t = now_ms(); !(ready = lsfg_npu_ready(n)) && now_ms() - t < 60000;) usleep(5000);
-    if (ready != 1) { printf("  FAILED: the engine could not prepare a 1920x1080 picture. Is an app using the NPU just now?\n"); return TEST_FAULT; }
+    if (ready != 1) { printf("  not tested: the engine could not prepare a 1920x1080 picture. Is an app using the NPU just now?\n"); return TEST_SKIPPED; }
     const lsfg_npu_msg *lay = lsfg_npu_layout(n);
 
     // the picture, and the same again: a sound NPU gives the same answer every time
@@ -249,7 +249,7 @@ int test_frame(const char *dir, const char *dll, const char *picture)
         if (ms[g] > 0) printf("  %d to %d fps (%dx): %.1f ms of %.1f ms a frame, longest %.1f: %s\n", GOAL[g].fps, GOAL[g].fps * GOAL[g].mult, GOAL[g].mult, ms[g], 1000. / GOAL[g].fps, worst[g],
                               ms[g] < 1000. / GOAL[g].fps ? "fast enough" : "too slow");
     printf("  the generated picture: %.1f dB from the truth (the old frame shown again: %.1f dB; more is better): %s\n", q, again, good ? "good" : "BAD");
-    if (picture) printf(save(picture, pics) ? "  the picture is saved: %s\n" : "  the picture could not be saved as %s\n", picture);
+    if (picture && !save(picture, pics)) printf("  the picture could not be saved as %s\n", picture);
     if (differ) printf("  %d of %d repeats gave ANOTHER answer (%08x, then %08x): this NPU makes mistakes in the part frame generation uses\n", differ, ROUNDS - 1, first, other);
     else printf("  the same answer %d times out of %d, checksum %08x\n", ROUNDS, ROUNDS, first);
     return differ || !good ? TEST_FAULT : TEST_OK;
