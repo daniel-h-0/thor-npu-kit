@@ -59,6 +59,11 @@ Run on one Thor on 2026-12-04, with the NPU switched on by its boot image. Three
 
 The last line is the fault that was known from this Thor, found again by an independent program, and by two versions of Qualcomm's software. So the test finds real faults.
 
+Started by a plain user through AYN's root service, as another owner does it, on 2026-12-04: the same answers with nothing else on the NPU, with another program holding
+the NPU open (an idle frame generation service, which went on undisturbed), and without any `Lossless.dll`. A second tap while the first run is at work does nothing.
+That service reads one line of a script's output and then closes the pipe, and the next line printed ends the script. The first version of the test died of it with an empty report.
+So the test and the switch-on script start themselves again on their own and write to their report only. (For the switch-on script this has not been run on a Thor.)
+
 What the tensor test had to learn about the Thor's own system, which is where it gets Qualcomm's software (QNN) from:
 
 - It is version 2.0.1 of July 2022. Its function table is shorter than later ones (`selftest/qnn_abi.h`).

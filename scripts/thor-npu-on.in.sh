@@ -6,6 +6,11 @@
 # Nothing is written to any boot partition. It loads a small module into the running kernel (module/thor_npu.c) and starts the
 # NPU's processor. If anything goes wrong, the worst case is that the Thor restarts, and after a restart it is as it was.
 # Run it from the Thor's settings: Run script as Root. It writes what happened to thor-npu-on.txt beside this file.
+[ "$(id -u)" = 0 ] || { echo "Run this from the Thor's settings: Run script as Root"; exit 1; }
+# AYN's root service reads one line of a script's output and then closes the pipe, which ends a script that prints more: so the work runs on its own
+[ -t 1 ] || [ "$1" = run ] || { setsid sh "$0" run < /dev/null > /dev/null 2>&1 & exit 0; }
+mkdir /dev/thor-npu-on 2>/dev/null || exit 0   # (a second tap while the first one is still at work; /dev is empty again after a restart)
+trap 'rmdir /dev/thor-npu-on' EXIT
 H=/data/local/thor-npu            # its own folder: the module, and a note of the last start
 here=$(dirname "$0"); out=""
 for d in "$here" /sdcard/Download /data/media/0/Download; do
@@ -15,7 +20,6 @@ say() { echo "$*"; [ -n "$out" ] && echo "$*" >> "$out"; }
 stop() { say "NOT ON: $*"; exit 1; }
 cdsp() { for q in /sys/class/remoteproc/remoteproc*; do case "$(cat $q/name 2>/dev/null)" in 32300000.*) echo $q ;; esac; done | head -n 1; }
 
-[ "$(id -u)" = 0 ] || { echo "Run this from the Thor's settings: Run script as Root"; exit 1; }
 [ "$(getprop ro.product.model)" = "AYN Thor" ] || stop "this is not an AYN Thor"
 case "$(uname -r)" in 5.15.*android13-8*) ;; *) stop "this firmware's kernel ($(uname -r)) is not the one this is made for" ;; esac
 [ "$(getenforce)" = Enforcing ] && stop "\"Force SELinux\" is on in the Thor's settings. Switch it off there and run this again"

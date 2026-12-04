@@ -18,7 +18,7 @@ The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off 
 `thor-npu-test.sh` runs the same way and takes about a minute. It answers two questions separately, because these chips can be good for one and not for the other:
 
 1. **Can it do frame generation?** First it checks, to the last bit, the parts of the NPU that frame generation uses. If you put your own `Lossless.dll` (from
-   Lossless Scaling) beside the script, it then makes a frame between two real ones, measures it, and saves the three side by side as `thor-npu-test.png`.
+   Lossless Scaling) beside the script or in the Download folder, it then makes a frame between two real ones, measures it, and saves the three side by side as `thor-npu-test.png`.
 2. **Is there a fault anywhere else?** It checks the tensor unit, which AI models use and frame generation does not, and says how many values are wrong and where.
 
 The report is `thor-npu-test.txt`. On the one Thor tested so far:
