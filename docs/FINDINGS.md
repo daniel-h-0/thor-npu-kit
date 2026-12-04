@@ -13,7 +13,7 @@ The kernel then never creates the device. Its driver, its signed firmware (`cdsp
 
 | Question | Answer | How sure |
 |---|---|---|
-| Root without rooting | AYN's `pservice` runs commands as root for any app that asks. "Run script as Root" in the settings uses it, and so does the app OdinTools | **Tested here:** a plain, non-root user got `uid=0(root)`, and the check ran that way from start to end |
+| Root without rooting | AYN's `pservice` runs commands as root for any app that asks. "Run script as Root" in the settings uses it, and so does the app OdinTools | **Tested here:** a plain, non-root user got `uid=0(root)`, and the check ran that way from start to end. (From a command line it takes a small Java program through `app_process`: `service call` does not reach this service) |
 | Why that can load a kernel module | SELinux is permissive: AYN's "Force SELinux" switch is off by default. With it on, this would fail | Read here; that "off" is the default on a new Thor is an inference |
 | Bootloader | Unlocked here. LineageOS's official Thor guide flashes without an unlock step | Likely for every Thor; only matters for the fallback |
 | What the module calls | All four kernel functions are exported to modules, and their checksums were read from the vendor's own modules | Read here |

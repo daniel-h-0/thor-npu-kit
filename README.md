@@ -53,7 +53,7 @@ ANSWER
 | `module/` | The kernel module that switches the NPU on, and its build (Android NDK only) |
 | `scripts/thor-npu-on.in.sh` | The switch-on script. `module/pack.py` puts the module inside it |
 | `tests/` | Checks of the built module that need no Thor, one of them in an emulator |
-| `selftest/` | The test. Nothing of Qualcomm's and nothing of Lossless Scaling's is in it |
+| `selftest/` | The test. No file of Qualcomm's and nothing of Lossless Scaling's is in it. It calls the copy of Qualcomm's QNN that is part of the Thor's own system, through a description of that interface written by hand (`qnn_abi.h`) |
 | `docs/FINDINGS.md` | How it works, what is proven and what is not, and the test plan |
 
 The module is GPL-2.0, as the kernel is. The test is GPL-3.0-or-later, as the frame generation engine in it is ([lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon)).

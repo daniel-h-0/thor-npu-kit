@@ -66,13 +66,13 @@ int test_exact(const char *folder)
     for (unsigned s = 0; s < sizeof SPEED / sizeof *SPEED; s++) {
         int wrong[EXACT_SUMS][3] = {{0}}, total = 0, same = 1;
         uint32_t first[EXACT_SUMS][3] = {{0}};
-        lsfg_npu_engine_set_power(e, SPEED[s].corner, 0);
+        const char *speed = lsfg_npu_engine_set_power(e, SPEED[s].corner, 0) ? "default (another could not be set)" : SPEED[s].name;
         for (int r = 0; r < ROUNDS; r++)
             for (int n = 0; n < EXACT_FRAMES; n++) {
                 int64_t st[TFF_ST_N] = {0};
                 memset(out, 0xa5, 3 * (no + 128));
                 rc = lsfg_npu_engine_frame(e, mips[n], outs, NULL, NULL, n ? 0 : TFR_RESET, st);
-                if (rc) { printf("  FAILED: the NPU stopped answering at the %s speed (error %d)\n", SPEED[s].name, rc); lsfg_npu_engine_close(e); return TEST_FAULT; }
+                if (rc) { printf("  FAILED: the NPU stopped answering at the %s speed (error %d)\n", speed, rc); lsfg_npu_engine_close(e); return TEST_FAULT; }
                 if (!n) continue;
                 for (int i = 0; i < 3; i++) {
                     const uint32_t c = (uint32_t)crc32(0, outs[i], (uInt)no);
@@ -82,9 +82,9 @@ int test_exact(const char *folder)
                     total++;
                 }
             }
-        if (!total) { printf("  at the %s speed: exact, all %d answers (%.0f million values)\n", SPEED[s].name, ROUNDS * EXACT_SUMS, ROUNDS * EXACT_SUMS * 3.0 * (double)(no / 2) / 1e6); continue; }
+        if (!total) { printf("  at the %s speed: exact, all %d answers (%.0f million values)\n", speed, ROUNDS * EXACT_SUMS, ROUNDS * EXACT_SUMS * 3.0 * (double)(no / 2) / 1e6); continue; }
         bad = 1;
-        printf("  at the %s speed: %d of %d pictures WRONG%s\n", SPEED[s].name, total, ROUNDS * EXACT_SUMS * 3, same ? ", in the same way every time" : "");
+        printf("  at the %s speed: %d of %d pictures WRONG%s\n", speed, total, ROUNDS * EXACT_SUMS * 3, same ? ", in the same way every time" : "");
         for (int n = 0; n < EXACT_SUMS; n++) for (int i = 0; i < 3; i++) if (wrong[n][i]) printf("      frame %d, picture %d: %d of %d times\n", n + 1, i + 1, wrong[n][i], ROUNDS);
     }
     lsfg_npu_engine_close(e);

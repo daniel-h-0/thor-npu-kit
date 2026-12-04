@@ -35,10 +35,14 @@ def main() -> int:
     here = Path(__file__).resolve().parent
     work.mkdir(parents=True, exist_ok=True)
 
-    def no_owner_files(event, args):   # (the proof that no number below comes from Lossless.dll: nothing of it is ever opened)
+    private, mine, seen = str(root / "staging").lower(), str(work).lower(), set()
+
+    def no_owner_files(event, args):   # (the proof that no number below comes from Lossless.dll: of everything kept out of the repository, only this run's own folder is opened)
         if event == "open" and isinstance(args[0], (str, os.PathLike)):
-            q = str(args[0]).lower().replace("\\", "/")
-            if "staging/lsfg" in q or q.endswith(".dll") and "lossless" in q:
+            q = os.path.abspath(os.fspath(args[0])).lower()
+            if q.startswith(mine):
+                seen.add(os.path.relpath(q, mine))
+            elif q.startswith(private) or q.endswith((".dll", ".spv")):
                 raise RuntimeError(f"{args[0]} is not to be read here")
     sys.addaudithook(no_owner_files)
     flow, lsfg = root / "tools/thor-npu/flow", root / "tools/thor-npu/lsfg"
@@ -86,6 +90,7 @@ def main() -> int:
                                  f"enum {{ EXACT_W = {W}, EXACT_H = {H}, EXACT_FRAMES = {FRAMES}, EXACT_SUMS = {len(rows)} }};\n"
                                  "static const uint32_t EXACT[EXACT_SUMS][3] = {\n" + "\n".join(rows) + "\n};\n", encoding="utf-8", newline="\n")
     print((here / "sums.h").read_text(encoding="utf-8"))
+    print("opened outside the repository:", ", ".join(sorted(seen)))
     return 0
 
 
