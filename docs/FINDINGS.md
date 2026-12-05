@@ -75,7 +75,10 @@ What the tensor test had to learn about the Thor's own system, which is where it
 1. **Emulator: done, 2026-12-04, 12 of 12 as wanted.** `tests/emulator/run.py` starts the Thor's own kernel in QEMU with the same switched-off entry. The module loads, changes the entry and the
    kernel creates the device. A second load, another chip, another status and a missing entry are refused with nothing changed. The check module changes nothing. Tried on two emulated processors,
    one of them with pointer signing, branch protection and memory tags.
-2. **One Thor, module only.** `thor_npu_check.ko` (says what it finds, changes nothing, is not kept).
+2. **One Thor, check module only: done, 2026-12-04.** `thor_npu_check.ko`, loaded once through AYN's root service while the NPU was in use. The Thor's kernel (firmware 1.0.0.377) accepted the
+   module and ran it, so its form, its checksums and its control-flow check are right there too. It answered "this device has no /soc/remoteproc-cdsp@32300000: nothing done" and was not kept. That is
+   the right answer on this Thor: its boot image was changed to switch the NPU on, and the entry has another name there (`remoteproc_cdsp`). Nothing else changed and the NPU service went on.
+   What it cannot show is a Thor with the entry switched off: that is step 3.
 3. **One Thor as it left the factory** (the stock boot image back for one test): the whole script, then FastRPC, then a game with frame generation.
 4. **Other owners:** the check script first, from as many firmware versions as possible. Then the unlock with a few volunteers.
 5. **Then** a small app: one button, and on again after a restart.
