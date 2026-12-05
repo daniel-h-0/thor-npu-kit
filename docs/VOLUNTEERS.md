@@ -3,7 +3,8 @@
 The AYN Thor's chip has an NPU, a processor made for AI work, and the Thor switches it off at every start. The chip comes marked as having a partly good
 NPU. This project is working on a way for any owner to switch it on, without rooting, without a PC and without flashing anything, for things like
 frame generation. It has worked on one Thor, started through AYN's root service, the one behind the Thor's own "Run script as Root". That Thor is
-rooted and most tests were driven from a PC; the check below also ran from that menu there. A Thor without root has not tried any of it yet.
+rooted and most tests were driven from a PC; the check, the switch-on and the self-test also ran from that menu there, with the NPU switched off at
+the start as on any Thor. A Thor without root has not tried any of it yet.
 
 Before anything is handed out, it has to know how other Thors look. That is what this check is for.
 
@@ -19,7 +20,8 @@ You need an AYN Thor. The Thor Lite has another chip, and this is not for it. Yo
 2. Open **Thor settings** (AYN's own settings app), choose **Run script as Root**, and pick `thor-npu-check.sh`.
 3. The Thor asks whether to run it, and warns that you should only run scripts you trust. This one only reads. It is a short text file, and you can
    read it before you run it: the lines starting with `#: ` are the check itself. Confirm.
-4. A few seconds later, `thor-npu-check.txt` is in the Download folder.
+4. A window opens and shows the file's lines going past (most of them start with `#`), and it closes by itself when they have all been sent. That
+   window does not show the answer. The answer is `thor-npu-check.txt`, which is in the Download folder a few seconds later: open it with the Files app.
 
 Please send back the whole text of `thor-npu-check.txt`.
 

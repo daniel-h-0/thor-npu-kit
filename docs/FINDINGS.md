@@ -27,7 +27,7 @@ The kernel then never creates the device. Its driver, its signed firmware (`cdsp
 | Way back | Any restart | Writing the old image back. From a Thor that no longer boots: a PC and fastboot, **untested** |
 | After a firmware update | Works as long as Android 13's module interface is the same | Gone, and has to be made again for the new image |
 | Needed at every boot | Yes: run the script again, or a small app later | No |
-| State | **Works on one Thor with its NPU switched off by the boot chain (2026-12-05), started from a PC through AYN's root service as whole files.** The packed builds also run when fed line by line as the Thor settings menu does, and the packed check ran from the menu itself, picked there by the owner (below). Also in an emulator with the Thor's own kernel | Proven on one Thor since 2026-12-01 |
+| State | **Works on one Thor with its NPU switched off by the boot chain (2026-12-05): started from a PC through AYN's root service as whole files, and again from the Thor settings menu itself, where the owner picked the check, the switch-on script and the self-test (below).** The packed builds also run when fed line by line as the menu does. Also in an emulator with the Thor's own kernel | Proven on one Thor since 2026-12-01 |
 
 The Retroid Pocket 6 has a public unlock by the second kind of route ([rp6-npu-unlock](https://github.com/puzzled-pancake/rp6-npu-unlock)): a patched `dtbo` partition,
 flashed from a PC. It shows that Qualcomm's signed NPU firmware starts on these chips.
@@ -140,8 +140,27 @@ afterwards, the root service was not restarted, and the audit of `/data/adb` aft
 script as Root and confirmed. Its whole report was in the Download folder at 20:22:58Z, an ordinary file of that folder (mode 664, the folder's owner),
 saying it was started as root in the root service's own context. It answered "this Thor's NPU is switched on already", which was right: that Thor's
 own boot had started it. The check left nothing behind (no folder under `/dev`, no process), the root service was not restarted (it had run since the
-boot), and the audit of `/data/adb` afterwards found nothing to repair. The switch-on script and the self-test were not started from the menu; their
-launcher is the same line with another hash. Not done: a switch-on started from the menu on a Thor whose NPU is off.
+boot), and the audit of `/data/adb` afterwards found nothing to repair.
+
+**The whole unlock from the menu, with the NPU switched off, 2026-12-05 at 22:04Z.** The Thor was booted once with `thor_npu.py`'s `base` image (the
+owner's word, given in this session: "Yes, I'll tap"): its NPU entry is the factory one, the boot chain wrote "no" into it, and the guarded boot start of
+that Thor's own NPU work found no NPU processor and started nothing. Three minutes into that boot, with the crash recorder running, the owner picked
+the three packed files in Thor settings → Run script as Root, one after the other, each in the Download folder:
+
+- the check (22:04:22Z): "this Thor has a switched-off NPU, and the unlock is made for exactly this" (the unlock's module fits this kernel: yes);
+- the switch-on script (22:04:38Z): "ON: the NPU is on until the next restart". The kernel created `32300000.remoteproc-cdsp`, Qualcomm's driver loaded
+  the signed firmware, FastRPC opened its channel to the NPU, and the loader attached late and started nothing; `thor_npu` was loaded, nothing else;
+- the self-test (22:05:13Z), with the owner's `Lossless.dll` from the Download folder: the vector unit exact at all three speeds, 11.5, 19.9 and 28.2 ms
+  for 2x, 3x and 4x to 120 fps, 36.6 dB, the same picture checksum `d4dfc9c6` as every run before, and the tensor unit wrong in the same six places
+  (8781 of 113.2 million values at 32 channels).
+
+No restart, and nothing in the kernel's log beyond what a normal NPU start prints. Each report was an ordinary file of the Download folder when its
+script was done. Then the cDSP was stopped and the NPU image put back with the one-shot boot guard, with a second restart (both restarts after the audit
+of `/data/adb`, which found nothing to repair).
+
+What the owner sees: the menu opens a window that shows each line as it sends it (here mostly the long `#BIN` lines of the payload, scrolling past) and
+closes by itself when it has sent the last one. That window never shows the answer: the answer is only in the report in the Download folder. The owner
+said so ("closes on completion too so no idea re: ON etc"), and the pages for owners now say where to look.
 
 ## Test plan
 
@@ -167,14 +186,16 @@ launcher is the same line with another hash. Not done: a switch-on started from 
      11.3, 19.6 and 27.8 before).
 
    No restart, and nothing in the kernel's log beyond what a normal NPU start prints. Then the cDSP was stopped and the Thor's own boot image put back, with a second restart.
+   The same day at 22:04Z the same three steps were started from the Thor settings menu itself, by the owner's taps, on another boot with the factory
+   NPU entry, with the same answers (see "The whole unlock from the menu" above).
    Not done: a game with frame generation on a Thor switched on this way. The start-up wait was added after this run: its way of finding the helper was
    tried on the Thor as root (it finds a running process by its command line, and not itself), but not against the helper, which only runs in a boot's
    first minute. The two-minute floor covers that minute either way.
 4. **Other owners:** the check script first, from as many firmware versions as possible. Then the unlock with a few volunteers.
    Ready, not started (2026-12-05): check 2 also says whether the unlock's module fits the firmware, by comparing the checksums the vendor's own modules
-   carry for the kernel's interface with the module's (it answered "yes" on the Thor tested, in four seconds, and "no", naming both, with one checksum and one name made wrong). Check 2 has only
-   run with that Thor's NPU on (the switched-off boot was read by check 1). Started from the menu by the owner, check 2 did nothing (above). Check 3 is
-   check 2 packed for the menu, reading the same things; it needs the file in the Download folder and puts its report there. Its stand-in run is above,
-   and started from the menu by the owner it wrote its whole report (above). The page for volunteers is `docs/VOLUNTEERS.md`,
+   carry for the kernel's interface with the module's (it answered "yes" on the Thor tested, in four seconds, and "no", naming both, with one checksum and one name made wrong). Started
+   from the menu by the owner, check 2 did nothing (above). Check 3 is check 2 packed for the menu, reading the same things; it needs the file in the
+   Download folder and puts its report there. Its stand-in run is above, and started from the menu by the owner it wrote its whole report, with the
+   NPU on and again on a boot with it switched off (where it said "yes" to the module's fit as well; above). The page for volunteers is `docs/VOLUNTEERS.md`,
    the reports go into `docs/REPORTS.md`, and a call for volunteers waits in `docs/drafts/` for the owner, with a place for the file still to be chosen.
 5. **Then** a small app: one button, and on again after a restart.

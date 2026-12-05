@@ -1,7 +1,7 @@
 # Thor NPU unlock
 
-**Research, not a release.** The check, the unlock and the test below have worked on one Thor (2026-12-05; the unlock with that Thor's NPU switched off by
-its boot chain, as on any Thor). No other owner has tried them yet, so the unlock is not handed out.
+**Research, not a release.** The check, the unlock and the test below have worked on one Thor (2026-12-05; with that Thor's NPU switched off by its
+boot chain, as on any Thor, and each started from the Thor's own settings menu). No other owner has tried them yet, so the unlock is not handed out.
 
 The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off at every boot. The goal is to let any owner switch it on:
 
@@ -12,14 +12,16 @@ The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off 
 
 1. Copy `thor-npu-check.sh` into the Thor's Download folder (the folder itself, with the name still ending in `.sh`).
 2. Open **Thor settings** (AYN's own settings app), then **Run script as Root**, pick the file and confirm.
-3. The answer is in `thor-npu-check.txt` in the Download folder. It says whether the NPU is there and switched off, and whether the unlock would fit this firmware.
+3. A window shows the file's lines going past and closes by itself; it does not show the answer. The answer is in `thor-npu-check.txt` in the Download
+   folder (open it with the Files app). It says whether the NPU is there and switched off, and whether the unlock would fit this firmware.
    It holds the model, the versions and the chip's type, and no serial number or account.
 
 For volunteers: [docs/VOLUNTEERS.md](docs/VOLUNTEERS.md).
 
 ## Switch the NPU on (not handed out yet)
 
-`thor-npu-on.sh` runs the same way. It switches the NPU on until the next restart, and writes what happened to `thor-npu-on.txt` beside it. If the Thor
+`thor-npu-on.sh` runs the same way. It switches the NPU on until the next restart, and writes what happened to `thor-npu-on.txt` beside it (the
+menu's window does not show it). If the Thor
 started less than two minutes ago, it waits until then. On the Thor tested it said "ON" three seconds after it began.
 
 ## Test your NPU (once it is on)
