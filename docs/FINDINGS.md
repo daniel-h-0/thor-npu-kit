@@ -89,13 +89,16 @@ settings app (OdinSettings 2.0 of 2026-02-05, `RunScriptActivity`) and seen on t
   line defines exists on the next, and no line is told where the file is. So no script written as an ordinary script can work from the menu.
 - **Only short lines run.** The service ran a command of 212 characters whole and did nothing with one of 262 or more: nothing ran, and nothing came
   back. A command of 4,000 characters crashed the service, and Android started it again at once. Nothing that long was sent again.
-- **The firmware itself changes `/data/adb`.** AYN's runtime library (`/system/lib64/libandroid_runtime.so`, firmware 1.0.0.377) carries
-  `chmod -R 666 /data/adb/`, the root service's socket `/dev/rsinput` and the name of Google's DroidGuard process (`com.google.android.gms.unstable`).
-  When Android starts that process for a Play Integrity check, the new process has the root service run `chmod -R 666` and then `chmod -R 660` on
-  `/data/adb`: seen on 2026-12-05 at 07:16:15Z, when it connected to the socket in the same millisecond as it was started. It looks like a root hider
-  built into the firmware. On a rooted Thor it does harm: Magisk keeps its modules in `/data/adb`, and with those modes they do not start at the next
-  boot. It came three times that day. The first came 14 seconds after the long command above had crashed the root service, most likely a Play Integrity
-  check at the same moment; the scripts here have nothing to do with it. What it does on a Thor without root is not known.
+- **The firmware itself changes `/data/adb`.** AYN's runtime library (`/system/lib64/libandroid_runtime.so`, firmware 1.0.0.377) has a loader
+  for a module of its own in Google's DroidGuard process (`com.google.android.gms.unstable`, which runs Play Integrity checks). When Android starts
+  that process, the loader has the root service, through its socket `/dev/rsinput`, run `chmod -R 666 /data/adb/`. It then tries to load
+  `/data/adb/arm64-v8a.so` into the process, and has the root service run `chmod -R 660 /data/adb/` after it (one of its two code paths leaves out
+  that second step). The strings are in the library (`zygisk_file_permissions`, `zygisk_module_entry`, the two commands, the file's path), and it was
+  seen at work on 2026-12-05 at 07:16:15Z, in the same millisecond as the process started (read by another session on this Thor; the strings
+  checked again here). That file is not on the Thor looked at. On a rooted Thor this does harm: Magisk keeps its modules in `/data/adb`, and with
+  those modes they do not start at the next boot. It came three times that day. The first came 14 seconds after the long command above had crashed
+  the root service, most likely a Play Integrity check at the same moment. The scripts here have nothing to do with it. What it does on a Thor
+  without root is not known.
 - **The service makes its files readable by root alone.** The scripts make their reports ordinary files of their folder (mode 664, the folder's owner),
   so the Files app can open them.
 
