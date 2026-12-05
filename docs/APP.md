@@ -7,13 +7,13 @@ Thor settings' Run script as Root, so a report from the app and a report from th
 
 ## How the app gets root
 
-1. **Directly**: the app asks AYN's root service (PServerBinder) itself, as Thor settings does. Whether an installed app may do that
-   is not known. So far the service has been reached only from adb (through `app_process`) and from the settings app. `app/probe`
-   answers that one question. If the answer is yes, every step runs from the app's buttons and the app sees each answer as it comes.
-2. **Hand-off** (if not): the app puts the packed files into Download and sends the owner to Thor settings > Run script as Root with
-   the file to pick named. It then reads the report when the report appears. The menu part is proven (2026-12-05). The reading back is
-   not: Android lets an app read a file in Download only if the app created it, so the app would create the empty report first and
-   the script would write into it. That needs a test.
+1. **Directly** (proven 2026-12-05 by `app/probe`, see FINDINGS): the app asks AYN's root service (PServerBinder) itself, as Thor
+   settings does. The answer comes back as root, and a whole report comes back through a file the app created in its own folder,
+   which root appends to. So every step runs from the app's buttons and the app sees each answer as it comes. With "Force SELinux"
+   on, the lookup is refused; the unlock needs that switch off anyway, and the app says so when the lookup fails.
+2. **Hand-off** (the fallback): the app puts the packed files into Download and sends the owner to Thor settings > Run script as Root
+   with the file to pick named, then reads the report when it appears. The menu part is proven (2026-12-05). Reading back from
+   Download is not proven: Android lets an app read a file there only if the app created it.
 
 Every root command stays far below the service's 200-character limit and prints one line (the service reads one line). Longer work
 goes into a script file that the app writes first, and one short command starts it.
@@ -50,7 +50,6 @@ Start at boot (opt-in); a live LSFG view (GPU blend, real time); a bench for NPU
 
 ## Order
 
-1. The probe (`app/probe`, built): install it, ask once from adb with the screen off (`am broadcast`), uninstall it. This needs the
-   owner's word and a turn from the coordinating session. It needs no restart.
-2. v1 as above, on the path the probe allows.
+1. The probe: done 2026-12-05 at 22:54Z. The direct path works, and nothing on the Thor was disturbed.
+2. v1 as above, on the direct path.
 3. A test on this Thor in its factory NPU state. That needs the owner's word again: one boot with the base image, as on 2026-12-05.

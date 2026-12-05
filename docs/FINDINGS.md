@@ -162,6 +162,26 @@ What the owner sees: the menu opens a window that shows each line as it sends it
 closes by itself when it has sent the last one. That window never shows the answer: the answer is only in the report in the Download folder. The owner
 said so ("closes on completion too so no idea re: ON etc"), and the pages for owners now say where to look.
 
+## An installed app can use the same root service (2026-12-05, 22:54Z)
+
+The question for the app (`docs/APP.md`): can an ordinary installed app reach the service behind the menu? The throwaway probe (`app/probe`: no
+permissions, signed with a throwaway key) was installed with `adb install`, asked once with the screen off (`am broadcast`), and uninstalled. The
+owner said yes ("Yes, run it"), and the coordinating session gave the turn.
+
+- **Control first**, through the proven adb path (`app_process`, adb's shell user): `uid=0(root) ... context=u:r:pservice:s0 Permissive`.
+- **The app** (uid 10141, `untrusted_app`): the service lookup through `ServiceManager` worked (hidden API not refused at target SDK 33).
+  The one-line reply came back from the call itself: `ANSWERED: uid=0(root) gid=0(root) groups=0(root) context=u:r:pservice:s0 Permissive`.
+- **A whole report comes back**: the app created an empty file in its own folder, root appended three lines into it (`id`, `getenforce`,
+  `uname -r`), and the app read all three back. That is how the app's steps will return their reports; no storage permission is needed.
+- **SELinux**: the log shows `avc: denied { find } ... name=PServerBinder scontext=u:r:untrusted_app ... tcontext=u:object_r:default_android_service
+  ... permissive=1`. With "Force SELinux" on, the app would be refused at the lookup. The unlock needs that switch off anyway (its scripts stop if
+  it is on), so the app adds no condition. The app must say so plainly when the lookup fails.
+- **Nothing disturbed**: pservice kept its pid (1456 before and after), the probe is gone (`pm path` empty), the temporary files are removed,
+  Cocoon was in front with no game before and after, and no adb socket was left.
+
+So the app can run every step itself and show each answer as it comes. The hand-off to the settings menu stays as the fallback, and the scripts
+stay usable on their own.
+
 ## Test plan
 
 1. **Emulator: done, 2026-12-04, 12 of 12 as wanted.** `tests/emulator/run.py` starts the Thor's own kernel in QEMU with the same switched-off entry. The module loads, changes the entry and the
