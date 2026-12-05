@@ -28,7 +28,8 @@ was opened and saved in an editor, download it again (the check runs only if it 
 so: that is worth knowing too.
 
 Why the file looks the way it does: "Run script as Root" hands a file to AYN's root service one line at a time, each line on its own. So every line
-of the check is marked as a comment except one, and that one finds the file in the Download folder and runs the marked lines as one script.
+of the check is marked as a comment except one, and that one finds the file in the Download folder and runs the marked lines as one script, only if
+they are exactly the ones it was made with.
 
 ## What the answer file holds
 

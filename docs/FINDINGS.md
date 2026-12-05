@@ -98,12 +98,16 @@ settings app (OdinSettings 2.0 of 2026-02-05, `RunScriptActivity`) and seen on t
 - **The service makes its files readable by root alone.** The scripts make their reports ordinary files of their folder (mode 664, the folder's owner),
   so the Files app can open them.
 
-So the scripts are packed (`tools/menu_safe.py`). Every line of a packed file is a comment except one, of 172 characters, and no line is longer than 190.
-That line looks for the file whose marker line names this build (the first 12 hex digits of its script's sha256): first the file it was started as, then
-each `.sh` file in `/data/media/0/Download`, the Download folder of the Thor's first user. It runs that file's `#: ` lines as one script, in a session of
-its own with no input or output, with the file as `$0` and `run` as `$1`. The script's first line compares the script with the marker and stops if they
-differ. Started as a whole file (`sh file`), the same line finds its own file first. So for the menu the file has to be in the Download folder itself,
-with a name ending in `.sh`. Every other line of a packed file, run alone, does nothing (tried for each line on the PC: `tests/test_menu_safe.py`).
+So the scripts are packed (`tools/menu_safe.py`). Every line of a packed file is a comment except one, of 188 characters, and no line is longer than 190.
+That line reads the `#: ` lines out of each `.sh` file in `/data/media/0/Download`, the Download folder of the Thor's first user, and runs them as one
+script only if their sha256 begins with the 24 hex digits the line itself carries. It hashes the very text it then runs, read once, so what runs is
+exactly the script of that build, whatever else lies in the folder, and a file that is incomplete or changed runs nothing. The script runs in a session of
+its own with no input or output, with the file as `$0`. Started as a whole file (`sh file`) from the Download folder, the same line does the same. So for
+the menu the file has to be in the Download folder itself, with a name ending in `.sh`. Every other line of a packed file, run alone, does nothing, and
+a file planted beside it with the same launcher but a script of its own does not run (both tried on the PC: `tests/test_menu_safe.py`).
+(The first packed builds found the file by a marker line that the file declared about itself; an automated review pointed out that a file planted in the
+Download folder could carry the same marker. On a Thor any app can already get root from AYN's service, whose socket `/dev/rsinput` is open to all,
+so that added little, but the launcher now checks what it runs.)
 
 Earlier builds, line by line: only check 2 was ever started from the menu. Of the switch-on script, `mkdir /dev/thor-npu-on` and the write that
 switches crash-dump mode off would each have run alone, and of the self-test, `mkdir /dev/thor-npu-test`. Nothing else in either would have done anything
@@ -119,8 +123,12 @@ call the settings app makes (about 0.13 s a line; the menu takes 13 ms):
   27.8 ms for 2x, 3x and 4x. Its copy had been meant to be refused, with one character of its payload changed, but that character was in the archive's
   time field, which unpacking ignores. The frame generation service that held the NPU went on undisturbed.
 
-The root service was not restarted and ran no `chmod` during those 2,280 calls. Not done: the menu itself on a packed file, which needs an owner's tap,
-and a switch-on started this way on a Thor whose NPU is off.
+The root service was not restarted and ran no `chmod` during those 2,280 calls. Those were the first packed builds. The builds whose launcher checks the
+hash of what it runs were fed the same way the same morning: check 3 again wrote its whole report before its last line had been sent, while a planted
+file beside it, found first and carrying the check's own launcher and hash line with a script of its own, did not run; the switch-on script, with one
+character in the middle of its module changed, again only said "ON: the NPU was on already". That build of the self-test was not fed again: its
+launcher is the same line. Not done: the menu itself on a packed file, which needs an owner's tap, a switch-on started this way on a Thor whose NPU is
+off, and a self-test refusing a damaged file when fed line by line.
 
 ## Test plan
 

@@ -58,7 +58,7 @@ ANSWER
 
 | Path | What it is |
 |---|---|
-| `scripts/thor-npu-check.sh` | The check |
+| `scripts/thor-npu-check.sh` | The check, as written. The file to hand out is the packed one that `module/pack.py` builds into `dist/` (not in git): the source itself does nothing from the menu |
 | `tools/menu_safe.py` | How every script is packed for "Run script as Root", which hands a file to AYN's root service one line at a time: one short line runs, and it runs the rest as one script |
 | `docs/VOLUNTEERS.md` | The page for owners who run the check, and `docs/drafts/` a call for them, not posted |
 | `docs/REPORTS.md`, `tools/report_row.py` | The reports sent back, one row each |
