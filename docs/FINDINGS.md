@@ -130,16 +130,18 @@ call the settings app makes (about 0.13 s a line; the menu takes 13 ms):
 The root service was not restarted and ran no `chmod` during those 2,280 calls. Those were the first packed builds. The builds whose launcher checks the
 hash of what it runs were fed the same way the same morning: check 3 again wrote its whole report before its last line had been sent, while a planted
 file beside it, found first and carrying the check's own launcher and hash line with a script of its own, did not run; the switch-on script, with one
-character in the middle of its module changed, again only said "ON: the NPU was on already". That build of the self-test was not fed again: its
-launcher is the same line.
+character in the middle of its module changed, again only said "ON: the NPU was on already". That build of the self-test was fed later the same day
+with one character changed in the middle of its compressed payload (line 829 of 1,988; on a PC its contents then unpacked with the wrong checksum,
+while the unchanged build's matched): the launcher started it (beside the check in the same folder), and before the 250th line had been sent the script
+had answered "not tested: this file is incomplete, download it again". Its program did not run, no picture was made, its folder and its lock were gone
+afterwards, the root service was not restarted, and the audit of `/data/adb` afterwards found nothing to repair.
 
 **The menu itself, 2026-12-05 at 20:22Z.** The owner picked check 3 (that hash-checking build, the file in the Download folder) in Thor settings → Run
 script as Root and confirmed. Its whole report was in the Download folder at 20:22:58Z, an ordinary file of that folder (mode 664, the folder's owner),
 saying it was started as root in the root service's own context. It answered "this Thor's NPU is switched on already", which was right: that Thor's
 own boot had started it. The check left nothing behind (no folder under `/dev`, no process), the root service was not restarted (it had run since the
 boot), and the audit of `/data/adb` afterwards found nothing to repair. The switch-on script and the self-test were not started from the menu; their
-launcher is the same line with another hash. Not done: a switch-on started from the menu on a Thor whose NPU is off, and a self-test refusing a damaged
-file when fed line by line.
+launcher is the same line with another hash. Not done: a switch-on started from the menu on a Thor whose NPU is off.
 
 ## Test plan
 
