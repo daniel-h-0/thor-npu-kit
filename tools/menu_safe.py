@@ -14,7 +14,7 @@ import re
 PREFIX = "#: "
 FOLDER = "/data/media/0/Download"   # the Download folder of the Thor's first user, as root sees it
 # The longest line allowed. The root service ran a 212-character command whole and did nothing with one of 262 (2026-12-05); a 4,000-character
-# one crashed it, and its restart was followed by a recursive chmod of /data/adb. Never send it anything long to find the limit closer
+# one crashed it. Never send it anything long to find the limit closer
 LIMIT = 190
 HEX = 24   # 96 bits of the script's sha256: no other script can be made to match them
 NOTE = (

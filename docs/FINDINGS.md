@@ -89,12 +89,13 @@ settings app (OdinSettings 2.0 of 2026-02-05, `RunScriptActivity`) and seen on t
   line defines exists on the next, and no line is told where the file is. So no script written as an ordinary script can work from the menu.
 - **Only short lines run.** The service ran a command of 212 characters whole and did nothing with one of 262 or more: nothing ran, and nothing came
   back. A command of 4,000 characters crashed the service, and Android started it again at once. Nothing that long was sent again.
-- **What followed the crash, on this rooted Thor.** 14 seconds after the service started again, a client of its `rsinput` socket sent it
-  `chmod -R 666 /data/adb/` and then `chmod -R 660 /data/adb/`, and it ran both. Magisk keeps its modules in `/data/adb`, and with those modes they do
-  not start at the next boot. Fourteen minutes later the same two commands came again, without a crash, 11 seconds after another program on the Thor
-  stopped a game session. The sender is not known. It is not the settings app (it names `rsinput` only as a log folder), not these scripts, and not
-  DroidDeck's source. The same two modes were found once before on this Thor, after a SurfaceFlinger restart on 2026-11-29. Each time the modes were
-  put back from the owner's recovery records. What the same commands do on a Thor without root is not known.
+- **The firmware itself changes `/data/adb`.** AYN's runtime library (`/system/lib64/libandroid_runtime.so`, firmware 1.0.0.377) carries
+  `chmod -R 666 /data/adb/`, the root service's socket `/dev/rsinput` and the name of Google's DroidGuard process (`com.google.android.gms.unstable`).
+  When Android starts that process for a Play Integrity check, the new process has the root service run `chmod -R 666` and then `chmod -R 660` on
+  `/data/adb`: seen on 2026-12-05 at 07:16:15Z, when it connected to the socket in the same millisecond as it was started. It looks like a root hider
+  built into the firmware. On a rooted Thor it does harm: Magisk keeps its modules in `/data/adb`, and with those modes they do not start at the next
+  boot. It came three times that day. The first came 14 seconds after the long command above had crashed the root service, most likely a Play Integrity
+  check at the same moment; the scripts here have nothing to do with it. What it does on a Thor without root is not known.
 - **The service makes its files readable by root alone.** The scripts make their reports ordinary files of their folder (mode 664, the folder's owner),
   so the Files app can open them.
 
@@ -106,8 +107,8 @@ its own with no input or output, with the file as `$0`. Started as a whole file 
 the menu the file has to be in the Download folder itself, with a name ending in `.sh`. Every other line of a packed file, run alone, does nothing, and
 a file planted beside it with the same launcher but a script of its own does not run (both tried on the PC: `tests/test_menu_safe.py`).
 (The first packed builds found the file by a marker line that the file declared about itself; an automated review pointed out that a file planted in the
-Download folder could carry the same marker. On a Thor any app can already get root from AYN's service, whose socket `/dev/rsinput` is open to all,
-so that added little, but the launcher now checks what it runs.)
+Download folder could carry the same marker. On a Thor any app can already get root from AYN's root service, so that added little, but the launcher
+now checks what it runs.)
 
 Earlier builds, line by line: only check 2 was ever started from the menu. Of the switch-on script, `mkdir /dev/thor-npu-on` and the write that
 switches crash-dump mode off would each have run alone, and of the self-test, `mkdir /dev/thor-npu-test`. Nothing else in either would have done anything
