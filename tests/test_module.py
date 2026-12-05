@@ -78,6 +78,15 @@ class Module(unittest.TestCase):
             self.assertEqual(info[b"vermagic"].split(b" ", 1)[1], b"SMP preempt mod_unload modversions aarch64")
             self.assertEqual(info[b"license"], b"GPL v2")
 
+    def test_the_check_script_compares_the_checksums_the_module_carries(self):
+        import re
+        v = self.mods["thor_npu"].data("__versions")
+        carried = {v[o + 8: o + 64].split(b"\0")[0].decode(): struct.unpack_from("<Q", v, o)[0] for o in range(0, len(v), 64)}
+        text = (Path(__file__).resolve().parents[1] / "scripts" / "thor-npu-check.sh").read_text(encoding="utf-8")
+        line = next(l for l in text.splitlines() if "for e in module_layout:" in l)
+        compared = {n: int(c, 16) for n, c in re.findall(r"(\w+):([0-9a-f]{8})", line)}
+        self.assertEqual(compared, carried)
+
     def test_the_check_module_cannot_change_anything(self):
         names = {s["name"] for s in self.mods["thor_npu_check"].symbols}
         self.assertNotIn("of_platform_device_create", names)

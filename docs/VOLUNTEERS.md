@@ -1,0 +1,46 @@
+# Help test the AYN Thor's NPU
+
+The AYN Thor's chip has an NPU, a processor made for AI work, and the Thor switches it off at every start. The chip comes marked as having a partly good
+NPU. This project is working on a way for any owner to switch it on, without rooting, without a PC and without flashing anything, for things like
+frame generation. On one Thor that works now.
+
+Before anything is handed out, it has to know how other Thors look. That is what this check is for.
+
+## The check (about five seconds, reads only)
+
+It reads a few facts about your Thor and writes them into one text file. It changes nothing, installs nothing, starts nothing, and sends nothing
+anywhere. Only its answer file is left behind.
+
+You need an AYN Thor. The Thor Lite has another chip, and this is not for it. You do not need root, a PC or an unlocked bootloader.
+
+1. Put `thor-npu-check.sh` into the Thor's Download folder, by downloading it on the Thor or copying it over USB.
+2. Open **Thor settings** (AYN's own settings app), choose **Run script as Root**, and pick `thor-npu-check.sh`.
+3. The Thor asks whether to run it, and warns that you should only run scripts you trust. This one only reads. It is a short text file, and you can
+   read it before you run it. Confirm.
+4. A few seconds later, `thor-npu-check.txt` is beside it in the Download folder.
+
+Please send back the whole text of `thor-npu-check.txt`.
+
+## What the answer file holds
+
+- the model, the Android version, and the firmware's and the kernel's versions
+- the chip's type and its "partly good" flags
+- whether the bootloader is locked or unlocked, and which of its two slots is in use
+- the NPU's entry in the system, the processors the system knows about, and where the NPU's firmware is
+- whether the unlock's kernel module would fit this firmware
+
+It holds no serial number, no account, no network or location, no file names of yours and no list of your apps.
+
+## What the answer means
+
+| Answer | Meaning |
+|---|---|
+| "this Thor has a switched-off NPU, and the unlock is made for exactly this." | What is expected on most Thors |
+| "there is a switched-off NPU, but the unlock would refuse: ..." | The line says why. If your firmware's kernel interface is not the one the unlock was built for, your firmware needs a build of its own, and your report is exactly what that needs |
+| "this Thor's NPU is switched on already." | Something on this Thor switched it on before, such as a changed boot image |
+| "no NPU entry was found." | Not a Thor this is made for |
+
+## What comes after
+
+Later, a few volunteers will be asked to try the unlock itself. It switches the NPU on until the next restart. A restart always brings the normal Thor
+back, because nothing of the system is changed on storage: the unlock keeps only its module, a note and its report, in folders of its own. It has run on one Thor so far, so it is not handed out yet.

@@ -106,4 +106,7 @@ What the tensor test had to learn about the Thor's own system, which is where it
    tried on the Thor as root (it finds a running process by its command line, and not itself), but not against the helper, which only runs in a boot's
    first minute. The two-minute floor covers that minute either way.
 4. **Other owners:** the check script first, from as many firmware versions as possible. Then the unlock with a few volunteers.
+   Ready, not started (2026-12-05): check 2 also says whether the unlock's module fits the firmware, by comparing the checksums the vendor's own modules
+   carry for the kernel's interface with the module's (it answered "yes" on the Thor tested, in four seconds). The page for volunteers is `docs/VOLUNTEERS.md`,
+   the reports go into `docs/REPORTS.md`, and a call for volunteers waits in `docs/drafts/` for the owner, with a place for the file still to be chosen.
 5. **Then** a small app: one button, and on again after a restart.
