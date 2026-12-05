@@ -1,6 +1,7 @@
 # Thor NPU unlock
 
-**Research, not a release.** The check and the test below work. The unlock works in an emulator with the Thor's own kernel, and has not run on any Thor yet.
+**Research, not a release.** The check, the unlock and the test below have worked on one Thor (2026-12-05; the unlock with that Thor's NPU switched off by
+its boot chain, as on any Thor). No other owner has tried them yet, so the unlock is not handed out.
 
 The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off at every boot. The goal is to let any owner switch it on:
 
@@ -12,6 +13,11 @@ The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off 
 1. Copy `thor-npu-check.sh` onto the Thor.
 2. Open Settings, then the Thor settings, then **Run script as Root**, and pick the file.
 3. The answer is in `thor-npu-check.txt` beside it. It holds the model, the versions and the chip's type, and no serial number or account.
+
+## Switch the NPU on (not handed out yet)
+
+`thor-npu-on.sh` runs the same way. It switches the NPU on until the next restart, and writes what happened to `thor-npu-on.txt` beside it. If the Thor
+started less than two minutes ago, it waits until then. On the Thor tested it said "ON" three seconds after it began.
 
 ## Test your NPU (once it is on)
 
