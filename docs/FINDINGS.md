@@ -27,7 +27,7 @@ The kernel then never creates the device. Its driver, its signed firmware (`cdsp
 | Way back | Any restart | Writing the old image back. From a Thor that no longer boots: a PC and fastboot, **untested** |
 | After a firmware update | Works as long as Android 13's module interface is the same | Gone, and has to be made again for the new image |
 | Needed at every boot | Yes: run the script again, or a small app later | No |
-| State | **Works on one Thor with its NPU switched off by the boot chain (2026-12-05), started from a PC through AYN's root service as whole files.** The packed builds also run when fed line by line as the Thor settings menu does (below); not yet tapped in the menu itself. Also in an emulator with the Thor's own kernel | Proven on one Thor since 2026-12-01 |
+| State | **Works on one Thor with its NPU switched off by the boot chain (2026-12-05), started from a PC through AYN's root service as whole files.** The packed builds also run when fed line by line as the Thor settings menu does, and the packed check ran from the menu itself, picked there by the owner (below). Also in an emulator with the Thor's own kernel | Proven on one Thor since 2026-12-01 |
 
 The Retroid Pocket 6 has a public unlock by the second kind of route ([rp6-npu-unlock](https://github.com/puzzled-pancake/rp6-npu-unlock)): a patched `dtbo` partition,
 flashed from a PC. It shows that Qualcomm's signed NPU firmware starts on these chips.
@@ -131,8 +131,15 @@ The root service was not restarted and ran no `chmod` during those 2,280 calls. 
 hash of what it runs were fed the same way the same morning: check 3 again wrote its whole report before its last line had been sent, while a planted
 file beside it, found first and carrying the check's own launcher and hash line with a script of its own, did not run; the switch-on script, with one
 character in the middle of its module changed, again only said "ON: the NPU was on already". That build of the self-test was not fed again: its
-launcher is the same line. Not done: the menu itself on a packed file, which needs an owner's tap, a switch-on started this way on a Thor whose NPU is
-off, and a self-test refusing a damaged file when fed line by line.
+launcher is the same line.
+
+**The menu itself, 2026-12-05 at 20:22Z.** The owner picked check 3 (that hash-checking build, the file in the Download folder) in Thor settings → Run
+script as Root and confirmed. Its whole report was in the Download folder at 20:22:58Z, an ordinary file of that folder (mode 664, the folder's owner),
+saying it was started as root in the root service's own context. It answered "this Thor's NPU is switched on already", which was right: that Thor's
+own boot had started it. The check left nothing behind (no folder under `/dev`, no process), the root service was not restarted (it had run since the
+boot), and the audit of `/data/adb` afterwards found nothing to repair. The switch-on script and the self-test were not started from the menu; their
+launcher is the same line with another hash. Not done: a switch-on started from the menu on a Thor whose NPU is off, and a self-test refusing a damaged
+file when fed line by line.
 
 ## Test plan
 
@@ -166,6 +173,6 @@ off, and a self-test refusing a damaged file when fed line by line.
    carry for the kernel's interface with the module's (it answered "yes" on the Thor tested, in four seconds, and "no", naming both, with one checksum and one name made wrong). Check 2 has only
    run with that Thor's NPU on (the switched-off boot was read by check 1). Started from the menu by the owner, check 2 did nothing (above). Check 3 is
    check 2 packed for the menu, reading the same things; it needs the file in the Download folder and puts its report there. Its stand-in run is above,
-   and an owner's own tap is still owed. The page for volunteers is `docs/VOLUNTEERS.md`,
+   and started from the menu by the owner it wrote its whole report (above). The page for volunteers is `docs/VOLUNTEERS.md`,
    the reports go into `docs/REPORTS.md`, and a call for volunteers waits in `docs/drafts/` for the owner, with a place for the file still to be chosen.
 5. **Then** a small app: one button, and on again after a restart.

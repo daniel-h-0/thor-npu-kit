@@ -3,7 +3,7 @@
 The AYN Thor's chip has an NPU, a processor made for AI work, and the Thor switches it off at every start. The chip comes marked as having a partly good
 NPU. This project is working on a way for any owner to switch it on, without rooting, without a PC and without flashing anything, for things like
 frame generation. It has worked on one Thor, started through AYN's root service, the one behind the Thor's own "Run script as Root". That Thor is
-rooted and the tests were driven from a PC, so a Thor without either has not tried it yet.
+rooted and most tests were driven from a PC; the check below also ran from that menu there. A Thor without root has not tried any of it yet.
 
 Before anything is handed out, it has to know how other Thors look. That is what this check is for.
 
