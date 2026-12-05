@@ -43,7 +43,7 @@ class ReportRow(unittest.TestCase):
     def test_the_factory_boot(self):
         self.assertEqual(report_row.row(FACTORY_BOOT_CHECK_1),
                          "| 1 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no"
-                         " | not checked (check 1) | Permissive | switched off, the unlock fits |")
+                         " | not checked (check 1) | Permissive | switched off, the unlock is made for it |")
 
     def test_check_2_with_the_npu_on(self):
         r = report_row.row(ON_ALREADY_CHECK_2)
@@ -55,6 +55,10 @@ class ReportRow(unittest.TestCase):
         self.assertNotIn("\x1b", r)
         with self.assertRaises(ValueError):
             report_row.row("hello\n" + ON_ALREADY_CHECK_2)
+
+    def test_a_report_pasted_from_a_forum(self):
+        pasted = "﻿\n\n" + "".join("    " + l + "\r\n" for l in ON_ALREADY_CHECK_2.splitlines())
+        self.assertEqual(report_row.row(pasted), report_row.row(ON_ALREADY_CHECK_2))
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ from pathlib import Path
 
 HEADER = ("| Check | Firmware | Kernel | Chip | NSP, subset | NPU entry | Module fits | SELinux | Answer |\n"
           "|---|---|---|---|---|---|---|---|---|")   # (docs/REPORTS.md adds a last column by hand: whose report, and when)
-ANSWERS = (("made for exactly this", "switched off, the unlock fits"), ("would refuse", "switched off, would refuse"),
+ANSWERS = (("made for exactly this", "switched off, the unlock is made for it"), ("would refuse", "switched off, would refuse"),
            ("switched on already", "on already"), ("no NPU entry", "no NPU entry"))
 
 
@@ -19,10 +19,14 @@ def clean(s: str, n: int = 60) -> str:
 
 
 def parse(text: str) -> dict:
-    if not re.match(r"Thor NPU check \d+\b", text):
+    lines = [l.strip() for l in text.lstrip("﻿").splitlines()]
+    while lines and not lines[0]:
+        lines.pop(0)   # (pasted text often starts with blank lines, and forum code blocks indent)
+    m = re.fullmatch(r"Thor NPU check (\d+)", lines[0]) if lines else None
+    if not m:
         raise ValueError("not a report of the Thor NPU check")
-    r = {"check": re.match(r"Thor NPU check (\d+)", text).group(1), "entries": []}
-    for line in text.splitlines():
+    r = {"check": m.group(1), "entries": []}
+    for line in lines:
         key, _, value = line.partition(": ")
         if key == "NPU entry":
             r["entries"].append(value)

@@ -2,7 +2,8 @@
 
 The AYN Thor's chip has an NPU, a processor made for AI work, and the Thor switches it off at every start. The chip comes marked as having a partly good
 NPU. This project is working on a way for any owner to switch it on, without rooting, without a PC and without flashing anything, for things like
-frame generation. On one Thor that works now.
+frame generation. It has worked on one Thor, started through the Thor's own "Run script as Root" the way an owner would. That Thor is rooted and the
+tests were driven from a PC, so a Thor without either has not tried it yet.
 
 Before anything is handed out, it has to know how other Thors look. That is what this check is for.
 
@@ -26,8 +27,9 @@ Please send back the whole text of `thor-npu-check.txt`.
 - the model, the Android version, and the firmware's and the kernel's versions
 - the chip's type and its "partly good" flags
 - whether the bootloader is locked or unlocked, and which of its two slots is in use
-- the NPU's entry in the system, the processors the system knows about, and where the NPU's firmware is
-- whether the unlock's kernel module would fit this firmware
+- how the check was started (as root, by which service) and the system's security mode (SELinux)
+- the NPU's entry in the system, the processors the system knows about, where the NPU's firmware is, and the state of the NPU's loader
+- whether the kernel accepts modules, and whether the unlock's kernel module would fit this firmware
 
 It holds no serial number, no account, no network or location, no file names of yours and no list of your apps.
 

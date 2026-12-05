@@ -75,6 +75,7 @@ report() {
   elif [ -n "$no" ]; then echo "ANSWER: there is a switched-off NPU, but the unlock would refuse:$no"
   else
     echo "ANSWER: this Thor has a switched-off NPU, and the unlock is made for exactly this."
+    [ "$fits" = unknown ] && echo "(Whether the unlock's module fits this firmware could not be read from it: that needs a look first.)"
     [ "$(getenforce 2>/dev/null)" = Enforcing ] && echo "(\"Force SELinux\" is on in the Thor's settings. The unlock needs it off.)"
   fi
 }

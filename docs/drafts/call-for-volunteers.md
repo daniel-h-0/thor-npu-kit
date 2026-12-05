@@ -9,8 +9,9 @@ marked `<...>`.
 **AYN Thor owners: a five-second, read-only check to help switch on the Thor's NPU**
 
 The Thor's chip has an NPU, a processor made for AI work, and the Thor switches it off at every start: the chip comes marked as having a partly good
-NPU. On one Thor it now switches on without rooting, without a PC and without flashing anything, and frame generation runs on it (Lossless Scaling's,
-with the owner's own copy of the DLL).
+NPU. On my Thor it now switches on through the Thor's own "Run script as Root", with nothing flashed, and frame generation runs on it (Lossless
+Scaling's, with my own copy of the DLL). My Thor is rooted and I ran the tests from a PC; the method is built to need neither, but no Thor without
+them has tried it yet.
 
 Before anything is handed out, I'd like to see how other Thors look: which firmware versions are out there, whether the chips carry the same flags,
 and whether the unlock would fit each firmware.
@@ -22,8 +23,8 @@ If you'd like to help:
 3. Post the text of `thor-npu-check.txt`, which appears beside it, `<where>`.
 
 It only reads: it changes nothing, installs nothing and sends nothing anywhere. It is a short text file you can read before running it. The report
-holds the model, the firmware and kernel versions, the chip's type, whether the bootloader is locked, and the NPU's state. It holds no serial number
-and no account.
+holds the model, the firmware and kernel versions, the chip's type, whether the bootloader is locked, the system's security mode, and the NPU's
+state. It holds no serial number and no account.
 
 Not for the Thor Lite: it has another chip.
 
