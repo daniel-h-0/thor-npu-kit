@@ -11,7 +11,7 @@ public final class ProbeReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         final PendingResult result = goAsync();
         new Thread(() -> {
-            String answer = Probe.run();
+            String answer = Probe.run(context);
             Log.i("thornpu.probe", answer);
             result.setResultCode(1);
             result.setResultData(answer);

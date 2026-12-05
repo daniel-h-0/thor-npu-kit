@@ -32,7 +32,7 @@ public final class ProbeActivity extends Activity {
             ask.setEnabled(false);
             answer.setText("asking...");
             new Thread(() -> {
-                String text = Probe.run();
+                String text = Probe.run(ProbeActivity.this);
                 runOnUiThread(() -> {
                     answer.setText(text);
                     ask.setEnabled(true);
