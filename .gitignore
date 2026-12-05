@@ -3,3 +3,4 @@ dist/
 __pycache__/
 tests/emulator/out/
 selftest/out/
+app/*/out/
