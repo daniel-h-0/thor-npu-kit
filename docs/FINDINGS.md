@@ -90,16 +90,20 @@ What the tensor test had to learn about the Thor's own system, which is where it
    What it cannot show is a Thor with the entry switched off: that is step 3.
 3. **One Thor with the NPU switched off by its boot chain: done, 2026-12-05.** The boot image from before that Thor's own change went back on for one boot
    (the owner's word: "Yes, run the test"): its NPU entry is the factory one, the boot chain wrote "no" into it, there was no NPU processor, and the loader
-   waited for one. Then, each started through AYN's root service from files in the Download folder, as an owner would, three minutes into the boot:
+   waited for one. Then, each started through AYN's root service from files in the Download folder, as an owner would, four and a half minutes into the boot:
    - the check script: "this Thor has a switched-off NPU, and the unlock is made for exactly this";
    - the check module: "the NPU is there and switched off (status = "no"); this module could switch it on. Nothing done", and not kept;
    - the switch-on script (the build with the note and crash-dump mode moved before the module, before the wait above was added): "ON" within three
      seconds. The kernel created `32300000.remoteproc-cdsp`, Qualcomm's driver took it, TrustZone accepted the signed firmware, FastRPC opened its channel
      to the NPU, the loader attached late and started nothing;
-   - the self-test, with the owner's `Lossless.dll` from the Download folder: the same answers as with the other method, to the digit (36.6 dB; 11.2,
-     19.3 and 27.4 ms for 2x, 3x and 4x to 120 fps; the vector unit exact; the tensor unit wrong in the same places).
+   - the self-test, with the owner's `Lossless.dll` from the Download folder, against four earlier runs with the NPU on by the other method: the generated
+     picture bit for bit the same (checksum `d4dfc9c6`, 36.6 dB), the vector unit exact, the tensor unit wrong in the same six places with about as many
+     wrong values (9054 of 113.2 million at 32 channels; 8807 to 9091 before), the times within 2 % (11.2, 19.3 and 27.4 ms for 2x, 3x and 4x to 120 fps;
+     11.3, 19.6 and 27.8 before).
 
    No restart, and nothing in the kernel's log beyond what a normal NPU start prints. Then the cDSP was stopped and the Thor's own boot image put back, with a second restart.
-   Not done: a game with frame generation on a Thor switched on this way.
+   Not done: a game with frame generation on a Thor switched on this way. The start-up wait was added after this run: its way of finding the helper was
+   tried on the Thor as root (it finds a running process by its command line, and not itself), but not against the helper, which only runs in a boot's
+   first minute. The two-minute floor covers that minute either way.
 4. **Other owners:** the check script first, from as many firmware versions as possible. Then the unlock with a few volunteers.
 5. **Then** a small app: one button, and on again after a restart.
