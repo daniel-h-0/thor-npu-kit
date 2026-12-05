@@ -1,0 +1,231 @@
+package thornpu.app;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Reads what the unlock's scripts write (plain text, exactly as the menu's reports). No Android classes here: the build tests it on the PC.
+ * Anything not understood is left out of the pictures; the report itself is always shown as it is.
+ */
+final class Report {
+    private Report() {}
+
+    /** status.sh's lines, key=value. */
+    static Map<String, String> keyValues(String text) {
+        Map<String, String> m = new LinkedHashMap<>();
+        for (String line : lines(text)) {
+            int i = line.indexOf('=');
+            if (i > 0) {
+                m.put(line.substring(0, i).trim(), line.substring(i + 1).trim());
+            }
+        }
+        return m;
+    }
+
+    /** The check's answer (its "ANSWER: " line), or null. */
+    static String checkAnswer(String text) {
+        String a = null;
+        for (String line : lines(text)) {
+            if (line.startsWith("ANSWER: ")) {
+                a = line.substring(8).trim();
+            }
+        }
+        return a;
+    }
+
+    /** The switch-on script's answer: its last "ON: " or "NOT ON: " line, or null. */
+    static String onAnswer(String text) {
+        String a = null;
+        for (String line : lines(text)) {
+            if (line.startsWith("ON: ") || line.startsWith("NOT ON: ")) {
+                a = line.trim();
+            }
+        }
+        return a;
+    }
+
+    /** One line of the frame-generation timings: "60 to 120 fps (2x): 11.5 ms of 16.7 ms a frame, longest 12.7: fast enough". */
+    static final class Timing {
+        int fromFps, toFps, multiplier;
+        double ms, budgetMs, longestMs;
+        String verdict;
+    }
+
+    /** A place in the tensor unit that gave wrong values: a lane of every 8x8 block of one output channel. Layer from 1, the rest from 0. */
+    static final class Place {
+        int layer, channel, column, row;
+        long times;
+    }
+
+    /** The tensor unit at one width. */
+    static final class TensorRun {
+        int channels;
+        boolean exact;
+        long wrong;
+        double millions;
+        long oneIn;
+        int affected = -1, total = -1;
+        String other;   // "not possible ..." or "the test ended by itself ...", when neither exact nor counted
+        final List<Place> places = new ArrayList<>();
+        final List<String> notes = new ArrayList<>();
+    }
+
+    /** The self-test's report. */
+    static final class Test {
+        String frameAnswer, aiAnswer;
+        final List<String> vector = new ArrayList<>();
+        final List<String> frameNotes = new ArrayList<>();   // "the NPU answers ...", "not tested: ..."
+        final List<Timing> timings = new ArrayList<>();
+        double db = Double.NaN, againDb = Double.NaN;
+        String pictureVerdict, checksum;
+        int same = -1, sameOf = -1;
+        String qnn;
+        final List<TensorRun> tensor = new ArrayList<>();
+        boolean picture;
+
+        boolean frameWorks() {
+            return frameAnswer != null && frameAnswer.startsWith("WORKS");
+        }
+
+        /** The widest run with wrong values, or null. */
+        TensorRun worstTensor() {
+            TensorRun w = null;
+            for (TensorRun r : tensor) {
+                if (r.wrong > 0 && (w == null || r.channels > w.channels)) {
+                    w = r;
+                }
+            }
+            return w;
+        }
+
+        /** The widest width with no wrong value at all and every narrower one exact too. */
+        int exactUpTo() {
+            int n = 0;
+            for (TensorRun r : tensor) {
+                if (!r.exact) {
+                    break;
+                }
+                n = r.channels;
+            }
+            return n;
+        }
+    }
+
+    private static final Pattern TIMING = Pattern.compile(
+            "^\\s*(\\d+) to (\\d+) fps \\((\\d+)x\\): ([\\d.]+) ms of ([\\d.]+) ms a frame, longest ([\\d.]+): (.+)$");
+    private static final Pattern DB = Pattern.compile(
+            "the generated picture: ([\\d.]+) dB from the truth \\(the old frame shown again: ([\\d.]+) dB; more is better\\): (\\S+)");
+    private static final Pattern SAME = Pattern.compile("the same answer (\\d+) times out of (\\d+), checksum (\\w+)");
+    private static final Pattern EXACT = Pattern.compile("^\\s*(\\d+) channels: exact, all ([\\d.]+) million values");
+    private static final Pattern WRONG = Pattern.compile("^\\s*(\\d+) channels: (\\d+) of ([\\d.]+) million values WRONG \\(1 in (\\d+)\\)");
+    private static final Pattern OTHER = Pattern.compile("^\\s*(\\d+) channels: (.+)$");
+    private static final Pattern PLACE = Pattern.compile(
+            "layer (\\d+): channel (\\d+), column (\\d+) and row (\\d+) of every 8x8 block: (\\d+) times");
+    private static final Pattern AFFECTED = Pattern.compile("(\\d+) of (\\d+) places are affected");
+
+    static Test test(String text) {
+        Test t = new Test();
+        int section = 0;
+        TensorRun run = null;
+        for (String line : lines(text)) {
+            String s = line.trim();
+            if (line.startsWith("1. ")) { section = 1; continue; }
+            if (line.startsWith("2. ")) { section = 2; continue; }
+            if (line.startsWith("3. ")) { section = 3; continue; }
+            if (line.equals("ANSWER")) { section = 4; continue; }
+            if (s.contains("thor-npu-test.png")) { t.picture = true; }
+            Matcher m;
+            switch (section) {
+                case 1:
+                    if (!s.isEmpty()) { t.vector.add(s); }
+                    break;
+                case 2:
+                    if ((m = TIMING.matcher(line)).find()) {
+                        Timing g = new Timing();
+                        g.fromFps = Integer.parseInt(m.group(1));
+                        g.toFps = Integer.parseInt(m.group(2));
+                        g.multiplier = Integer.parseInt(m.group(3));
+                        g.ms = Double.parseDouble(m.group(4));
+                        g.budgetMs = Double.parseDouble(m.group(5));
+                        g.longestMs = Double.parseDouble(m.group(6));
+                        g.verdict = m.group(7).trim();
+                        t.timings.add(g);
+                    } else if ((m = DB.matcher(s)).find()) {
+                        t.db = Double.parseDouble(m.group(1));
+                        t.againDb = Double.parseDouble(m.group(2));
+                        t.pictureVerdict = m.group(3);
+                    } else if ((m = SAME.matcher(s)).find()) {
+                        t.same = Integer.parseInt(m.group(1));
+                        t.sameOf = Integer.parseInt(m.group(2));
+                        t.checksum = m.group(3);
+                    } else if (!s.isEmpty()) {
+                        t.frameNotes.add(s);
+                    }
+                    break;
+                case 3:
+                    if (s.startsWith("with the system's own QNN")) {
+                        t.qnn = s;
+                    } else if ((m = EXACT.matcher(line)).find()) {
+                        run = new TensorRun();
+                        run.channels = Integer.parseInt(m.group(1));
+                        run.exact = true;
+                        run.millions = Double.parseDouble(m.group(2));
+                        t.tensor.add(run);
+                    } else if ((m = WRONG.matcher(line)).find()) {
+                        run = new TensorRun();
+                        run.channels = Integer.parseInt(m.group(1));
+                        run.wrong = Long.parseLong(m.group(2));
+                        run.millions = Double.parseDouble(m.group(3));
+                        run.oneIn = Long.parseLong(m.group(4));
+                        t.tensor.add(run);
+                    } else if ((m = PLACE.matcher(s)).find() && run != null) {
+                        Place p = new Place();
+                        p.layer = Integer.parseInt(m.group(1));
+                        p.channel = Integer.parseInt(m.group(2));
+                        p.column = Integer.parseInt(m.group(3));
+                        p.row = Integer.parseInt(m.group(4));
+                        p.times = Long.parseLong(m.group(5));
+                        run.places.add(p);
+                    } else if ((m = AFFECTED.matcher(s)).find() && run != null) {
+                        run.affected = Integer.parseInt(m.group(1));
+                        run.total = Integer.parseInt(m.group(2));
+                    } else if ((m = OTHER.matcher(line)).find() && !line.startsWith("      ")) {
+                        run = new TensorRun();
+                        run.channels = Integer.parseInt(m.group(1));
+                        run.other = m.group(2).trim();
+                        t.tensor.add(run);
+                    } else if (run != null && !s.isEmpty()) {
+                        run.notes.add(s);
+                    } else if (!s.isEmpty()) {
+                        t.qnn = t.qnn == null ? s : t.qnn + "\n" + s;
+                    }
+                    break;
+                case 4:
+                    if (s.startsWith("Frame generation:")) {
+                        t.frameAnswer = s.substring(17).trim();
+                    } else if (s.startsWith("AI models:")) {
+                        t.aiAnswer = s.substring(10).trim();
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        return t;
+    }
+
+    static List<String> lines(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null) {
+            return out;
+        }
+        for (String l : text.replace("\r", "").split("\n", -1)) {
+            out.add(l);
+        }
+        return out;
+    }
+}

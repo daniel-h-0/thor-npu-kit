@@ -1,0 +1,37 @@
+Thor NPU test 2 (it takes about a minute; the answer is at the end)
+AYN Thor, Thor_V1.0.0.377_20260206_165408_user, chip QCS_KALAMAP (id 603)
+1. Vector unit and fast memory (what frame generation uses)
+  at the highest speed: exact, all 120 answers (187 million values)
+  at the high speed: exact, all 120 answers (187 million values)
+  at the normal speed: exact, all 120 answers (187 million values)
+2. Frame generation itself, with your own Lossless.dll
+  the NPU answers: 4 vector units, 8 MB of fast memory
+  60 to 120 fps (2x): 11.5 ms of 16.7 ms a frame, longest 12.7: fast enough
+  40 to 120 fps (3x): 19.9 ms of 25.0 ms a frame, longest 21.5: fast enough
+  30 to 120 fps (4x): 28.2 ms of 33.3 ms a frame, longest 30.1: fast enough
+  the generated picture: 36.6 dB from the truth (the old frame shown again: 19.9 dB; more is better): good
+  the same answer 25 times out of 25, checksum d4dfc9c6
+3. Tensor unit (what AI models use; frame generation does not)
+  with the system's own QNN, interface 2.0.0, v2.0.1.220706112757_38277
+   8 channels: exact, all 28.3 million values
+  16 channels: exact, all 56.6 million values
+  24 channels: 4394 of 84.9 million values WRONG (1 in 19329)
+      layer 1: channel 20, column 4 and row 6 of every 8x8 block: 1345 times
+      layer 2: channel 18, column 5 and row 6 of every 8x8 block: 1679 times
+      layer 3: channel 18, column 5 and row 6 of every 8x8 block: 1370 times
+      3 of 4608 places are affected, the rest are exact
+      every wrong value: bits 5 and 6 are both switched off when only one of them is set
+  32 channels: 8781 of 113.2 million values WRONG (1 in 12896)
+      layer 1: channel 20, column 4 and row 6 of every 8x8 block: 1481 times
+      layer 1: channel 28, column 4 and row 6 of every 8x8 block: 1160 times
+      layer 2: channel 18, column 5 and row 6 of every 8x8 block: 1686 times
+      layer 2: channel 26, column 5 and row 6 of every 8x8 block: 1631 times
+      layer 3: channel 18, column 5 and row 6 of every 8x8 block: 1460 times
+      layer 3: channel 26, column 5 and row 6 of every 8x8 block: 1363 times
+      6 of 6144 places are affected, the rest are exact
+      every wrong value: bits 5 and 6 are both switched off when only one of them is set
+
+ANSWER
+  Frame generation: WORKS on this NPU
+  AI models:        a fault in the tensor unit: their results can be slightly wrong
+  (the picture is thor-npu-test.png, beside this report)

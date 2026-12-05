@@ -1,0 +1,217 @@
+package thornpu.app;
+
+import android.content.Context;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.util.Map;
+
+/**
+ * The app's work folder (files/run, private to the app): the unlock's three files exactly as built (the same bytes as dist/, checked against the
+ * hashes built into the app before every start), go.sh and status.sh, and what the steps write back: their logs, reports and the self-test's picture.
+ * Root writes only into files the app made (so the app may read them back) or makes its reports ordinary files of this folder, as the scripts do.
+ */
+final class Work {
+    static final String[] STEPS = {"check", "on", "test"};
+    private final Context context;
+    final File dir;
+
+    Work(Context context) {
+        this.context = context;
+        this.dir = new File(context.getFilesDir(), "run");
+    }
+
+    /** The folder's path, as it goes into a root command (only plain characters). */
+    String path() throws IOException {
+        String p = dir.getAbsolutePath();
+        if (!p.matches("[A-Za-z0-9/._-]+")) {
+            throw new IOException("unexpected characters in the app's folder: " + p);
+        }
+        return p;
+    }
+
+    /** Puts every bundled file into the folder, unless it is there with the built hash already; checks each copy. */
+    void install() throws IOException {
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("no folder " + dir);
+        }
+        for (String[] a : BuildInfo.ASSETS) {
+            File f = new File(dir, a[0]);
+            if (f.isFile() && a[1].equals(sha256(f))) {
+                continue;
+            }
+            File tmp = new File(dir, a[0] + ".new");
+            try (InputStream in = context.getAssets().open(a[0])) {
+                copy(in, tmp);
+            }
+            if (!a[1].equals(sha256(tmp))) {
+                tmp.delete();
+                throw new IOException(a[0] + ": the copy is not the file the app was built with");
+            }
+            if (!tmp.renameTo(f)) {
+                throw new IOException("could not put " + a[0] + " in place");
+            }
+        }
+    }
+
+    /** Throws unless the file is there with the hash built into the app. */
+    void verify(String name) throws IOException {
+        for (String[] a : BuildInfo.ASSETS) {
+            if (a[0].equals(name)) {
+                File f = new File(dir, name);
+                if (!f.isFile() || !a[1].equals(sha256(f))) {
+                    throw new IOException(name + " is not the file the app was built with");
+                }
+                return;
+            }
+        }
+        throw new IOException(name + " is not one of the app's files");
+    }
+
+    /** Reads the Thor's state (status.sh, read only). */
+    Map<String, String> status() throws IOException, Root.RootException {
+        install();
+        verify("status.sh");
+        File out = new File(dir, "status.txt");
+        fresh(out);
+        String reply = Root.run("sh " + path() + "/status.sh");
+        String text = read(out);
+        if (!text.contains("end=1")) {
+            throw new IOException("the status did not come back (" + (reply.isEmpty() ? "no answer" : reply) + ")");
+        }
+        return Report.keyValues(text);
+    }
+
+    /** Starts a step. Its old log, report and picture go first. */
+    void start(String step, String boot) throws IOException, Root.RootException {
+        install();
+        verify("go.sh");
+        verify("thor-npu-" + step + ".sh");
+        new File(dir, "thor-npu-" + step + ".txt").delete();
+        if (step.equals("test")) {
+            new File(dir, "thor-npu-test.png").delete();
+        }
+        fresh(new File(dir, step + ".log"));
+        write(new File(dir, step + ".start"), boot + " " + System.currentTimeMillis());
+        String reply = Root.run("sh " + path() + "/go.sh " + step);
+        if (!reply.equals("started " + step)) {
+            new File(dir, step + ".start").delete();
+            throw new IOException("the step did not start (" + (reply.isEmpty() ? "no answer from the root service" : reply) + ")");
+        }
+    }
+
+    String log(String step) {
+        return read(new File(dir, step + ".log"));
+    }
+
+    String report(String step) {
+        return read(new File(dir, "thor-npu-" + step + ".txt"));
+    }
+
+    File picture() {
+        return new File(dir, "thor-npu-test.png");
+    }
+
+    /** The boot and the time (ms) a step was started in, or null if it never was. */
+    String[] started(String step) {
+        String s = read(new File(dir, step + ".start")).trim();
+        String[] p = s.split(" ");
+        return p.length == 2 ? p : null;
+    }
+
+    static boolean finished(String log) {
+        return log.startsWith("##EXIT ") || log.contains("\n##EXIT ");
+    }
+
+    /** The step's exit code from its log, or -1. */
+    static int exitCode(String log) {
+        int i = log.lastIndexOf("##EXIT ");
+        if (i < 0) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(log.substring(i + 7).trim().split("\\s")[0]);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** The log without the end mark. */
+    static String shown(String log) {
+        int i = log.lastIndexOf("##EXIT ");
+        return (i < 0 ? log : log.substring(0, i)).replaceAll("\\s+$", "");
+    }
+
+    File dll() {
+        return new File(dir, "Lossless.dll");
+    }
+
+    void putDll(InputStream in) throws IOException {
+        install();
+        File tmp = new File(dir, "Lossless.dll.new");
+        copy(in, tmp);
+        if (tmp.length() < 100_000) {
+            tmp.delete();
+            throw new IOException("that file is too small to be Lossless.dll");
+        }
+        if (!tmp.renameTo(dll())) {
+            throw new IOException("could not put Lossless.dll in place");
+        }
+    }
+
+    // ---- small file helpers
+
+    /** An empty file the app owns, so that root's writes into it stay readable to the app. */
+    private static void fresh(File f) throws IOException {
+        f.delete();
+        if (!f.createNewFile()) {
+            throw new IOException("could not make " + f.getName());
+        }
+    }
+
+    static String read(File f) {
+        try {
+            return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    private static void write(File f, String s) throws IOException {
+        Files.write(f.toPath(), s.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void copy(InputStream in, File to) throws IOException {
+        try (OutputStream out = new FileOutputStream(to)) {
+            byte[] b = new byte[65536];
+            int n;
+            while ((n = in.read(b)) > 0) {
+                out.write(b, 0, n);
+            }
+        }
+    }
+
+    static String sha256(File f) throws IOException {
+        try (InputStream in = new FileInputStream(f)) {
+            MessageDigest d = MessageDigest.getInstance("SHA-256");
+            byte[] b = new byte[65536];
+            int n;
+            while ((n = in.read(b)) > 0) {
+                d.update(b, 0, n);
+            }
+            StringBuilder s = new StringBuilder();
+            for (byte x : d.digest()) {
+                s.append(String.format("%02x", x));
+            }
+            return s.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+    }
+}

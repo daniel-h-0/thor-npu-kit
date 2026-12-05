@@ -1,0 +1,2 @@
+ON: the NPU is on until the next restart.
+Not tested: whether this unit's NPU calculates correctly everywhere (these chips are sold as having a partly good NPU).

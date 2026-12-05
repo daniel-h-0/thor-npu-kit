@@ -1,0 +1,45 @@
+# Thor NPU (the app)
+
+The unlock's three files (check, switch on, self-test) from buttons. The app shows:
+
+- the Thor's state at a glance;
+- a confirmation before each step, saying what the step changes;
+- the step's lines while it runs, and its answer;
+- the self-test's pictures as a flip-book, with a close look at each;
+- the tensor unit's faulty places drawn on a grid.
+
+Plan and reasons: `docs/APP.md`. Proven path: FINDINGS, "An installed app can use the same root service".
+
+| | |
+|---|---|
+| Permissions | none (no internet, no storage) |
+| Root | AYN's root service (PServerBinder), as Thor settings' Run script as Root; only commands under 200 characters, one line of output read |
+| Files it runs | `dist/thor-npu-*.sh`, byte for byte, their sha256 built in and checked before every start; plus `assets/go.sh` (starts a step) and `assets/status.sh` (reads the state) |
+| Where results go | the app's private folder (`files/run`): `<step>.log` (made by the app, root appends), the scripts' own reports and `thor-npu-test.png` |
+| Lossless.dll | picked by the owner with the system file picker, copied into the app's folder, never bundled, removable |
+| Package id, signing key | placeholders (`thornpu.app`, a throwaway key in `app/.signing/`, not tracked): the owner's choice before anything is shared |
+| License | GPL-3.0-or-later |
+
+```powershell
+pwsh -File app/build.ps1     # offline: parser tests, then the APK in app/out/
+```
+
+The build needs the workspace's `scripts/android_build_toolchain.ps1` (the Android SDK and a JDK, WSL's here). A build outside the workspace,
+for a fork, needs its own copy.
+
+## What the screens read
+
+- **The state** comes from `status.sh` (read-only, run when the app opens or comes back): the NPU's entry in the device tree, the NPU
+  processor (remoteproc `32300000.*`), whether the unlock's module is loaded, SELinux, kernel, boot id and uptime.
+- **A step** runs through `go.sh <step>`, which runs the packed file's script as one script (as the menu's launcher line does), with the
+  file's path as `$0`. Its report lands beside it. A step outlives the app: leave it and come back, and the app picks the log up again. A
+  step that was running when the Thor restarted shows as stopped by a restart.
+- **The flip-book** cuts the self-test's picture (three half-size pictures under a line of text; `selftest/frame.c`, `save()`) into the
+  real frame, the NPU's frame and the next real frame. It plays them back and forth. Without the NPU's frame, each real frame is held twice
+  as long. It is a playback of pictures made during the test, not a live view: the in-between picture is blended on the CPU.
+- **The silicon grid** draws the lanes the self-test's report lists for its widest faulty run (layer, channel from 0, column and row of
+  every 8x8 block).
+
+## Not done yet
+
+Start at boot, a live LSFG view (a GPU blend), and a bench for NPU experiments: later, perhaps in a fork. Not yet run on a Thor.

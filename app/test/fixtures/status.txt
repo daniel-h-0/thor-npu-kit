@@ -1,0 +1,14 @@
+uid=0
+context=u:r:pservice:s0
+selinux=Permissive
+model=AYN Thor
+firmware=Thor_V1.0.0.377_20260206_165408_user
+kernel=5.15.123-android13-8-gafd857749d1f
+boot=deb5db7b
+uptime=2700
+boot_reason=reboot,shell
+npu_entry=remoteproc-cdsp@32300000 no
+npu_processor=running
+module=loaded
+last_switch_on=deb5db7b
+end=1
