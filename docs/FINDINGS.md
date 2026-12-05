@@ -14,7 +14,7 @@ The kernel then never creates the device. Its driver, its signed firmware (`cdsp
 
 | Question | Answer | How sure |
 |---|---|---|
-| Root without rooting | AYN's `pservice` runs commands as root for any app that asks. "Run script as Root" in the settings uses it, and so does the app OdinTools | **Tested here:** a plain, non-root user got `uid=0(root)`, and the check ran that way from start to end. (From a command line it takes a small Java program through `app_process`: `service call` does not reach this service) |
+| Root without rooting | AYN's `pservice` runs commands as root for any app that asks. "Run script as Root" in the settings uses it, and so does the app OdinTools | **Tested here:** a plain, non-root user got `uid=0(root)`, and the check, started as a whole file, ran that way from start to end. (From a command line it takes a small Java program through `app_process`: `service call` does not reach this service.) The settings menu itself does not start a file as one script: see below |
 | Why that can load a kernel module | SELinux is permissive: AYN's "Force SELinux" switch is off by default. With it on, this would fail | Read here; that "off" is the default on a new Thor is an inference |
 | Bootloader | Unlocked here. LineageOS's official Thor guide flashes without an unlock step | Likely for every Thor; only matters for the fallback |
 | What the module calls | All four kernel functions are exported to modules, and their checksums were read from the vendor's own modules | Read here |
@@ -27,7 +27,7 @@ The kernel then never creates the device. Its driver, its signed firmware (`cdsp
 | Way back | Any restart | Writing the old image back. From a Thor that no longer boots: a PC and fastboot, **untested** |
 | After a firmware update | Works as long as Android 13's module interface is the same | Gone, and has to be made again for the new image |
 | Needed at every boot | Yes: run the script again, or a small app later | No |
-| State | **Works on one Thor with its NPU switched off by the boot chain, started as an owner would (2026-12-05).** Also in an emulator with the Thor's own kernel | Proven on one Thor since 2026-12-01 |
+| State | **Works on one Thor with its NPU switched off by the boot chain (2026-12-05), started from a PC through AYN's root service as whole files.** The packed builds also run when fed line by line as the Thor settings menu does (below); not yet tapped in the menu itself. Also in an emulator with the Thor's own kernel | Proven on one Thor since 2026-12-01 |
 
 The Retroid Pocket 6 has a public unlock by the second kind of route ([rp6-npu-unlock](https://github.com/puzzled-pancake/rp6-npu-unlock)): a patched `dtbo` partition,
 flashed from a PC. It shows that Qualcomm's signed NPU firmware starts on these chips.
@@ -68,16 +68,59 @@ Run on one Thor on 2026-12-04, with the NPU switched on by its boot image. Three
 
 The last line is the fault that was known from this Thor, found again by an independent program, and by two versions of Qualcomm's software. So the test finds real faults.
 
-Started by a plain user through AYN's root service, as another owner does it, on 2026-12-04: the same answers with nothing else on the NPU, with another program holding
-the NPU open (an idle frame generation service, which went on undisturbed), and without any `Lossless.dll`. A second tap while the first run is at work does nothing.
+Started from a PC by a plain user through AYN's root service, as a whole file, on 2026-12-04: the same answers with nothing else on the NPU, with another program holding
+the NPU open (an idle frame generation service, which went on undisturbed), and without any `Lossless.dll`. A second start while the first run is at work does nothing.
 That service reads one line of a script's output and then closes the pipe, and the next line printed ends the script. The first version of the test died of it with an empty report.
-So the test and the switch-on script start themselves again on their own and write to their report only. (The switch-on script ran that way on one Thor on 2026-12-05.)
+So the scripts run apart from what started them and write to their report only (since 2026-12-05 the packed file's launcher line does that; see below).
 
 What the tensor test had to learn about the Thor's own system, which is where it gets Qualcomm's software (QNN) from:
 
 - It is version 2.0.1 of July 2022. Its function table is shorter than later ones (`selftest/qnn_abi.h`).
 - It does not know the Thor's chip number (603) and stops. The test process gets a private view in which the number is 519, the phone version of the same chip. Nothing outside it sees that.
 - It cannot build a convolution that also carries the optional parameters `dilation` and `group`.
+
+## Thor settings' "Run script as Root"
+
+The owner started check 2 from the menu on 2026-12-05, and it left an empty report and nothing else. What the menu does was then read from AYN's
+settings app (OdinSettings 2.0 of 2026-02-05, `RunScriptActivity`) and seen on the Thor:
+
+- **It does not run the picked file.** It reads the file line by line and hands each line to AYN's root service on its own, one after the other. The
+  service runs each line through `sh -c` from `/`, with `$0` "sh", and waits for it (a `sleep 3` line took 3.2 s) before the next one goes. Nothing one
+  line defines exists on the next, and no line is told where the file is. So no script written as an ordinary script can work from the menu.
+- **Only short lines run.** The service ran a command of 212 characters whole and did nothing with one of 262 or more: nothing ran, and nothing came
+  back. A command of 4,000 characters crashed the service, and Android started it again at once. Nothing that long was sent again.
+- **What followed the crash, on this rooted Thor.** 14 seconds after the service started again, a client of its `rsinput` socket sent it
+  `chmod -R 666 /data/adb/` and then `chmod -R 660 /data/adb/`, and it ran both. Magisk keeps its modules in `/data/adb`, and with those modes they do
+  not start at the next boot. Fourteen minutes later the same two commands came again, without a crash, 11 seconds after another program on the Thor
+  stopped a game session. The sender is not known. It is not the settings app (it names `rsinput` only as a log folder), not these scripts, and not
+  DroidDeck's source. The same two modes were found once before on this Thor, after a SurfaceFlinger restart on 2026-11-29. Each time the modes were
+  put back from the owner's recovery records. What the same commands do on a Thor without root is not known.
+- **The service makes its files readable by root alone.** The scripts make their reports ordinary files of their folder (mode 664, the folder's owner),
+  so the Files app can open them.
+
+So the scripts are packed (`tools/menu_safe.py`). Every line of a packed file is a comment except one, of 172 characters, and no line is longer than 190.
+That line looks for the file whose marker line names this build (the first 12 hex digits of its script's sha256): first the file it was started as, then
+each `.sh` file in `/data/media/0/Download`, the Download folder of the Thor's first user. It runs that file's `#: ` lines as one script, in a session of
+its own with no input or output, with the file as `$0` and `run` as `$1`. The script's first line compares the script with the marker and stops if they
+differ. Started as a whole file (`sh file`), the same line finds its own file first. So for the menu the file has to be in the Download folder itself,
+with a name ending in `.sh`. Every other line of a packed file, run alone, does nothing (tried for each line on the PC: `tests/test_menu_safe.py`).
+
+Earlier builds, line by line: only check 2 was ever started from the menu. Of the switch-on script, `mkdir /dev/thor-npu-on` and the write that
+switches crash-dump mode off would each have run alone, and of the self-test, `mkdir /dev/thor-npu-test`. Nothing else in either would have done anything
+on its own.
+
+**Stand-in, 2026-12-05, with the NPU on.** The three packed builds were fed to the root service from a PC one line at a time, in order, through the same
+call the settings app makes (about 0.13 s a line; the menu takes 13 ms):
+
+- check 3 (95 lines): its whole report was in the Download folder, as an ordinary file of that folder, before its last line had been sent (12 s);
+- the switch-on script (197 lines): "ON: the NPU was on already", nothing changed;
+- the self-test (1,988 lines) ran whole, with the owner's `Lossless.dll` from the Download folder. It gave the same answers as before: picture checksum
+  `d4dfc9c6`, 36.6 dB, the vector unit exact, the tensor unit wrong in the same six places (8761 of 113.2 million values at 32 channels), and 11.2, 19.5 and
+  27.8 ms for 2x, 3x and 4x. Its copy had been meant to be refused, with one character of its payload changed, but that character was in the archive's
+  time field, which unpacking ignores. The frame generation service that held the NPU went on undisturbed.
+
+The root service was not restarted and ran no `chmod` during those 2,280 calls. Not done: the menu itself on a packed file, which needs an owner's tap,
+and a switch-on started this way on a Thor whose NPU is off.
 
 ## Test plan
 
@@ -90,7 +133,8 @@ What the tensor test had to learn about the Thor's own system, which is where it
    What it cannot show is a Thor with the entry switched off: that is step 3.
 3. **One Thor with the NPU switched off by its boot chain: done, 2026-12-05.** The boot image from before that Thor's own change went back on for one boot
    (the owner's word: "Yes, run the test"): its NPU entry is the factory one, the boot chain wrote "no" into it, there was no NPU processor, and the loader
-   waited for one. Then, each started through AYN's root service from files in the Download folder, as an owner would, four and a half minutes into the boot:
+   waited for one. Then, each started from a PC through AYN's root service as a whole file from the Download folder, four and a half minutes into the
+   boot (the way the Thor settings menu was then thought to start them; it does not, see "Thor settings' Run script as Root"):
    - the check script: "this Thor has a switched-off NPU, and the unlock is made for exactly this";
    - the check module: "the NPU is there and switched off (status = "no"); this module could switch it on. Nothing done", and not kept;
    - the switch-on script (the build with the note and crash-dump mode moved before the module, before the wait above was added): "ON" within three
@@ -108,7 +152,8 @@ What the tensor test had to learn about the Thor's own system, which is where it
 4. **Other owners:** the check script first, from as many firmware versions as possible. Then the unlock with a few volunteers.
    Ready, not started (2026-12-05): check 2 also says whether the unlock's module fits the firmware, by comparing the checksums the vendor's own modules
    carry for the kernel's interface with the module's (it answered "yes" on the Thor tested, in four seconds, and "no", naming both, with one checksum and one name made wrong). Check 2 has only
-   run with that Thor's NPU on (the switched-off boot was read by check 1), and every run was started from a PC through AYN's root service, never from
-   the Thor settings menu itself. AYN's settings app looks up the picked file's own path (`RunScriptActivity`, `_data`), so the report should land beside it. The page for volunteers is `docs/VOLUNTEERS.md`,
+   run with that Thor's NPU on (the switched-off boot was read by check 1). Started from the menu by the owner, check 2 did nothing (above). Check 3 is
+   check 2 packed for the menu, reading the same things; it needs the file in the Download folder and puts its report there. Its stand-in run is above,
+   and an owner's own tap is still owed. The page for volunteers is `docs/VOLUNTEERS.md`,
    the reports go into `docs/REPORTS.md`, and a call for volunteers waits in `docs/drafts/` for the owner, with a place for the file still to be chosen.
 5. **Then** a small app: one button, and on again after a restart.

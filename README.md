@@ -10,9 +10,9 @@ The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off 
 
 ## Check your Thor (reads only)
 
-1. Copy `thor-npu-check.sh` onto the Thor.
+1. Copy `thor-npu-check.sh` into the Thor's Download folder (the folder itself, with the name still ending in `.sh`).
 2. Open **Thor settings** (AYN's own settings app), then **Run script as Root**, pick the file and confirm.
-3. The answer is in `thor-npu-check.txt` beside it. It says whether the NPU is there and switched off, and whether the unlock would fit this firmware.
+3. The answer is in `thor-npu-check.txt` in the Download folder. It says whether the NPU is there and switched off, and whether the unlock would fit this firmware.
    It holds the model, the versions and the chip's type, and no serial number or account.
 
 For volunteers: [docs/VOLUNTEERS.md](docs/VOLUNTEERS.md).
@@ -59,6 +59,7 @@ ANSWER
 | Path | What it is |
 |---|---|
 | `scripts/thor-npu-check.sh` | The check |
+| `tools/menu_safe.py` | How every script is packed for "Run script as Root", which hands a file to AYN's root service one line at a time: one short line runs, and it runs the rest as one script |
 | `docs/VOLUNTEERS.md` | The page for owners who run the check, and `docs/drafts/` a call for them, not posted |
 | `docs/REPORTS.md`, `tools/report_row.py` | The reports sent back, one row each |
 | `module/` | The kernel module that switches the NPU on, and its build (Android NDK only) |

@@ -6,17 +6,17 @@
 #
 # Nothing is written to any boot partition. It loads a small module into the running kernel (module/thor_npu.c) and starts the
 # NPU's processor. If anything goes wrong, the worst case is that the Thor restarts, and after a restart it is as it was.
-# Run it from the Thor's settings: Run script as Root. It writes what happened to thor-npu-on.txt beside this file.
+# Put it into the Download folder and run it from the Thor's settings: Run script as Root. It writes what happened to thor-npu-on.txt beside this file.
 [ "$(id -u)" = 0 ] || { echo "Run this from the Thor's settings: Run script as Root"; exit 1; }
-# AYN's root service reads one line of a script's output and then closes the pipe, which ends a script that prints more: so the work runs on its own
-[ -t 1 ] || [ "$1" = run ] || { setsid sh "$0" run < /dev/null > /dev/null 2>&1 & exit 0; }
 mkdir /dev/thor-npu-on 2>/dev/null || exit 0   # (a second tap while the first one is still at work; /dev is empty again after a restart)
 trap 'rmdir /dev/thor-npu-on' EXIT
 H=/data/local/thor-npu            # its own folder: the module, and a note of the last start
-here=$(dirname "$0"); out=""
-for d in "$here" /sdcard/Download /data/media/0/Download; do
+here=$(cd "$(dirname "$0")" && pwd); out=""
+for d in "$here" /data/media/0/Download /sdcard/Download; do
   if ( : > "$d/thor-npu-on.txt" ) 2>/dev/null; then out="$d/thor-npu-on.txt"; break; fi
 done
+# AYN's root service makes its files readable by root alone: make the report an ordinary file of its folder, which the Files app can open
+[ -n "$out" ] && { chmod 664 "$out"; chown "$(stat -c %u:%g "$(dirname "$out")")" "$out"; } 2>/dev/null
 say() { echo "$*"; [ -n "$out" ] && echo "$*" >> "$out"; }
 stop() { say "NOT ON: $*"; exit 1; }
 cdsp() { for q in /sys/class/remoteproc/remoteproc*; do case "$(cat $q/name 2>/dev/null)" in 32300000.*) echo $q ;; esac; done | head -n 1; }
@@ -25,6 +25,9 @@ cdsp() { for q in /sys/class/remoteproc/remoteproc*; do case "$(cat $q/name 2>/d
 case "$(uname -r)" in 5.15.*android13-8*) ;; *) stop "this firmware's kernel ($(uname -r)) is not the one this is made for" ;; esac
 [ "$(getenforce)" = Enforcing ] && stop "\"Force SELinux\" is on in the Thor's settings. Switch it off there and run this again"
 [ "$(getprop sys.boot_completed)" = 1 ] || stop "Android is still starting"
+boot=$(cut -c1-8 /proc/sys/kernel/random/boot_id)
+q=$(cdsp)
+[ -n "$q" ] && [ "$(cat $q/state)" = running ] && { say "ON: the NPU was on already"; exit 0; }
 # Android's start-up writes "1" to the NPU loader's start switch once (init.qti.kernel.rc, on early-boot) and waits about a minute for that switch to appear
 # (61 s on the Thor tested). The loader only appears once the NPU does: switched on inside that minute, that write would start the NPU a second time,
 # without recovery on. So wait until it has given up, and in any case until two minutes after the start
@@ -32,10 +35,7 @@ i=0; while pgrep -f '[b]oot_cdsp/boot' > /dev/null 2>&1 && [ $i -lt 120 ]; do sl
 pgrep -f '[b]oot_cdsp/boot' > /dev/null 2>&1 && stop "Android is still starting the NPU's loader: run this again in two minutes"
 up=$(cut -d. -f1 /proc/uptime); [ "$up" -ge 120 ] 2>/dev/null || sleep $((120 - up))
 umask 077; mkdir -p $H || stop "no room for its notes"
-
-boot=$(cut -c1-8 /proc/sys/kernel/random/boot_id)
 q=$(cdsp)
-[ -n "$q" ] && [ "$(cat $q/state)" = running ] && { say "ON: the NPU was on already"; exit 0; }
 
 # The last start was in another boot, and nobody asked for the restart in between: the Thor may have crashed with the NPU on. Say so once; a second run goes on
 last=$(cat $H/started 2>/dev/null)

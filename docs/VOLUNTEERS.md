@@ -2,8 +2,8 @@
 
 The AYN Thor's chip has an NPU, a processor made for AI work, and the Thor switches it off at every start. The chip comes marked as having a partly good
 NPU. This project is working on a way for any owner to switch it on, without rooting, without a PC and without flashing anything, for things like
-frame generation. It has worked on one Thor, started through the Thor's own "Run script as Root" the way an owner would. That Thor is rooted and the
-tests were driven from a PC, so a Thor without either has not tried it yet.
+frame generation. It has worked on one Thor, started through AYN's root service, the one behind the Thor's own "Run script as Root". That Thor is
+rooted and the tests were driven from a PC, so a Thor without either has not tried it yet.
 
 Before anything is handed out, it has to know how other Thors look. That is what this check is for.
 
@@ -14,13 +14,21 @@ anywhere. Only its answer file is left behind.
 
 You need an AYN Thor. The Thor Lite has another chip, and this is not for it. You do not need root, a PC or an unlocked bootloader.
 
-1. Put `thor-npu-check.sh` into the Thor's Download folder, by downloading it on the Thor or copying it over USB.
+1. Put `thor-npu-check.sh` into the Thor's Download folder itself (not a folder inside it), by downloading it on the Thor or copying it over USB.
+   Its name has to end in `.sh`.
 2. Open **Thor settings** (AYN's own settings app), choose **Run script as Root**, and pick `thor-npu-check.sh`.
 3. The Thor asks whether to run it, and warns that you should only run scripts you trust. This one only reads. It is a short text file, and you can
-   read it before you run it. Confirm.
-4. A few seconds later, `thor-npu-check.txt` is beside it in the Download folder.
+   read it before you run it: the lines starting with `#: ` are the check itself. Confirm.
+4. A few seconds later, `thor-npu-check.txt` is in the Download folder.
 
 Please send back the whole text of `thor-npu-check.txt`.
+
+If no `thor-npu-check.txt` appears within half a minute: make sure the file is in the Download folder itself and its name ends in `.sh`, and if it
+was opened and saved in an editor, download it again (the check runs only if it is whole). Then run it again. If it still does not appear, please say
+so: that is worth knowing too.
+
+Why the file looks the way it does: "Run script as Root" hands a file to AYN's root service one line at a time, each line on its own. So every line
+of the check is marked as a comment except one, and that one finds the file in the Download folder and runs the marked lines as one script.
 
 ## What the answer file holds
 

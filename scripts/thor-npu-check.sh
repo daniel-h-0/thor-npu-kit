@@ -2,14 +2,16 @@
 # Thor NPU check: is there a switched-off NPU on this AYN Thor, and could it be switched on?
 #
 # It only READS. It changes nothing, starts nothing, installs nothing, and sends nothing anywhere.
-# Run it from the Thor's own settings app: Thor settings > Run script as Root, then pick this file and confirm.
-# The answer is in thor-npu-check.txt beside this file (else in the Download folder). It holds the model, the firmware's and the
-# kernel's version and the chip's type. No serial number, account, address or file name of yours is in it.
-VERSION=2
-here=$(dirname "$0"); out=""
-for d in "$here" /sdcard/Download /data/media/0/Download /data/local/tmp; do
+# Put it into the Download folder and run it from the Thor's own settings app: Thor settings > Run script as Root, then pick this file and confirm.
+# A few seconds later the answer is in thor-npu-check.txt beside this file. It holds the model, the firmware's and the kernel's version and the
+# chip's type. No serial number, account, address or file name of yours is in it.
+VERSION=3
+here=$(cd "$(dirname "$0")" && pwd); out=""
+for d in "$here" /data/media/0/Download /sdcard/Download /data/local/tmp; do
   if ( : > "$d/thor-npu-check.txt" ) 2>/dev/null; then out="$d/thor-npu-check.txt"; break; fi
 done
+# AYN's root service makes its files readable by root alone: make the answer an ordinary file of its folder, which the Files app can open
+mine() { chmod 664 "$1"; chown "$(stat -c %u:%g "$(dirname "$1")")" "$1"; } 2>/dev/null
 prop() { getprop "$1"; }
 val() { [ -r "$1" ] && tr '\000' ' ' < "$1" | tr '\012' ' ' | sed 's/ *$//'; }
 soc() { val /sys/devices/soc0/$1; }
@@ -60,7 +62,8 @@ report() {
     elif [ "$c" != "${e#*:}" ]; then fits=no; differ="$differ ${e%%:*} ($c, the unlock's ${e#*:})"; fi
   done
   echo "the unlock's module fits this kernel: $fits${differ:+:$differ}"
-  echo "NPU loader: $([ -n "$(ls /sys/bus/platform/drivers/cdsp-loader 2>/dev/null | grep cdsp-loader)" ] && echo attached || echo "not attached"), start switch $([ -e /sys/kernel/boot_cdsp/boot ] && echo present || echo absent)"
+  ld="not attached"; [ -n "$(ls /sys/bus/platform/drivers/cdsp-loader 2>/dev/null | grep cdsp-loader)" ] && ld=attached
+  echo "NPU loader: $ld, start switch $([ -e /sys/kernel/boot_cdsp/boot ] && echo present || echo absent)"
   echo "modules may be loaded: $([ "$(val /proc/sys/kernel/modules_disabled)" = 0 ] && echo yes || echo no)"
   echo ""
 
@@ -81,5 +84,5 @@ report() {
 }
 if [ "$(id -u)" != 0 ]; then echo "Run this from the Thor's settings: Run script as Root"; exit 1; fi
 report > "${out:-/dev/null}" 2>&1
-[ -n "$out" ] && chmod 664 "$out" 2>/dev/null
+[ -n "$out" ] && mine "$out"
 [ -n "$out" ] && cat "$out" || report
