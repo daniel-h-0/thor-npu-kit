@@ -88,9 +88,16 @@ final class Work {
         return Report.keyValues(text);
     }
 
-    /** Starts a step. Its old log, report and picture go first. */
-    void start(String step, String boot) throws IOException, Root.RootException {
-        install();
+    /**
+     * Starts a step, unless its lock says it is at work already (or was killed: then a restart clears the lock). Its old log, report and picture go
+     * only once that is known, just before the start.
+     */
+    void start(String step) throws IOException, Root.RootException {
+        Map<String, String> now = status();
+        if (now.containsKey("busy_" + step)) {
+            throw new IOException("This step is at work already. If none is, it was stopped hard: a restart of the Thor clears that.");
+        }
+        String boot = now.getOrDefault("boot", "?");
         verify("go.sh");
         verify("thor-npu-" + step + ".sh");
         new File(dir, "thor-npu-" + step + ".txt").delete();
@@ -102,7 +109,8 @@ final class Work {
         String reply = Root.run("sh " + path() + "/go.sh " + step);
         if (!reply.equals("started " + step)) {
             new File(dir, step + ".start").delete();
-            throw new IOException("the step did not start (" + (reply.isEmpty() ? "no answer from the root service" : reply) + ")");
+            throw new IOException(reply.startsWith("busy ") ? "This step is at work already."
+                    : "the step did not start (" + (reply.isEmpty() ? "no answer from the root service" : reply) + ")");
         }
     }
 

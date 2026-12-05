@@ -77,6 +77,11 @@ public final class MainActivity extends Activity {
                 return;
             }
             String step = running;
+            if (!stillRunning(step)) {   // (past its time, or the Thor restarted: the step shows as stopped)
+                running = null;
+                readStatus();
+                return;
+            }
             String log = work.log(step);
             StepView v = steps.get(step);
             v.setLog(Work.shown(log));
@@ -201,7 +206,7 @@ public final class MainActivity extends Activity {
             try {
                 s = work.status();
             } catch (Exception e) {
-                error = e.getMessage();
+                error = message(e);
             }
             final Map<String, String> got = s;
             final String why = error;
@@ -289,8 +294,10 @@ public final class MainActivity extends Activity {
         if (up >= 0) {
             addRow("Last restart", up < 3600 ? (up / 60) + " min ago" : (up / 3600) + " h " + (up % 3600 / 60) + " min ago", Ui.INFO);
         }
-        if (status.containsKey("busy")) {
-            addRow("At work", "a step is running (" + status.get("busy") + ")", Ui.INFO);
+        for (String[] b : new String[][] {{"on", "the switch-on"}, {"test", "the self-test"}}) {
+            if (status.containsKey("busy_" + b[0])) {
+                addRow("At work", b[1] + " (its lock is held: by a run at work, or until the next restart if one was stopped hard)", Ui.INFO);
+            }
         }
 
         if (enforcing) {
@@ -311,9 +318,12 @@ public final class MainActivity extends Activity {
     // ---- the steps
 
     private void renderSteps() {
-        if (running == null) {
+        if (running != null && !starting && !stillRunning(running)) {
+            running = null;
+        }
+        if (running == null && rootOk()) {   // (only with the Thor's state read: its boot tells a step of this boot from one a restart cut off)
             for (String step : Work.STEPS) {
-                if (isRunning(step)) {
+                if (stillRunning(step)) {
                     running = step;
                 }
             }
@@ -342,16 +352,24 @@ public final class MainActivity extends Activity {
         dllRemove.setVisibility(dll ? View.VISIBLE : View.GONE);
     }
 
-    /** A step that was started, has not ended, and was started in this boot and not too long ago. */
-    private boolean isRunning(String step) {
+    /**
+     * A step that was started, has not ended, not too long ago, and (while the Thor's state is known) in this boot. With the state unknown only the
+     * time counts, so a step cannot hold the screen for longer than its time.
+     */
+    private boolean stillRunning(String step) {
         String[] s = work.started(step);
         if (s == null || Work.finished(work.log(step))) {
             return false;
         }
-        if (!s[0].equals(status.get("boot")) && rootOk()) {
+        if (rootOk() && !s[0].equals(status.get("boot"))) {
             return false;
         }
-        return System.currentTimeMillis() - parseLong(s[1]) < TIMEOUT.get(step);
+        long t = parseLong(s[1]);
+        return t > 0 && System.currentTimeMillis() - t < TIMEOUT.get(step);
+    }
+
+    private static String message(Exception e) {
+        return e.getMessage() != null ? e.getMessage() : e.toString();
     }
 
     private void renderStep(String step, StepView v) {
@@ -404,7 +422,7 @@ public final class MainActivity extends Activity {
                 } else {
                     int c = t.frameWorks() ? Ui.GOOD : t.frameAnswer.startsWith("does NOT") ? Ui.BAD : Ui.WARN;
                     v.setState(t.frameWorks() ? "works" : c == Ui.BAD ? "fault" : "done", c);
-                    v.setAnswer("Frame generation: " + t.frameAnswer + "\nAI models: " + t.aiAnswer, c);
+                    v.setAnswer("Frame generation: " + t.frameAnswer + (t.aiAnswer == null ? "" : "\nAI models: " + t.aiAnswer), c);
                 }
             }
         }
@@ -445,22 +463,23 @@ public final class MainActivity extends Activity {
         }
         running = step;
         starting = true;
-        final String boot = status.getOrDefault("boot", "?");
         renderSteps();
         worker.execute(() -> {
             String error = null;
             try {
-                work.start(step, boot);
+                work.start(step);
             } catch (Exception e) {
-                error = e.getMessage();
+                error = message(e);
             }
             final String why = error;
             ui.post(() -> {
                 starting = false;
                 if (why != null) {
                     running = null;
-                    new AlertDialog.Builder(this).setTitle("The step did not start").setMessage(why).setPositiveButton("OK", null).show();
-                    render();
+                    if (!isFinishing() && !isDestroyed()) {
+                        new AlertDialog.Builder(this).setTitle("The step did not start").setMessage(why).setPositiveButton("OK", null).show();
+                    }
+                    readStatus();
                 } else {
                     shownTest = -1;
                     render();
@@ -487,7 +506,7 @@ public final class MainActivity extends Activity {
         final Uri uri = data.getData();
         String name = "";
         try (Cursor c = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst()) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) {
                 name = c.getString(0);
             }
         } catch (Exception ignored) {
@@ -502,7 +521,7 @@ public final class MainActivity extends Activity {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 work.putDll(in);
             } catch (Exception e) {
-                error = e.getMessage();
+                error = message(e);
             }
             final String why = error;
             ui.post(() -> {
@@ -519,7 +538,8 @@ public final class MainActivity extends Activity {
     private void renderResults() {
         String[] s = work.started("test");
         String report = work.report("test");
-        if (s == null || report.trim().isEmpty() || "test".equals(running)) {
+        // (only a run that ended: a report cut off by a restart or a kill is shown as text, not drawn)
+        if (s == null || report.trim().isEmpty() || "test".equals(running) || !Work.finished(work.log("test"))) {
             frameCard.setVisibility(View.GONE);
             siliconCard.setVisibility(View.GONE);
             return;
@@ -702,14 +722,17 @@ public final class MainActivity extends Activity {
         siliconCard.setVisibility(View.VISIBLE);
         siliconCard.addView(Ui.text(this, "The silicon", 19, Ui.TEXT, true));
         Report.TensorRun worst = t.worstTensor();
-        int c = worst == null ? Ui.GOOD : Ui.WARN;
-        TextView head = Ui.text(this, "Tensor unit: " + (t.aiAnswer == null ? "" : t.aiAnswer), 16, c, true);
+        boolean allExact = t.allExact();
+        int c = worst != null ? Ui.WARN : allExact ? Ui.GOOD : Ui.DIM;
+        TextView head = Ui.text(this, "Tensor unit: " + (t.aiAnswer == null ? "see the report" : t.aiAnswer), 16, c, true);
         head.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 6));
         siliconCard.addView(head);
         int upTo = t.exactUpTo();
+        String what = worst != null ? (upTo > 0 ? " Up to " + upTo + " channels it gave exact values." : "")
+                + " Wider, a few values came out wrong, always at the same few places:"
+                : allExact ? " Every width tested gave exact values." : " Not every width could be tested (below).";
         siliconCard.addView(Ui.text(this, "The tensor unit is the part AI models use; frame generation does not use it. These chips are sold with a partly "
-                + "good NPU." + (worst == null ? " Every width tested gave exact values."
-                : " Up to " + upTo + " channels it gave exact values. Wider, a few values came out wrong, always at the same few places:"), 14, Ui.DIM, false));
+                + "good NPU." + what, 14, Ui.DIM, false));
         if (worst != null) {
             SiliconView grid = new SiliconView(this);
             grid.set(worst);
@@ -780,12 +803,15 @@ public final class MainActivity extends Activity {
 
     // ---- without the app's buttons
 
+    /** The three files into Download, for the settings menu. This app's own earlier copies go first, so that no old one is left to be picked. */
     private void saveToDownload() {
         worker.execute(() -> {
             StringBuilder done = new StringBuilder();
             String error = null;
             for (String name : new String[] {"thor-npu-check.sh", "thor-npu-on.sh", "thor-npu-test.sh"}) {
                 try {
+                    // (without a storage permission, Android shows an app only the files it put there itself)
+                    getContentResolver().delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI, MediaStore.Downloads.DISPLAY_NAME + "=?", new String[] {name});
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.Downloads.DISPLAY_NAME, name);
                     v.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
@@ -802,7 +828,7 @@ public final class MainActivity extends Activity {
                     }
                     done.append(done.length() > 0 ? ", " : "").append(name);
                 } catch (Exception e) {
-                    error = e.getMessage();
+                    error = message(e);
                 }
             }
             final String msg = error == null ? "Saved to Download: " + done : "Not all saved (" + error + ")";

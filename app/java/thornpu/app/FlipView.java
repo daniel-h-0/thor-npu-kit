@@ -88,9 +88,16 @@ final class FlipView extends View {
 
     private void schedule() {
         removeCallbacks(next);
-        if (playing && pics != null && isAttachedToWindow()) {
+        if (playing && pics != null && isAttachedToWindow() && getWindowVisibility() == VISIBLE) {
             postDelayed(next, 1000 / perSecond);
         }
+    }
+
+    /** No ticking while the app is out of sight. */
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        schedule();
     }
 
     @Override

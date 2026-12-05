@@ -33,7 +33,10 @@ for a fork, needs its own copy.
   processor (remoteproc `32300000.*`), whether the unlock's module is loaded, SELinux, kernel, boot id and uptime.
 - **A step** runs through `go.sh <step>`, which runs the packed file's script as one script (as the menu's launcher line does), with the
   file's path as `$0`. Its report lands beside it. A step outlives the app: leave it and come back, and the app picks the log up again. A
-  step that was running when the Thor restarted shows as stopped by a restart.
+  step that was running when the Thor restarted shows as stopped by a restart. A step past its time limit shows as stopped too (check 2,
+  switch-on 6, self-test 15 minutes). The switch-on and the self-test hold a lock while they run. The app reads it first and does not
+  start a second run. A lock left by a killed run stays until the next restart.
+- **Lossless.dll** is read only from the app's own folder: the self-test (version 3) no longer looks in Download when none lies beside it.
 - **The flip-book** cuts the self-test's picture (three half-size pictures under a line of text; `selftest/frame.c`, `save()`) into the
   real frame, the NPU's frame and the next real frame. It plays them back and forth. Without the NPU's frame, each real frame is held twice
   as long. It is a playback of pictures made during the test, not a live view: the in-between picture is blended on the CPU.

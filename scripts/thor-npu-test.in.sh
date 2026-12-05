@@ -21,14 +21,14 @@ mine() { chmod 664 "$1"; chown "$(stat -c %u:%g "$(dirname "$1")")" "$1"; } 2>/d
 say() { echo "$*"; [ -n "$to" ] && echo "$*" >> "$to/thor-npu-test.txt"; }
 val() { tr -d '\000' < "$1" 2>/dev/null; }
 
-say "Thor NPU test 2 (it takes about a minute; the answer is at the end)"
+say "Thor NPU test 3 (it takes about a minute; the answer is at the end)"
 say "$(getprop ro.product.model), $(getprop ro.build.display.id), chip $(val /sys/devices/soc0/machine) (id $(val /sys/devices/soc0/soc_id))"
 on=no
 for q in /sys/class/remoteproc/remoteproc*; do case "$(val $q/name)" in 32300000.*|*cdsp*) [ "$(val $q/state)" = running ] && on=yes ;; esac; done
 [ $on = yes ] || { say "ANSWER: the NPU is off. Switch it on first (thor-npu-on.sh), then run this again."; exit 1; }
 
-dll=-
-for f in "$here/Lossless.dll" /sdcard/Download/Lossless.dll /data/media/0/Download/Lossless.dll; do [ -f "$f" ] && { dll=$f; break; }; done
+# Lossless.dll beside this file only (from the menu, that is the Download folder): a file anywhere else is never read as root
+dll=-; [ -f "$here/Lossless.dll" ] && dll=$here/Lossless.dll
 
 umask 022; rm -rf $D; mkdir -p $D || { say "ANSWER: not tested: no room for the test's program"; exit 1; }
 trap 'rm -rf $D; rmdir /dev/thor-npu-test' EXIT

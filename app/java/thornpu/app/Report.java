@@ -102,6 +102,19 @@ final class Report {
             return w;
         }
 
+        /** Every width tested, and each one exact. */
+        boolean allExact() {
+            if (tensor.isEmpty()) {
+                return false;
+            }
+            for (TensorRun r : tensor) {
+                if (!r.exact) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         /** The widest width with no wrong value at all and every narrower one exact too. */
         int exactUpTo() {
             int n = 0;
@@ -115,17 +128,20 @@ final class Report {
         }
     }
 
+    // Every number group is bounded and well formed (I: fits an int, L: fits a long, D: a decimal), so a match always parses: a report line that is
+    // odd is left out, never a crash (the report stays on disk, so a crash would come back at every start)
+    private static final String I = "(\\d{1,9})", L = "(\\d{1,18})", D = "(\\d{1,12}(?:\\.\\d{1,9})?)";
     private static final Pattern TIMING = Pattern.compile(
-            "^\\s*(\\d+) to (\\d+) fps \\((\\d+)x\\): ([\\d.]+) ms of ([\\d.]+) ms a frame, longest ([\\d.]+): (.+)$");
+            "^\\s*" + I + " to " + I + " fps \\(" + I + "x\\): " + D + " ms of " + D + " ms a frame, longest " + D + ": (.+)$");
     private static final Pattern DB = Pattern.compile(
-            "the generated picture: ([\\d.]+) dB from the truth \\(the old frame shown again: ([\\d.]+) dB; more is better\\): (\\S+)");
-    private static final Pattern SAME = Pattern.compile("the same answer (\\d+) times out of (\\d+), checksum (\\w+)");
-    private static final Pattern EXACT = Pattern.compile("^\\s*(\\d+) channels: exact, all ([\\d.]+) million values");
-    private static final Pattern WRONG = Pattern.compile("^\\s*(\\d+) channels: (\\d+) of ([\\d.]+) million values WRONG \\(1 in (\\d+)\\)");
-    private static final Pattern OTHER = Pattern.compile("^\\s*(\\d+) channels: (.+)$");
+            "the generated picture: " + D + " dB from the truth \\(the old frame shown again: " + D + " dB; more is better\\): (\\S+)");
+    private static final Pattern SAME = Pattern.compile("the same answer " + I + " times out of " + I + ", checksum (\\w+)");
+    private static final Pattern EXACT = Pattern.compile("^\\s*" + I + " channels: exact, all " + D + " million values");
+    private static final Pattern WRONG = Pattern.compile("^\\s*" + I + " channels: " + L + " of " + D + " million values WRONG \\(1 in " + L + "\\)");
+    private static final Pattern OTHER = Pattern.compile("^\\s*" + I + " channels: (.+)$");
     private static final Pattern PLACE = Pattern.compile(
-            "layer (\\d+): channel (\\d+), column (\\d+) and row (\\d+) of every 8x8 block: (\\d+) times");
-    private static final Pattern AFFECTED = Pattern.compile("(\\d+) of (\\d+) places are affected");
+            "layer " + I + ": channel " + I + ", column " + I + " and row " + I + " of every 8x8 block: " + L + " times");
+    private static final Pattern AFFECTED = Pattern.compile(I + " of " + I + " places are affected");
 
     static Test test(String text) {
         Test t = new Test();

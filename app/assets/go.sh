@@ -5,6 +5,8 @@
 # line is "##EXIT <code>". This prints one line and returns at once (the root service reads one line).
 cd "${0%/*}" || { echo "go.sh: no folder"; exit 1; }
 case "$1" in check|on|test) ;; *) echo "go.sh: no step $1"; exit 1 ;; esac
+# (the step's own lock: a second start would end at once without a report)
+[ -d "/dev/thor-npu-$1" ] && { echo "busy $1"; exit 1; }
 f=$PWD/thor-npu-$1.sh; l=$PWD/$1.log
 b=$(sed -n 's/^#: //p' "$f")
 [ -n "$b" ] || { echo "go.sh: no script in $f"; exit 1; }

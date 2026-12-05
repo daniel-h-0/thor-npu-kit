@@ -182,6 +182,12 @@ owner said yes ("Yes, run it"), and the coordinating session gave the turn.
 So the app can run every step itself and show each answer as it comes. The hand-off to the settings menu stays as the fallback, and the scripts
 stay usable on their own.
 
+**Self-test 3 (2026-12-05, from the app's code review).** The self-test used to fall back to `Lossless.dll` in the Download folder when none
+lay beside it. Run from the app's own folder, that would hand a file any app may put into Download to a program running as root. The
+self-test now reads `Lossless.dll` only from beside itself. From the menu that is the Download folder, so nothing changes there. Its program
+and library inside are the same bytes as before (the packed payload is identical); only that line and the version in its first line
+changed. This build has not yet run on a Thor.
+
 ## Test plan
 
 1. **Emulator: done, 2026-12-04, 12 of 12 as wanted.** `tests/emulator/run.py` starts the Thor's own kernel in QEMU with the same switched-off entry. The module loads, changes the entry and the

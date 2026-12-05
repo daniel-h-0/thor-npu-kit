@@ -68,7 +68,22 @@ public final class ReportTest {
         check("u:r:pservice:s0".equals(s.get("context")), "status value with '=' free text");
 
         Report.Test empty = Report.test("");
-        check(empty.frameAnswer == null && empty.worstTensor() == null && empty.exactUpTo() == 0, "empty test report");
+        check(empty.frameAnswer == null && empty.worstTensor() == null && empty.exactUpTo() == 0 && !empty.allExact(), "empty test report");
+        check(!t.allExact(), "the real report is not all exact");
+
+        // odd numbers are left out, never a crash (the report stays on disk: a crash would come back at every start)
+        Report.Test odd = Report.test("2. Frame generation itself\n  60 to 120 fps (2x): 1.2.3 ms of 16.7 ms a frame, longest 12.7: fast enough\n"
+                + "  the same answer 99999999999 times out of 25, checksum ab\n3. Tensor unit\n  99999999999999999999 channels: exact, all 1 million values\n"
+                + "   8 channels: 99999999999999999999 of 28.3 million values WRONG (1 in 5)\n"
+                + "      layer 1: channel 99999999999, column 4 and row 6 of every 8x8 block: 3 times\nANSWER\n  Frame generation: WORKS on this NPU\n");
+        check(odd.timings.isEmpty() && odd.same < 0 && "WORKS on this NPU".equals(odd.frameAnswer), "odd numbers left out");
+
+        // a width that could not be tested is not "every width exact"
+        Report.Test partial = Report.test("3. Tensor unit\n   8 channels: exact, all 28.3 million values\n  16 channels: the test ended by itself (signal 14)\n");
+        check(partial.tensor.size() == 2 && partial.tensor.get(1).other != null && partial.worstTensor() == null && !partial.allExact()
+                && partial.exactUpTo() == 8, "partial tensor run");
+        Report.Test exact = Report.test("3. Tensor unit\n   8 channels: exact, all 28.3 million values\n  16 channels: exact, all 56.6 million values\n");
+        check(exact.allExact() && exact.exactUpTo() == 16, "all exact");
 
         if (failed > 0) {
             System.out.println(failed + " checks failed");
