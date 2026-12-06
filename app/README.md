@@ -2,13 +2,13 @@
 
 Use the app to check compatibility, start the processor for this boot and inspect saved test results. The app runs the same packed scripts as Thor settings.
 
-**Development build 0.3.3.** On one rooted Thor the app ran all three steps from the factory NPU state: Check, Switch on and Self-test (2026-12-06). For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
+**Development build 0.4.0.** On one rooted Thor 0.3.2 ran all three steps from the factory NPU state: Check, Switch on and Self-test (2026-12-06). 0.4.0 adds two live demos, frame generation and neural upscaling. Their root helper ran end to end from a root shell on that Thor (2026-12-06); the app's own demo pages have not run on hardware yet. For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
 
 ## Installation
 
 1. Review the [device requirements and risks](../README.md#before-you-run-anything). This kit targets Snapdragon 8 Gen 2 Thors. The Thor Lite is excluded.
 2. [Build the development APK](../docs/BUILD.md#development-apk) and verify its SHA-256. There is no public signing identity yet. Install only a trusted build. The development package is `thornpu.app`.
-3. Transfer `app/out/thor-npu-0.3.3.apk` to the Thor. Open it in Files and follow Android’s installation prompts. Android may ask you to allow installation from that source. For updates use the same signing key. Uninstalling to change keys clears the app’s private copies and results.
+3. Transfer `app/out/thor-npu-0.4.0.apk` to the Thor. Open it in Files and follow Android’s installation prompts. Android may ask you to allow installation from that source. For updates use the same signing key. Uninstalling to change keys clears the app’s private copies and results.
 4. Open **Thor NPU Kit** on the upper screen. On launch and on return, it uses AYN’s root service to read status. The app requests no Android permissions. Its privileged scripts can still read device state and change the running system.
 
 ## Controls
@@ -16,9 +16,10 @@ Use the app to check compatibility, start the processor for this boot and inspec
 | Upper screen | Lower screen |
 |---|---|
 | Current processor state, firmware, time since restart and **Refresh** | **Steps** with Check, Switch on and Self-test |
-| Live log during a step, then results or a selected report | **Settings** with Use both screens, Save to Download and About |
+| **Results**: live log during a step, then results or a selected report | **Settings** with Use both screens, Save to Download and About |
+| **Frame generation** and **Upscaling**: the [live demos](#live-demos) | |
 
-Turn **Use both screens** off for a single-screen **NPU** tab and **Settings** tab. Opening on the lower panel, or an ambiguous display arrangement, also uses one screen. In dual-screen mode confirmations stay on the lower panel. The file picker and reports open on the upper panel.
+Turn **Use both screens** off for one row of tabs on one screen: **NPU** (the steps with the results), **Frame generation**, **Upscaling** and **Settings**. Opening on the lower panel, or an ambiguous display arrangement, also uses one screen. In dual-screen mode confirmations stay on the lower panel. The file picker and reports open on the upper panel.
 
 ### 1. Check
 
@@ -42,6 +43,26 @@ Allow about a minute. You can leave and return while the step runs. **Report** o
 - **Picture** uses PSNR in dB. Higher means closer to the known midpoint. The test compares that score with repeating the previous frame. Repeatability counts matching motion checksums.
 - **NPU time per game frame** is the NPU's motion work for one game frame, against the time a game frame has at 120 Hz output: 16.7 ms at 2× (60 fps), 25 ms at 3× (40 fps) and 33.3 ms at 4× (30 fps). Each row gives the mean and the longest; the bar shows both against that budget. The timer excludes scene generation, input preparation, blending and presentation.
 - **Tensor unit** reports each tested channel width. The grid shows the widest run with wrong values: one 8 × 8 block per output channel, counted from zero, red where values were wrong. It describes the workload, not a place on the chip. A tensor fault does not fail the self-test: frame generation doesn't use that unit.
+
+## Live demos
+
+Both demos need the NPU on (Switch on, this boot) and no step at work. **Start** begins one, **Stop** ends it. A demo runs only while its tab is shown: leaving the tab or the app stops it. The steps wait while a demo runs. Each demo has a root helper of its own, started through the same root service. It serves this app alone and ends with the demo.
+
+### Frame generation
+
+A moving scene is drawn as a game at the screen's rate divided by the multiplier. The NPU computes the motion between each pair of game frames (LSFG's flow, from your `Lossless.dll`: choose it under Self-test first). The GPU then draws the frames between. The first start after a new DLL prepares the engine, which can take up to a minute.
+
+- **Show**: **Generated** (frame generation on), **Game rate** (each game frame held, for comparison) or **Every refresh** (the scene drawn at the full rate, the ideal to compare with).
+- **Multiplier**: 2×, 3× or 4×, from 60, 40 or 30 game frames a second at 120 Hz.
+- **Mark generated frames** puts a small square in the top right corner of every generated frame.
+
+The readout, once a second, gives the screen's rate, the frames shown and generated, the NPU's time per game frame against the time a game frame has, and the work around it. It also shows how long the NPU's answer took against when it was due. A generated frame whose motion is late is never made another way: the game frame shows again and is counted.
+
+### Upscaling
+
+The scene is drawn at 960 × 540, as a game drawn smaller with its own antialiasing. A network on the NPU doubles it to 1920 × 1080 through the Thor's own Qualcomm library (no SDK is shipped). **Network** picks FSRCNNX 16-0-4-1 or ArtCNN C4F16. **Show** offers a split view (network left, bilinear right), each alone, or the scene drawn at 1080p. **Pixels** is 1:1 or 2:1, and you drag to pan. **Pause the scene** freezes it. The network makes the brightness; the colour comes from the bilinear picture. The readout gives the NPU time per picture and, every second, both pictures' PSNR against the scene drawn at 1080p.
+
+The networks run only with their own numbers. The Thor's 2022 Qualcomm library refuses both networks in that form: it takes their per-channel weights only alongside a single-scale bias, and then computes wrong values. The tab then shows that refusal. The measurements are in the [app design](../docs/APP.md#live-demos).
 
 ## Troubleshooting and removal
 

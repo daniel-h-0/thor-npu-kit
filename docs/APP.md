@@ -1,6 +1,6 @@
 # App architecture
 
-For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.3.3 source.
+For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.4.0 source.
 
 ## From a tap to a report
 
@@ -16,6 +16,31 @@ For installation, controls and interpreting results, see the [owner guide](../ap
 The start record contains a boot identifier and wall-clock start time. On resume the app reads status, recovers an active log and distinguishes a saved result from an interrupted operation. Monitoring limits are 2 minutes for Check, 6 for Switch on and 15 for Self-test. The limits do not kill a root process. Activation and self-test each use a directory lock under `/dev`.
 
 The activity owns the results view and a lower-panel Android Presentation. Dual mode expects one non-default presentation candidate with the Thor lower panel’s 1080 × 1240 dimensions. This is a geometry heuristic. Other layouts fall back to one screen. The presentation closes when the activity stops.
+
+## Live demos
+
+The upper screen's **Frame generation** and **Upscaling** tabs are [DemoPage](../app/java/thornpu/app/DemoPage.java)s.
+
+1. **Start.** Work verifies [demo.sh](../app/assets/demo.sh), the helper `thor-npu-demo` ([demo/](../demo/)), the engine's DSP library and both [networks](../demo/nets/) against the build's hashes. It then runs `demo.sh <app uid>` through Root.
+2. **demo.sh** refuses while a helper, Switch on or Self-test runs (go.sh refuses while a helper runs). It copies those files and a chosen `Lossless.dll` into a private root folder under `/data/local` and starts `thor-npu-demo serve` there, detached. The folder is removed when the helper ends.
+3. **The helper** ([serve.c](../demo/serve.c)) makes `demo.sock` in the app's folder, owned by the app's uid. It serves one connection whose peer has that uid and ends on its close, on BYE, after 30 quiet seconds or on a refused frame. It holds a lock while it runs. Each NPU call has a watchdog. It runs on the faster cores of its cpuset, with a clock floor for its own threads (uclamp). AYN's root service runs on cores of its own choosing, and the helper would otherwise inherit them.
+4. **The protocol** is [proto.h](../demo/proto.h), mirrored in [DemoLink](../app/java/thornpu/app/DemoLink.java): fixed 224-byte messages on a SEQPACKET socket. The pictures go through one shared memory block (a sealed memfd the app makes and hands over with HELLO). It holds two input banks, two output banks and a truth picture. [DemoSession](../app/java/thornpu/app/DemoSession.java) sends one job at a time.
+5. **Frame generation** ([FgRenderer](../app/java/thornpu/app/FgRenderer.java)): each screen refresh is a slot, taken from Choreographer's vsync and the display's period, and the surface asks for 120 Hz. Game frame N is drawn at its slot and its brightness goes to the helper. The helper runs the [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) engine for every timestamp the multiplier needs and returns the motion as half floats. The screen lags two game frames. A generated frame is drawn on the GPU by LSFG's generate step at its timestamp T: four motion candidates, weighted by exp of the third region's weights and by 1 − T or T. If its motion is late the game frame shows again and is counted (no frame is ever made without the NPU's motion).
+6. **Upscaling** ([UpRenderer](../app/java/thornpu/app/UpRenderer.java)): the scene at 1080p, its 2×2 mean at 540p, that picture's brightness to the helper. The helper runs the network through the Thor's own QNN ([net.c](../demo/net.c)), as the self-test's tensor test does. Once a second the 1080p brightness goes along for scores.
+
+**Measured on one Thor (2026-12-06), helper and engine from a root shell with a C client** (`thor-npu-demo serve-check`, [selfcheck.c](../demo/selfcheck.c)). The client sends frames as the app does: one every multiplier's worth of 120 Hz refreshes, none while the last frame on its bank has no answer, for 3 seconds at each multiplier. An answer is due when the first frame generated from it is: multiplier + 1 refreshes after its frame.
+
+| What | Result |
+|---|---|
+| Frame generation, 1080p, full flow | NPU 11.3 ms a game frame at 2× (16.7 ms budget), 19.8 ms at 3× (25), 27.7 ms at 4× (33.3) |
+| The helper at the app's pace | Keeps up at all three: no frame dropped, no answer late. Its own time a frame 12.2, 21.0 and 29.2 ms. An answer 12.3, 20.9 and 28.9 ms after its frame on average (longest 14.9, 24.0 and 31.9), due after 25, 33.3 and 41.7 ms |
+| Before that | The first versions took 19.8 to 40.3 ms a frame, longer than a game frame, and would have fallen behind. Their CPU work ran on whatever core they landed on. The helper now runs on the faster cores with a clock floor, and uses NEON for the halving and the conversion (checked byte for byte against the plain code at every start). The six levels went from 4.6 to 0.13 ms |
+| Generated frames, the generate step on the CPU from the helper's motion | 33.8 to 34.9 dB against the scene drawn at each timestamp, at every k/m of 2×, 3× and 4×; showing the frame before again: 18.1 to 23.0 dB |
+| QNN 2.0 (v2.0.1, 2022) with the networks' own numbers | Refused (error 1000 adding the first convolution), signed or unsigned |
+| The same weights with the bias given one scale | Taken, but the first convolution comes out up to 38 levels off the reference, whichever scale the bias gets; not used |
+| One scale a layer for weights and bias (requantized) | Taken: FSRCNNX 38.8 dB, ArtCNN 43.9 dB against the 1080p truth (as published 41.4 and 45.4; bilinear 40.0); 7.3 and 3.9 ms a 540p picture; not used under the networks' names |
+
+Not yet tried on hardware: the demo pages themselves (the Java link, the GPU shaders, the vsync schedule). The shaders compile and link under WebGL 2's GLSL ES 3.00 checker.
 
 ## Evidence
 

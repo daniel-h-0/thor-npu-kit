@@ -22,7 +22,7 @@ The kit enables and tests the processor. Games need a host app that integrates [
 | **Switch on** | Starts the compute DSP (cDSP), loading a kernel module if needed. The kit leaves boot partitions untouched. Restarting clears this runtime activation. |
 | **Self-test** | Checks vector calculations and tensor operations separately. Add your own `Lossless.dll` to measure LSFG motion and compare a generated frame with a known reference. |
 
-The [Android app](app/README.md) puts results on the upper screen and controls on the lower one. It also works on one screen. The same three packed scripts run through **Thor settings → Run script as Root**.
+The [Android app](app/README.md) puts results on the upper screen and controls on the lower one. It also works on one screen. The same three packed scripts run through **Thor settings → Run script as Root**. The app also has two live demos on the NPU: frame generation with a performance readout, and neural upscaling from 540p.
 
 ## Before you run anything
 
@@ -48,4 +48,4 @@ Both paths completed all three steps from the original disabled NPU state: the s
 
 Start with the [build and test guide](docs/BUILD.md). The [app design](docs/APP.md) covers status, reports and recovery. The [lab log](docs/LAB.md) preserves the original experiments.
 
-The [module](module/) declares [GPL-2.0](LICENSES/GPL-2.0.txt). The [self-test](selftest/) and [app](app/) use [GPL-3.0-or-later](LICENSES/GPL-3.0.txt), as does the external LSFG engine. The kit ships no Lossless Scaling DLL or weights. This project is independent of AYN, Qualcomm and Lossless Scaling.
+The [module](module/) declares [GPL-2.0](LICENSES/GPL-2.0.txt). The [self-test](selftest/), the [demo helper](demo/) and the [app](app/) use [GPL-3.0-or-later](LICENSES/GPL-3.0.txt), as does the external LSFG engine. The kit ships no Lossless Scaling DLL. [demo/nets](demo/nets/) carries two upscaling networks converted to 8 bits: FSRCNNX 16-0-4-1 by igv ([LGPL-3.0-or-later](LICENSES/LGPL-3.0.txt)) and ArtCNN C4F16 by Joao Chrisostomo and Kacper Michajłow ([MIT](LICENSES/ArtCNN-MIT.txt)). This project is independent of AYN, Qualcomm and Lossless Scaling.
