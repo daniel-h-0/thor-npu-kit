@@ -6,19 +6,19 @@ jobs:
   host:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: python3 module/pack.py --check-only
       - run: python3 -m unittest discover -s tests
       - run: bash tests/verdicts.sh
   apk:
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
       - run: '& "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0"'
