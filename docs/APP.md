@@ -18,7 +18,7 @@ Thor settings' Run script as Root, so a report from the app and a report from th
 Every root command stays far below the service's 200-character limit and prints one line (the service reads one line). Longer work
 goes into a script file that the app writes first, and one short command starts it.
 
-## Screens (0.2.0)
+## Screens (0.2)
 
 **Both screens** (the default, when the app opens on the upper screen and a second screen exists): the upper screen shows the state
 and the results, and the lower one shows the steps and the settings in two tabs. The lower screen is an Android `Presentation` window
@@ -61,5 +61,6 @@ Start at boot (opt-in); a live LSFG view (GPU blend, real time); a bench for NPU
    already on: the owner ran the check and the self-test from the app; both exited 0 with the known answers (FINDINGS, "The app on this
    Thor"). The switch-on step was not run (nothing to switch on). The flip-book plays the
    self-test's three pictures back and forth; a played clip of many generated frames would need the self-test to save more pictures
-   (a change to `selftest/frame.c` and a new `dist/thor-npu-test.sh`).
+   (a change to `selftest/frame.c` and a new `dist/thor-npu-test.sh`). The two-screen layout above (0.2.2) was checked on this Thor on
+   2026-12-06 with both screens, with one screen and switched back (FINDINGS, "Both screens on this Thor").
 3. A test on this Thor in its factory NPU state. That needs the owner's word again: one boot with the base image, as on 2026-12-05.

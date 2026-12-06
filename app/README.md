@@ -48,4 +48,5 @@ for a fork, needs its own copy.
 ## Not done yet
 
 Start at boot, a live LSFG view (a GPU blend), and a bench for NPU experiments: later, perhaps in a fork. Run on this Thor so far: the
-check and the self-test, with the NPU already on (2026-12-05). The switch-on step from the app has not been run yet.
+check and the self-test, with the NPU already on (2026-12-05); the two-screen layout, the one-screen layout and the switch between
+them (0.2.2, 2026-12-06). The switch-on step from the app has not been run yet.

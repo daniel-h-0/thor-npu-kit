@@ -214,6 +214,25 @@ which is the case for IEND. Desktop viewers ignore that, but Android's decoder c
 App 0.1.1 (installed 01:19Z) puts only IEND's fixed checksum right before decoding, and says why when a picture still cannot be shown.
 `frame.c` is fixed for the next self-test build; test 3's packed file still writes the zero.
 
+## Both screens on this Thor (2026-12-06)
+
+App 0.2.0 (both screens, a Settings tab) was installed at 01:57Z, and the owner opened it. Passive captures of both panels (the
+workspace's `scripts/capture_thor_screens.ps1`) showed two layout faults, and a read-only `dumpsys activity top` showed their cause in
+the view tree:
+
+- The header row's spacer, a plain `View` asked to wrap its content, took all the height it was offered (988 px). That left the results,
+  which were drawn, in an area of zero height. So the upper screen showed only the header, halfway down.
+- The tab labels kept a column's default width (match the parent). The first tab filled the row and squeezed the second into a column
+  one letter wide, and that column's height left a gap above the steps.
+
+0.2.1 (03:07Z) fixed both. The captures then showed every layout as intended:
+- With both screens, the results are on the upper screen, and the steps and settings are on the lower one.
+- Switched off in Settings, everything is on the upper screen in two tabs, and the lower screen goes back to Cocoon.
+- Switched on again, both screens are used, and the chosen tab is kept.
+
+0.2.2 (05:34Z) shows the tensor fault in amber beside the green pass, says what the grid's grey blocks are, and makes the switch's track
+visible when it is off. pservice kept its pid (1456) through both installs.
+
 ## Test plan
 
 1. **Emulator: done, 2026-12-04, 12 of 12 as wanted.** `tests/emulator/run.py` starts the Thor's own kernel in QEMU with the same switched-off entry. The module loads, changes the entry and the
