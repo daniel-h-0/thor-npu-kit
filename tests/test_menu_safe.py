@@ -15,7 +15,7 @@ R = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(R / "tools"))
 import menu_safe  # noqa: E402
 
-SOURCES = {"thor-npu-check": "scripts/thor-npu-check.sh", "thor-npu-on": "scripts/thor-npu-on.in.sh", "thor-npu-test": "scripts/thor-npu-test.in.sh"}
+SOURCES = {"thor-npu-check": "scripts/thor-npu-check.in.sh", "thor-npu-on": "scripts/thor-npu-on.in.sh", "thor-npu-test": "scripts/thor-npu-test.in.sh"}
 
 
 def sh():
@@ -26,7 +26,7 @@ def sh():
 
 
 def packed(name):
-    return menu_safe.wrap(name, (R / SOURCES[name]).read_text(encoding="utf-8"), "#KO QUJD\n")
+    return menu_safe.wrap(name, menu_safe.source(name), "#KO QUJD\n")
 
 
 class Packing(unittest.TestCase):
@@ -47,7 +47,7 @@ class Packing(unittest.TestCase):
         for name, src in SOURCES.items():
             with self.subTest(name):
                 body = self.check_packed(name, packed(name))
-                self.assertEqual(body, menu_safe.split((R / src).read_text(encoding="utf-8"))[1])
+                self.assertEqual(body, menu_safe.split(menu_safe.source(name))[1])
                 self.assertNotIn("setsid sh \"$0\"", body)  # the script no longer starts itself again: the launcher does it
 
     def test_the_built_files_if_there(self):
@@ -130,7 +130,7 @@ class Shell(unittest.TestCase):
     def test_the_real_scripts_parse(self):
         for name in SOURCES:
             with self.subTest(name):
-                r = subprocess.run([sh(), "-n", "-c", menu_safe.unwrap(packed(name))], env=self.env, capture_output=True, text=True, timeout=30)
+                r = subprocess.run([sh(), "-n"], input=menu_safe.unwrap(packed(name)), env=self.env, capture_output=True, text=True, timeout=30)
                 self.assertEqual(r.returncode, 0, r.stderr)
 
 

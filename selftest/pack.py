@@ -21,8 +21,9 @@ with tarfile.open(fileobj=tar, mode="w", format=tarfile.USTAR_FORMAT) as t:
         info = tarfile.TarInfo(name)
         info.size, info.mode = len(data), 0o755
         t.addfile(info, io.BytesIO(data))
-b = base64.b64encode(gzip.compress(tar.getvalue(), 9, mtime=0)).decode()
-text = wrap("thor-npu-test", text.replace("@SHA@", hashlib.sha256(b"".join(files.values())).hexdigest()),
+archive = gzip.compress(tar.getvalue(), 9, mtime=0)
+b = base64.b64encode(archive).decode()
+text = wrap("thor-npu-test", text.replace("@SHA@", hashlib.sha256(archive).hexdigest()),
             "".join(f"#BIN {b[i:i + 180]}\n" for i in range(0, len(b), 180)))  # short lines: the menu sends each to the root service
 (R / "dist").mkdir(exist_ok=True)
 out = R / "dist/thor-npu-test.sh"

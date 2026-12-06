@@ -5,11 +5,11 @@ each line to AYN's root service on its own, one after the other (the service run
 it). No line sees what another one defined, and no line is told where the file is. So in a packed file every line is a comment except one, and
 that one is short: the service runs only short commands whole (see LIMIT). It reads the script's lines (the ones starting with "#: ") out of each
 .sh file in the Download folder, and runs them as one script, apart from itself, with the file's path as `$0`, only if their sha256 begins with the
-24 hex digits the line itself carries. So what runs is exactly the script this build was made with, whatever else lies in that folder, and a file
-that is incomplete or changed runs nothing. Started as a whole file (`sh file`) from the Download folder, the same line does the same.
+24 hex digits the line itself carries. This binds the body to the launcher. Each body verifies its own payload. Verify the downloaded file separately. Started as a whole file (`sh file`) from the Download folder, the same line does the same.
 """
 import hashlib
 import re
+from pathlib import Path
 
 PREFIX = "#: "
 FOLDER = "/data/media/0/Download"   # the Download folder of the Thor's first user, as root sees it
@@ -24,6 +24,16 @@ NOTE = (
     "# as one script, if they are exactly the ones it was made with. Those lines are the script; they are only marked so that the menu does not run\n"
     "# them one by one.\n"
 )
+
+
+def source(name: str) -> str:
+    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    text = (scripts / (name + ".in.sh")).read_text(encoding="utf-8")
+    if name in ("thor-npu-check", "thor-npu-on"):
+        if text.count("@PREFLIGHT@") != 1:
+            raise ValueError("missing shared preflight")
+        text = text.replace("@PREFLIGHT@", (scripts / "preflight.sh").read_text(encoding="utf-8"))
+    return text
 
 
 def launcher(sha: str, folder: str = FOLDER) -> str:
@@ -67,8 +77,9 @@ def wrap(name: str, source: str, payload: str = "", folder: str = FOLDER) -> str
         + "".join(PREFIX + l + "\n" for l in body.rstrip("\n").split("\n")) + payload
     )
     # The menu sends every line, comments too, and the root service overran or crashed on long ones: keep each within what it took whole
-    long = [l[:60] for l in out.split("\n") if len(l) > LIMIT and not (folder != FOLDER and l.startswith("for f in "))]
-    assert not long, f"lines longer than {LIMIT}: {long[:3]}"
+    long = [l[:60] for l in out.split("\n") if len(l.encode()) > LIMIT and not (folder != FOLDER and l.startswith("for f in "))]
+    if long:
+        raise ValueError(f"lines longer than {LIMIT}: {long[:3]}")
     return out
 
 

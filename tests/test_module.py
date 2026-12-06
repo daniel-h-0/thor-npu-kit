@@ -82,7 +82,7 @@ class Module(unittest.TestCase):
         import re
         v = self.mods["thor_npu"].data("__versions")
         carried = {v[o + 8: o + 64].split(b"\0")[0].decode(): struct.unpack_from("<Q", v, o)[0] for o in range(0, len(v), 64)}
-        text = (Path(__file__).resolve().parents[1] / "scripts" / "thor-npu-check.sh").read_text(encoding="utf-8")
+        text = (Path(__file__).resolve().parents[1] / "scripts" / "preflight.sh").read_text(encoding="utf-8")
         line = next(l for l in text.splitlines() if "for e in module_layout:" in l)
         compared = {n: int(c, 16) for n, c in re.findall(r"(\w+):([0-9a-f]{8})", line)}
         self.assertEqual(compared, carried)

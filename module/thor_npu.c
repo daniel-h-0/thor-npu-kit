@@ -5,7 +5,7 @@
  * The Thor's chip is sold as having a partly good NPU, and Qualcomm's bootloader writes status = "no" into the device tree's
  * cDSP entry at every boot. The kernel then never creates the device, although its driver, firmware and memory are all there.
  * This module changes that one word in the running kernel's copy of the tree and asks the kernel to create the device. It does
- * not start the DSP: that is a separate step (scripts/thor-npu.sh), with its own guards.
+ * not start the DSP: that is a separate step (scripts/thor-npu-on.in.sh), with its own guards.
  *
  * Nothing is written to storage. A restart is the way back, always.
  *
@@ -90,8 +90,8 @@ __attribute__((section(".init.text"), used, visibility("default"))) int init_mod
 #endif
 }
 
-/* The kernel is built with control-flow checks (CONFIG_CFI_CLANG) and asks a module itself whether an indirect call into it is allowed. The only such call is
- * the one to init_module above, from the kernel's own loader */
+/* Compatibility stub for CONFIG_CFI_CLANG. This supplies the loader entry point but does
+ * not validate indirect calls into this module. Do not treat successful loading as CFI coverage. */
 __attribute__((section(".text.__cfi_check"), aligned(4096), used, visibility("default"))) void __cfi_check(u64 id, void *ptr, void *diag)
 {
     (void)id; (void)ptr; (void)diag;
