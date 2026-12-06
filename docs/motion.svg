@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 138" role="img" aria-labelledby="title desc">
+  <title id="title">LSFG in a game</title>
+  <desc id="desc">The GPU prepares frame inputs. The Hexagon NPU estimates motion. The GPU blends and presents the result.</desc>
+  <rect width="920" height="138" rx="14" fill="#12212e"/>
+  <g fill="#203747">
+    <rect x="20" y="20" width="250" height="98" rx="10"/>
+    <rect x="650" y="20" width="250" height="98" rx="10"/>
+  </g>
+  <rect x="335" y="20" width="250" height="98" rx="10" fill="#104942" stroke="#65dfbc" stroke-width="2"/>
+  <path d="M285 69h34m-10-10 10 10-10 10m291-10h34m-10-10 10 10-10 10" fill="none" stroke="#acc3d1" stroke-width="3"/>
+  <g font-family="Arial,sans-serif" text-anchor="middle">
+    <g font-size="16" font-weight="bold" letter-spacing="1.5" fill="#aecbdf">
+      <text x="145" y="57">GPU</text><text x="460" y="57" fill="#84f0ce">HEXAGON NPU</text><text x="775" y="57">GPU</text>
+    </g>
+    <g font-size="21" fill="#f5f8fa">
+      <text x="145" y="88">Prepare inputs</text><text x="460" y="88">Estimate motion</text><text x="775" y="88">Blend and present</text>
+    </g>
+  </g>
+</svg>

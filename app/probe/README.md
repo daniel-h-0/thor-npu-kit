@@ -1,6 +1,6 @@
-# Root-service probe (throwaway)
+# Developer probe for AYN’s root service
 
-Answers two questions for the app (`docs/APP.md`). It requests no permissions. The package id (`thornpu.probe`) and the signing key
+This optional diagnostic answers two questions about the [app’s root access](../../docs/APP.md). It is separate from the kit. See [build prerequisites](../../docs/BUILD.md). It requests no permissions. The package id (`thornpu.probe`) and the signing key
 are throwaways.
 
 1. Can an installed app reach AYN's root service, PServerBinder, the one behind Thor settings > Run script as Root? The probe asks
@@ -15,19 +15,19 @@ adb shell am broadcast -f 32 -n thornpu.probe/.ProbeReceiver     # the screen st
 adb uninstall thornpu.probe
 ```
 
-The answer starts with one of these:
+The first line identifies the app and device. The next line reports one of these outcomes.
 
 | Answer | Meaning |
 |---|---|
 | `ANSWERED: uid=0(root) ...` | The app path works (the only pass) |
 | `EMPTY REPLY` | The service answered nothing: a silent refusal of this caller looks like this, so compare with a control from adb |
 | `OTHER REPLY` | An answer without root |
-| `NO ACCESS` | Android refused the lookup (hidden API): try a lower `targetSdkVersion` before giving up on this path |
+| `NO ACCESS` | Android refused the service lookup |
 | `NO SERVICE` | The lookup worked, but the service is not visible to apps |
 | `REFUSED` | The call itself failed |
 
-A second line, `FILE CHANNEL: WORKS` or `FAILED`, answers question 2. A pass holds for a Thor with SELinux permissive, which is
-the unlock's own precondition anyway. On this ROM the switch is "Force SELinux", off by default.
+When the lookup succeeds, the file channel reports `WORKS`, `FAILED` or `not tried`. A pass holds for a Thor with SELinux permissive, which is
+the unlock's own precondition anyway. The tested Thor had “Force SELinux” off. Its factory default is unverified.
 
 The receiver accepts only senders holding `DUMP` (adb, the system), so no other app can trigger it. The app screen (`NPU probe`)
 asks the same question when the owner taps Ask.

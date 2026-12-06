@@ -1,78 +1,51 @@
 # Thor NPU Kit
 
-**Research, not a release.** The check, the unlock and the test below have worked on one Thor (2026-12-05; with that Thor's NPU switched off by its
-boot chain, as on any Thor, and each started from the Thor's own settings menu). No other owner has tried them yet, so the unlock is not handed out.
+The AYN Thor’s NPU can run **motion estimation for Lossless Scaling frame generation (LSFG)**. That frees GPU time for the game. Thor NPU Kit checks your handheld, enables the processor for the current boot and tests its accuracy and speed.
 
-The kit has three scripts (check, switch on, self-test) and an app that runs them with buttons, shows each answer, plays back the frames the
-self-test made and draws the tensor unit's faulty places ([app/README.md](app/README.md)).
+**Experimental · Snapdragon 8 Gen 2 models only · One rooted Thor tested · No general release yet**
 
-The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off at every boot. The goal is to let any owner switch it on:
+[Check compatibility](docs/VOLUNTEERS.md) · [Use the app](app/README.md) · [Build from source](docs/BUILD.md) · [How it works](docs/FINDINGS.md)
 
-- **No root, no PC, no unlocking.** The Thor's own settings can run a script as root.
-- **Nothing flashed.** The NPU is switched on in the running system only. A restart always brings back a normal Thor.
+## Why use the NPU?
 
-## Check your Thor (reads only)
+In [DroidDeck’s proposed LSFG integration](https://github.com/Droid-Deck/DroidDeck/pull/3674), moving motion estimation to the NPU saved **2.5 ms of GPU time per game frame at 2×** and **4.5 ms at 3×** in a Skyrim comparison with both paths using nonblocking presentation. The same branch displayed 120 frames per second in Skyrim’s menu at 2×, 3× and 4×. These measurements used a modified Thor and specific compositor settings. Frame generation can also increase latency.
 
-1. Copy `thor-npu-check.sh` into the Thor's Download folder (the folder itself, with the name still ending in `.sh`).
-2. Open **Thor settings** (AYN's own settings app), then **Run script as Root**, pick the file and confirm.
-3. A window shows the file's lines going past and closes by itself; it does not show the answer. The answer is in `thor-npu-check.txt` in the Download
-   folder (open it with the Files app). It says whether the NPU is there and switched off, and whether the unlock would fit this firmware.
-   It holds the model, the versions and the chip's type, and no serial number or account.
+![In a game, the GPU prepares the inputs, the NPU estimates motion, and the GPU draws the generated frame.](docs/motion.svg)
 
-For volunteers: [docs/VOLUNTEERS.md](docs/VOLUNTEERS.md).
+The kit enables and tests the processor. Games need a host app that integrates [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) or another compatible engine. Installing the kit alone leaves games unchanged.
 
-## Switch the NPU on (not handed out yet)
+## What the kit does
 
-`thor-npu-on.sh` runs the same way. It switches the NPU on until the next restart, and writes what happened to `thor-npu-on.txt` beside it (the
-menu's window does not show it). If the Thor
-started less than two minutes ago, it waits until then. On the Thor tested it said "ON" three seconds after it began.
-
-## Test your NPU (once it is on)
-
-`thor-npu-test.sh` runs the same way and takes about a minute. It answers two questions separately, because these chips can be good for one and not for the other:
-
-1. **Can it do frame generation?** First it checks, to the last bit, the parts of the NPU that frame generation uses. If you put your own `Lossless.dll` (from
-   Lossless Scaling) beside the script (from the menu: in the Download folder itself), it then makes a frame between two real ones, measures it, and saves the three side by side as `thor-npu-test.png`.
-2. **Is there a fault anywhere else?** It checks the tensor unit, which AI models use and frame generation does not, and says how many values are wrong and where.
-
-The report is `thor-npu-test.txt`. On the one Thor tested so far:
-
-```
-1. Vector unit and fast memory (what frame generation uses)
-  at the highest speed: exact, all 120 answers (187 million values)
-2. Frame generation itself, with your own Lossless.dll
-  60 to 120 fps (2x): 11.3 ms of 16.7 ms a frame, longest 12.2: fast enough
-  the generated picture: 36.6 dB from the truth (the old frame shown again: 19.9 dB; more is better): good
-3. Tensor unit (what AI models use; frame generation does not)
-  16 channels: exact, all 56.6 million values
-  32 channels: 8969 of 113.2 million values WRONG (1 in 12626)
-
-ANSWER
-  Frame generation: WORKS on this NPU
-  AI models:        a fault in the tensor unit: their results can be slightly wrong
-```
-
-## Before you want this
-
-- **Your NPU may be faulty.** These chips are sold with a partly good NPU. On the one Thor tested so far, most calculations were exact, but one kind
-  came out slightly wrong. Yours may be better or worse.
-- **Unexplained restarts.** That Thor restarted by itself three times in its first days with the NPU on. The cause was never found. It has not happened since.
-- **Nothing uses it by itself.** Apps have to be made for it.
-
-## What is here
-
-| Path | What it is |
+| Step | What you learn or change |
 |---|---|
-| `scripts/thor-npu-check.sh` | The check, as written. The file to hand out is the packed one that `module/pack.py` builds into `dist/` (not in git): the source itself does nothing from the menu |
-| `tools/menu_safe.py` | How every script is packed for "Run script as Root", which hands a file to AYN's root service one line at a time: one short line runs, and it runs the rest as one script |
-| `docs/VOLUNTEERS.md` | The page for owners who run the check, and `docs/drafts/` a call for them, not posted |
-| `docs/REPORTS.md`, `tools/report_row.py` | The reports sent back, one row each |
-| `module/` | The kernel module that switches the NPU on, and its build (Android NDK only) |
-| `scripts/thor-npu-on.in.sh` | The switch-on script. `module/pack.py` puts the module inside it |
-| `tests/` | Checks of the built module that need no Thor, one of them in an emulator |
-| `selftest/` | The test. No file of Qualcomm's and nothing of Lossless Scaling's is in it. It calls the copy of Qualcomm's QNN that is part of the Thor's own system, through a description of that interface written by hand (`qnn_abi.h`) |
-| `app/` | The app: the three scripts from buttons, the Thor's state, the self-test's pictures and faulty places (`app/README.md`; built offline, no Gradle) |
-| `docs/APP.md` | The app's plan and order |
-| `docs/FINDINGS.md` | How it works, what is proven and what is not, and the test plan |
+| **Check** | Reads the firmware, kernel, chip flags and processor state. Writes a compatibility report. |
+| **Switch on** | Starts the compute DSP (cDSP), loading a kernel module if needed. The kit leaves boot partitions untouched. Restarting clears this runtime activation. |
+| **Self-test** | Checks vector calculations and tensor operations separately. Add your own `Lossless.dll` to measure LSFG motion and compare a generated frame with a known reference. |
 
-The module is GPL-2.0, as the kernel is. The test is GPL-3.0-or-later, as the frame generation engine in it is ([lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon)).
+The [Android app](app/README.md) puts results on the upper screen and controls on the lower one. It also works on one screen. The same three packed scripts run through **Thor settings → Run script as Root**.
+
+## Before you run anything
+
+- **Use only packed scripts.** The files under [scripts/](scripts/) are build inputs. Running them directly through the settings menu can execute individual lines as root. [Build only the check](docs/BUILD.md#standalone-check) with Python or wait for a verified download.
+- **The kit uses AYN’s built-in root service.** The goal is to work without installing root software. The one device tested was rooted, running firmware 1.0.0.377 with SELinux permissive. Enforcing mode blocks this method. Permissive mode reduces system protection.
+- **Save your work first.** A refused processor start can restart the Thor. Three unexpected restarts occurred in earlier NPU experiments. Their cause is unknown. The module file, boot markers and reports can remain after a restart.
+- **Expect differences between chips.** The tested unit reported a partially functional NPU. A passing check predicts compatibility. It cannot guarantee stability or correct arithmetic.
+
+## Results on one Thor
+
+| Workload | Measured result |
+|---|---|
+| Vector and fast-memory test | Reference checksums matched at all three requested power settings. |
+| 1080p LSFG motion | 11.5 ms at 2×, 19.9 ms at 3×, 28.2 ms at 4× per input frame. The benchmark excludes the final CPU blend. |
+| Generated midpoint | 36.6 dB PSNR against the reference, compared with 19.9 dB for repeating the previous frame. Higher is better. |
+| Tensor copy convolutions | Exact at 8 and 16 channels. Mismatches at 24 and 32. This LSFG engine uses the vector unit. |
+
+[Full menu-run report](app/test/fixtures/test-report.txt) · [Test coverage and limitations](docs/FINDINGS.md) · [Compatibility reports](docs/REPORTS.md)
+
+The settings-menu path completed all three steps from the original disabled NPU state. The app ran Check and Self-test with the processor already running. **App activation from off, the revised 0.3.0 build on hardware and an unrooted Thor remain unverified.**
+
+## For contributors
+
+Start with the [build and test guide](docs/BUILD.md). The [app design](docs/APP.md) covers status, reports and recovery. The [lab log](docs/LAB.md) preserves the original experiments.
+
+The [module](module/) declares [GPL-2.0](LICENSES/GPL-2.0.txt). The [self-test](selftest/) and [app](app/) use [GPL-3.0-or-later](LICENSES/GPL-3.0.txt), as does the external LSFG engine. The kit ships no Lossless Scaling DLL or weights. This project is independent of AYN, Qualcomm and Lossless Scaling.
