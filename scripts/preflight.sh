@@ -50,8 +50,12 @@ preflight() {
   done
   echo "the unlock's module fits this kernel: $fits${differ:+:$differ}"
   # Keep the contiguous loader pattern out of the sh -c command line searched by pgrep.
-  ld="not attached"; [ -n "$(ls /sys/bus/platform/drivers/cdsp-loader 2>/dev/null | grep cdsp-loader)" ] && ld=attached
-  echo "NPU loader: $ld, start switch $([ -e /sys/kernel/boot_cdsp/""boot ] && echo present || echo absent)"
+  ld="not attached"
+  for device in /sys/bus/platform/drivers/cdsp-loader/*cdsp-loader*; do
+    [ -e "$device" ] && ld=attached
+  done
+  loader=/sys/kernel/boot_cdsp
+  echo "NPU loader: $ld, start switch $([ -e "$loader/boot" ] && echo present || echo absent)"
   case "$(val /proc/sys/kernel/modules_disabled)" in 0) modules=yes ;; 1) modules=no ;; *) modules=unknown ;; esac
   echo "modules may be loaded: $modules"
   model=$(prop ro.product.model); kernel=$(uname -r); security=$(getenforce 2>/dev/null)

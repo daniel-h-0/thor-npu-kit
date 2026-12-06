@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import io
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -39,6 +40,46 @@ fw=found; security=Permissive; fits=yes; modules=yes; miss=
             with self.subTest(setup=setup):
                 r = self.shell(common + defaults + setup + '\ndecide\necho "$result"\n')
                 self.assertEqual(r.stdout.strip(), expected, r.stderr)
+
+    def test_packed_check_reads_runtime_state_separately(self):
+        # Keep *all* Android paths in the disposable directory. Fake only Android commands and CRC lookup.
+        name = "thor-npu-check"
+        code = menu_safe.unwrap(menu_safe.wrap(name, menu_safe.source(name)))
+        code = code.replace('here=$(cd "$(dirname "$0")" && pwd)', 'here=.')
+        code = re.sub(r"(?<![\w.])/(?:sys|proc|vendor|vendor_dlkm|data|sdcard)/", r".\g<0>", code)
+        code = code.replace("kcrc() {", "unused_crc() {")
+        code = """id() { echo 0; }
+getprop() { echo 'AYN Thor'; }
+uname() { echo 5.15.123-android13-8-gabc; }
+getenforce() { echo Permissive; }
+kcrc() { echo "${e#*:}"; }
+chown() { :; }
+chmod() { :; }
+""" + code
+
+        def write(path, value):
+            f = self.d / path
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(value.encode())
+
+        node = "proc/device-tree/soc/remoteproc-cdsp@32300000/"
+        remote = "sys/class/remoteproc/remoteproc1/"
+        write(node + "compatible", "qcom,kalama-cdsp-pas\0")
+        write(node + "status", "no\0")
+        write("vendor/firmware/cdsp.mdt", "")
+        write("proc/sys/kernel/modules_disabled", "0\n")
+        names = ("of_find_node_opts_by_path", "of_find_property", "of_platform_device_create", "_printk")
+        write("proc/kallsyms", "".join(f"0 r __ksymtab_{s}\n" for s in names))
+        for state, dt, expected in [("", "no", "eligible"), ("running", "no", "running"), ("offline", "ok", "offline")]:
+            with self.subTest(state=state):
+                if state:
+                    write(remote + "name", "32300000.remoteproc-cdsp\n")
+                    write(remote + "state", state + "\n")
+                    write(node + "status", dt + "\0")
+                r = self.shell(code)
+                self.assertEqual(r.returncode, 0, r)
+                self.assertIn("RESULT: " + expected + "\nANSWER: ", r.stdout)
+                self.assertEqual(r.stdout, (self.d / "thor-npu-check.txt").read_text())
 
     def test_loader_wait_does_not_match_own_script(self):
         self.assertNotIn("boot_cdsp/boot", menu_safe.source("thor-npu-on"))
