@@ -140,8 +140,11 @@ final class ResultsView extends LinearLayout {
         Ui.recolor(Ui.chipOf(frame), t.frameWorks() ? "Works" : t.frameAnswer != null && t.frameAnswer.startsWith("does NOT") ? "Fails" : "See report",
                 t.frameWorks() ? Ui.GOOD : t.frameAnswer != null && t.frameAnswer.startsWith("does NOT") ? Ui.BAD : Ui.WARN);
 
+        frame.addView(Ui.text(c, "Last self-test · " + DateFormat.format("d MMM, HH:mm", stamp) + " · " + t.tensorSummary(),
+                13, t.allExact() ? Ui.GOOD : Ui.WARN, true), Ui.wide(c, 4));
         LinearLayout picture = Ui.column(c);
         if (pictures != null) {
+            picture.addView(Ui.text(c, "Saved playback · NPU motion, CPU blend · Tap to zoom", 12, Ui.DIM, false));
             FlipView flip = new FlipView(c);
             flip.set(pictures);
             flip.setOnClickListener(v -> zoom.accept(flip.current()));
@@ -169,10 +172,6 @@ final class ResultsView extends LinearLayout {
             controls.addView(with, Ui.gapRight(c, 8));
             controls.addView(speed);
             picture.addView(controls);
-            TextView caption = Ui.text(c, "Playback, not live: the middle frame was made by this Thor's NPU in the self-test of "
-                    + DateFormat.format("d MMM, HH:mm", stamp) + ". Tap the picture to zoom.", 12, Ui.DIM, false);
-            caption.setPadding(0, Ui.dp(c, 6), 0, 0);
-            picture.addView(caption);
         } else {
             if (pictureProblem != null) {
                 picture.addView(Ui.text(c, "The picture can't be shown: " + pictureProblem + ".", 13, Ui.WARN, false));
@@ -190,18 +189,24 @@ final class ResultsView extends LinearLayout {
             numbers.addView(Ui.text(c, verdict + (Double.isNaN(t.againDb) ? "" : String.format(Locale.ROOT, "Repeating the old frame: %.1f dB.", t.againDb)),
                     12, Ui.DIM, false));
         }
+        if (pictures != null) {
+            for (String note : t.frameNotes) {
+                if (note.contains("timing:") || note.contains("ANOTHER")) numbers.addView(Ui.text(c, note, 12, Ui.WARN, false));
+            }
+        }
         if (t.same >= 0) {
             numbers.addView(label(c, "Repeatable"));
             numbers.addView(Ui.text(c, String.format(Locale.ROOT, "%d of %d runs the same", t.same, t.sameOf), 15,
                     t.same == t.sameOf ? Ui.TEXT : Ui.WARN, true));
         }
         if (!t.timings.isEmpty()) {
-            numbers.addView(label(c, "Time per frame at 120 Hz"));
+            numbers.addView(label(c, "Motion time per input frame"));
+            numbers.addView(Ui.text(c, "Bar = average · Tick = maximum · Track = budget for 120 Hz", 12, Ui.DIM, false));
             for (Report.Timing g : t.timings) {
                 boolean fast = g.verdict.startsWith("fast enough");
                 LinearLayout r = Ui.row(c);
                 r.addView(Ui.text(c, g.multiplier + "x", 13, Ui.TEXT, true), Ui.gapRight(c, 8));
-                r.addView(Ui.text(c, String.format(Locale.ROOT, "%.1f of %.1f ms", g.ms, g.budgetMs), 13, fast ? Ui.TEXT : Ui.WARN, false), Ui.weight(1));
+                r.addView(Ui.text(c, String.format(Locale.ROOT, "%.1f / %.1f ms · max %.1f", g.ms, g.budgetMs, g.longestMs), 13, fast ? Ui.TEXT : Ui.WARN, false), Ui.weight(1));
                 numbers.addView(r, Ui.wide(c, 2));
                 BarView bar = new BarView(c);
                 bar.set(g.ms, g.longestMs, g.budgetMs, fast ? Ui.GOOD : Ui.WARN);
@@ -209,11 +214,11 @@ final class ResultsView extends LinearLayout {
             }
         }
         if (!t.vector.isEmpty()) {
-            boolean exact = true;
+            boolean exact = t.vector.size() == 3;
             for (String l : t.vector) {
-                exact &= l.contains("exact");
+                exact &= l.contains("speed: exact") && !l.contains("default");
             }
-            TextView v = Ui.text(c, exact ? "Vector unit exact at every speed" : "Vector unit: see the report", 13, exact ? Ui.GOOD : Ui.WARN, false);
+            TextView v = Ui.text(c, exact ? "Vector checks passed at all three speeds" : "Vector unit: see the report", 13, exact ? Ui.GOOD : Ui.WARN, false);
             v.setPadding(0, Ui.dp(c, 10), 0, 0);
             numbers.addView(v);
         }
@@ -264,15 +269,15 @@ final class ResultsView extends LinearLayout {
         int upTo = t.exactUpTo();
         String head;
         if (worst != null) {
-            head = (upTo > 0 ? "Exact up to " + upTo + " channels. " : "") + String.format(Locale.ROOT, "Wider layers: 1 value in %,d wrong, always at the same %d lanes.",
-                    worst.oneIn, worst.affected >= 0 ? worst.affected : worst.places.size());
+            head = (upTo > 0 ? "Exact up to " + upTo + " channels. " : "") + String.format(Locale.ROOT, "At %d channels, 1 in %,d values differed across %d positions.",
+                    worst.channels, worst.oneIn, worst.affected >= 0 ? worst.affected : worst.places.size());
         } else if (allExact) {
             head = "Every width tested was exact.";
         } else {
             head = "Not every width could be tested (see the report).";
         }
         text.addView(Ui.text(c, head, 14, Ui.TEXT, false));
-        TextView why = Ui.text(c, "AI models use this unit. Frame generation doesn't.", 13, Ui.DIM, false);
+        TextView why = Ui.text(c, "This test covers copy convolutions. LSFG motion uses the vector unit.", 13, Ui.DIM, false);
         why.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 6));
         text.addView(why);
         for (Report.TensorRun r : t.tensor) {
@@ -293,8 +298,7 @@ final class ResultsView extends LinearLayout {
         SiliconView v = new SiliconView(c);
         v.set(worst);
         grid.addView(v, Ui.wide());
-        grid.addView(Ui.text(c, "Each block: one channel's 8 x 8 lanes in the " + worst.channels + "-channel test. Green: channels 1 to 16. Grey: 17 to "
-                + worst.channels + ". Red: a lane that gave a wrong value."
+        grid.addView(Ui.text(c, "One 8 × 8 block per output channel, numbered from 0. Red marks positions with errors at " + worst.channels + " channels."
                 + (worst.affected > worst.places.size() ? " (First " + worst.places.size() + " of " + worst.affected + " places shown.)" : ""),
                 12, Ui.DIM, false));
         silicon.addView(columns(c, grid, text, 3, 2));

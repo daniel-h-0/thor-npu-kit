@@ -83,7 +83,17 @@ public final class ReportTest {
         check(partial.tensor.size() == 2 && partial.tensor.get(1).other != null && partial.worstTensor() == null && !partial.allExact()
                 && partial.exactUpTo() == 8, "partial tensor run");
         Report.Test exact = Report.test("3. Tensor unit\n   8 channels: exact, all 28.3 million values\n  16 channels: exact, all 56.6 million values\n");
-        check(exact.allExact() && exact.exactUpTo() == 16, "all exact");
+        check(!exact.allExact() && exact.exactUpTo() == 16, "missing wider runs");
+        String ok = "Thor NPU check 4\nRESULT: eligible\nANSWER: module checks passed.\n";
+        check(Report.canActivate(ok, "1234abcd", "1234abcd", 0), "fresh compatible report");
+        check(!Report.canActivate(ok, "1234abcd", "abcdefff", 0), "old boot");
+        check(!Report.canActivate(ok, "1234abcd", "1234abcd", 1), "failed check");
+        check(!Report.canActivate(ok.replace("eligible", "unknown"), "1234abcd", "1234abcd", 0), "uncertain match");
+        check(!Report.canActivate(read(dir, "check-report.txt"), "1234abcd", "1234abcd", 0), "old prose");
+        Report.Test wide = Report.test("3. Tensor unit\n 999999999 channels: 1 of 2 million values WRONG (1 in 2)\n");
+        check(wide.tensor.isEmpty(), "ignore unsupported grid sizes");
+        Report.Test timingFailure = Report.test("2. Frame generation\n  3x timing: request failed\nANSWER\n  Frame generation: incomplete\n");
+        check(!timingFailure.frameWorks() && timingFailure.frameNotes.size() == 1, "failed timing retained");
 
         // the self-test's picture: IEND's checksum (written as 0 up to self-test 3) is put right, nothing else is touched
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();

@@ -7,9 +7,7 @@ import android.view.View;
 import java.util.List;
 
 /**
- * The tensor unit's faulty places, drawn: each output channel of the test's three layers as a block of 8x8 lanes (the unit computes in 8x8 blocks),
- * sixteen channels to a row. A lane that gave wrong values is red. The first row of each layer is channels 1 to 16, the width up to which the unit
- * was exact; the second row is channels 17 to 32.
+ * Observed output positions, grouped by channel in report order (zero-based).
  */
 final class SiliconView extends View {
     private static final int PER_ROW = 16;
@@ -72,7 +70,7 @@ final class SiliconView extends View {
             y0 += head;
             for (int r = 0; r < rows(); r++) {
                 text.setColor(Ui.DIM);
-                int first = r * PER_ROW + 1, last = Math.min(channels, (r + 1) * PER_ROW);
+                int first = r * PER_ROW, last = Math.min(channels, (r + 1) * PER_ROW) - 1;
                 canvas.drawText(first + "-" + last, 0, y0 + cell * 5, text);
                 for (int k = 0; k < PER_ROW; k++) {
                     int ch = r * PER_ROW + k;
@@ -83,7 +81,7 @@ final class SiliconView extends View {
                     for (int x = 0; x < 8; x++) {
                         for (int y = 0; y < 8; y++) {
                             boolean bad = faulty(l, ch, x, y);
-                            fill.setColor(bad ? Ui.BAD : (ch < PER_ROW ? 0xFF2E5A3E : 0xFF353A43));
+                            fill.setColor(bad ? Ui.BAD : 0xFF353A43);
                             int px = bx + x * cell, py = y0 + y * cell;
                             canvas.drawRect(px, py, px + cell - (cell > 3 ? 1 : 0), py + cell - (cell > 3 ? 1 : 0), fill);
                         }

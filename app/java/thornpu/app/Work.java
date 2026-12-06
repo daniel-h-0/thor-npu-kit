@@ -85,7 +85,16 @@ final class Work {
         if (!text.contains("end=1")) {
             throw new IOException("the status did not come back (" + (reply.isEmpty() ? "no answer" : reply) + ")");
         }
-        return Report.keyValues(text);
+        Map<String, String> values = Report.keyValues(text);
+        if (!"0".equals(values.get("uid")) || !"1".equals(values.get("end"))) {
+            throw new IOException("the status service did not return a complete root report");
+        }
+        return values;
+    }
+
+    boolean checkedForBoot(String boot) {
+        String[] start = started("check");
+        return start != null && Report.canActivate(report("check"), start[0], boot, exitCode(log("check")));
     }
 
     /**
@@ -98,6 +107,9 @@ final class Work {
             throw new IOException("This step is at work already. If none is, it was stopped hard: a restart of the Thor clears that.");
         }
         String boot = now.getOrDefault("boot", "?");
+        if ("on".equals(step) && !checkedForBoot(boot)) {
+            throw new IOException("Run Check again and review the result before switching on.");
+        }
         verify("go.sh");
         verify("thor-npu-" + step + ".sh");
         new File(dir, "thor-npu-" + step + ".txt").delete();

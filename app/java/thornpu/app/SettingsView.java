@@ -59,6 +59,7 @@ final class SettingsView extends LinearLayout {
         about.addView(Ui.text(c, "Thor NPU Kit " + BuildInfo.VERSION, 15, Ui.TEXT, true));
         about.addView(Ui.text(c, "Built from " + BuildInfo.COMMIT + ". No internet or storage permission; nothing starts at boot. The scripts run "
                 + "unchanged through the Thor's own root service.", 13, Ui.DIM, false));
+        about.addView(Ui.text(c, "Engine " + BuildInfo.ENGINE.substring(0, 12) + " · DSP SHA-256 " + BuildInfo.DSP.substring(0, 16) + "…", 12, Ui.DIM, false));
         TextView link = Ui.link(c, GITHUB.replace("https://", ""), v -> a.openGitHub());
         link.setPadding(0, Ui.dp(c, 8), 0, 0);
         about.addView(link);
@@ -66,7 +67,7 @@ final class SettingsView extends LinearLayout {
         linkNote.setPadding(0, 0, 0, Ui.dp(c, 8));
         about.addView(linkNote);
         about.addView(Ui.text(c, "GPL-3.0-or-later. Frame generation engine: github.com/daniel-h-0/lsfg-hexagon.", 13, Ui.DIM, false));
-        StringBuilder sums = new StringBuilder("sha256 of the scripts\n");
+        StringBuilder sums = new StringBuilder("SHA-256 prefixes of the scripts\n");
         for (String[] f : BuildInfo.ASSETS) {
             if (f[0].startsWith("thor-npu-")) {
                 sums.append(f[1], 0, 16).append("  ").append(f[0]).append('\n');

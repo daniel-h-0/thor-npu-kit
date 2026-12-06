@@ -26,6 +26,28 @@ final class Report {
         return m;
     }
 
+    // A legacy prose-only answer is useful history but never authorizes a new activation.
+    static String checkResult(String text) {
+        String result = "unknown";
+        if (text == null || !text.startsWith("Thor NPU check 4\n") || checkAnswer(text) == null) {
+            return result;
+        }
+        for (String line : lines(text)) {
+            if (line.startsWith("RESULT: ")) {
+                result = line.substring(8).trim();
+            }
+        }
+        return result;
+    }
+
+    static boolean canActivate(String report, String checkedBoot, String currentBoot, int exit) {
+        if (exit != 0 || currentBoot == null || !currentBoot.matches("[0-9a-f]{8}") || !currentBoot.equals(checkedBoot)) {
+            return false;
+        }
+        String result = checkResult(report);
+        return "eligible".equals(result) || "offline".equals(result);
+    }
+
     /** The check's answer (its "ANSWER: " line), or null. */
     static String checkAnswer(String text) {
         String a = null;
@@ -102,29 +124,23 @@ final class Report {
             return w;
         }
 
-        /** Every width tested, and each one exact. */
         boolean allExact() {
-            if (tensor.isEmpty()) {
-                return false;
-            }
-            for (TensorRun r : tensor) {
-                if (!r.exact) {
-                    return false;
-                }
-            }
-            return true;
+            return tensor.size() == 4 && exactUpTo() == 32;
         }
 
-        /** The widest width with no wrong value at all and every narrower one exact too. */
         int exactUpTo() {
             int n = 0;
             for (TensorRun r : tensor) {
-                if (!r.exact) {
-                    break;
-                }
+                if (!r.exact || r.channels != n + 8) break;
                 n = r.channels;
             }
             return n;
+        }
+
+        String tensorSummary() {
+            if (worstTensor() != null) return "Tensor mismatches";
+            if (allExact()) return "Tensor tests passed";
+            return tensor.isEmpty() ? "Tensor test unavailable" : "Tensor tests incomplete";
         }
     }
 
@@ -185,6 +201,8 @@ final class Report {
                 case 3:
                     if (s.startsWith("with the system's own QNN")) {
                         t.qnn = s;
+                    } else if ((m = OTHER.matcher(line)).find() && !m.group(1).matches("8|16|24|32")) {
+                        run = null; // Unsupported dimensions must never reach a drawing loop.
                     } else if ((m = EXACT.matcher(line)).find()) {
                         run = new TensorRun();
                         run.channels = Integer.parseInt(m.group(1));
@@ -205,7 +223,9 @@ final class Report {
                         p.column = Integer.parseInt(m.group(3));
                         p.row = Integer.parseInt(m.group(4));
                         p.times = Long.parseLong(m.group(5));
-                        run.places.add(p);
+                        if (p.layer >= 1 && p.layer <= 3 && p.channel < run.channels && p.column < 8 && p.row < 8) {
+                            run.places.add(p);
+                        }
                     } else if ((m = AFFECTED.matcher(s)).find() && run != null) {
                         run.affected = Integer.parseInt(m.group(1));
                         run.total = Integer.parseInt(m.group(2));
