@@ -293,7 +293,8 @@ final class ResultsView extends LinearLayout {
         SiliconView v = new SiliconView(c);
         v.set(worst);
         grid.addView(v, Ui.wide());
-        grid.addView(Ui.text(c, "Each block: one channel's 8 x 8 lanes in the " + worst.channels + "-channel test. Red: a faulty lane. Green: channels 1 to 16."
+        grid.addView(Ui.text(c, "Each block: one channel's 8 x 8 lanes in the " + worst.channels + "-channel test. Green: channels 1 to 16. Grey: 17 to "
+                + worst.channels + ". Red: a lane that gave a wrong value."
                 + (worst.affected > worst.places.size() ? " (First " + worst.places.size() + " of " + worst.affected + " places shown.)" : ""),
                 12, Ui.DIM, false));
         silicon.addView(columns(c, grid, text, 3, 2));

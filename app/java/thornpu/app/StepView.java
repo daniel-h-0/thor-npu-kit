@@ -94,8 +94,9 @@ final class StepView extends LinearLayout {
         sub.setText(why == null || why.isEmpty() ? about : why);
     }
 
-    void setAnswer(String s, int color) {
-        answer.setVisibility(s == null || s.isEmpty() ? GONE : VISIBLE);
+    /** The step's answer in one color; a span inside it (a fault beside a pass) keeps its own. */
+    void setAnswer(CharSequence s, int color) {
+        answer.setVisibility(s == null || s.length() == 0 ? GONE : VISIBLE);
         answer.setText(s);
         answer.setTextColor(color);
     }

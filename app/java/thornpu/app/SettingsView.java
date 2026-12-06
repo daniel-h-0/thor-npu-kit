@@ -33,7 +33,7 @@ final class SettingsView extends LinearLayout {
         both.setTextColor(Ui.TEXT);
         int[][] states = {{android.R.attr.state_checked}, {}};
         both.setThumbTintList(new ColorStateList(states, new int[] {Ui.ACCENT, 0xFFB0B4BA}));
-        both.setTrackTintList(new ColorStateList(states, new int[] {0x803D7BD9, 0x80494E57}));
+        both.setTrackTintList(new ColorStateList(states, new int[] {0x803D7BD9, 0xFF4A505A}));
         both.setOnCheckedChangeListener((CompoundButton b, boolean on) -> {
             if (!quiet) {
                 a.bothScreens(on);

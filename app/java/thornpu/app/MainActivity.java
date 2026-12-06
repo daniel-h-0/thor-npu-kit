@@ -19,6 +19,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
@@ -683,7 +686,13 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                     int c = t.frameWorks() ? Ui.GOOD : t.frameAnswer.startsWith("does NOT") ? Ui.BAD : Ui.WARN;
                     v.setState(t.frameWorks() ? "Works" : c == Ui.BAD ? "Fault" : "Done", c);
                     String fg = t.frameAnswer.replace("WORKS", "works").replace("does NOT", "does not");
-                    v.setAnswer("Frame generation " + fg + "." + (t.worstTensor() != null ? " The tensor unit has a fault." : ""), c);
+                    SpannableStringBuilder a = new SpannableStringBuilder("Frame generation " + fg + ".");
+                    if (t.worstTensor() != null) {
+                        int at = a.length();
+                        a.append(" The tensor unit has a fault.");
+                        a.setSpan(new ForegroundColorSpan(Ui.WARN), at, a.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
+                    v.setAnswer(a, c);
                 }
             }
         }
