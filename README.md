@@ -27,7 +27,7 @@ The [Android app](app/README.md) puts results on the upper screen and controls o
 ## Before you run anything
 
 - **Use only packed scripts.** The files under [scripts/](scripts/) are build inputs. Running them directly through the settings menu can execute individual lines as root. [Build only the check](docs/BUILD.md#standalone-check) with Python or wait for a verified download.
-- **The kit uses AYN’s built-in root service.** The goal is to work without installing root software. The one device tested was rooted, running firmware 1.0.0.377 with SELinux permissive. Enforcing mode blocks this method. Permissive mode reduces system protection.
+- **The kit uses AYN’s built-in root service.** The goal is to work without installing root software. The one device tested was rooted, running firmware 1.0.0.377 with SELinux permissive. Enforcing mode (AYN's **Force SELinux** switch in Thor settings) blocks this method. Permissive mode reduces system protection.
 - **Save your work first.** A refused processor start can restart the Thor. Three unexpected restarts occurred in earlier NPU experiments. Their cause is unknown. The module file, boot markers and reports can remain after a restart.
 - **Expect differences between chips.** The tested unit reported a partially functional NPU. A passing check predicts compatibility. It cannot guarantee stability or correct arithmetic.
 
@@ -36,7 +36,7 @@ The [Android app](app/README.md) puts results on the upper screen and controls o
 | Workload | Measured result |
 |---|---|
 | Vector and fast-memory test | Reference checksums matched at all three requested power settings. |
-| 1080p LSFG motion | 11.1 ms at 2×, 19.4 ms at 3×, 27.5 ms at 4× per input frame, inside 16.7, 25 and 33.3 ms. The benchmark excludes the final CPU blend. |
+| 1080p LSFG motion | 11.1 ms at 2×, 19.4 ms at 3× and 27.5 ms at 4× of NPU time per game frame, within the 16.7, 25 and 33.3 ms a game frame has at 120 Hz output. The timer excludes the final CPU blend. |
 | Generated midpoint | 36.6 dB PSNR against the reference, compared with 19.9 dB for repeating the previous frame. Higher is better. |
 | Tensor copy convolutions | Exact at 8 and 16 channels. Mismatches at 24 and 32. This LSFG engine uses the vector unit. |
 

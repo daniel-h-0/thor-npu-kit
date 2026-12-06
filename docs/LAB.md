@@ -1,6 +1,6 @@
 # Lab log · December 4–6, 2026
 
-Historical record of experiments through app 0.2.2. The instructions, limits, file names and proposals below describe those builds. Some references are to private test equipment or workspace scripts. For the current implementation see [Findings](FINDINGS.md) and the [app guide](../app/README.md).
+Historical record of experiments through app 0.3.3. The instructions, limits, file names and proposals below describe the builds of their day. Some references are to private test equipment or workspace scripts. For the current implementation see [Findings](FINDINGS.md) and the [app guide](../app/README.md).
 
 State of 2026-12-05. One Thor was looked at (firmware `Thor_V1.0.0.377_20260206`). It is rooted and has its NPU on by another method. For the unlock's
 test its boot image was put back for one boot to the one from before that change, in which the boot chain switches the NPU off as on any Thor. Everything
@@ -235,6 +235,26 @@ the view tree:
 0.2.2 (05:34Z) shows the tensor fault in amber beside the green pass, says what the grid's grey blocks are, and makes the switch's track
 visible when it is off. pservice kept its pid (1456) through both installs.
 
+## The whole unlock from the app (2026-12-06)
+
+A review pass made 0.3.0: one shared preflight for the check and the switch-on, check 4 with a `RESULT` line (`eligible`, `offline`, `running`,
+`blocked` or `unknown`), Switch on only after a check-4 `eligible` or `offline` from the same boot, and test 4, which checks the whole payload's
+sha256 before unpacking. Version 4 of the self-test sets its exit code from frame generation alone; the tensor unit's fault is reported but never
+fails it.
+
+- **0.3.1, NPU on already.** Check 4 answered `running`. Self-test 4 passed: picture checksum `d4dfc9c6` as in every run before, 11.1, 19.4 and
+  27.5 ms for 2x, 3x and 4x, the tensor unit wrong in the same six places. Both reports are fixtures of the parser's tests.
+- **0.3.2, from the factory NPU state.** The Thor was booted once with the `base` image (factory NPU entry, boot chain wrote "no"). The owner
+  tapped Check (`eligible`, also a fixture), Switch on ("ON" at 09:29:42Z, no restart) and Self-test 4 (frame generation WORKS, exit 0, checksum
+  `d4dfc9c6`).
+- **What the run showed.** The self-test's confirmation opened below the lower screen's edge, out of sight, and the switch-on's answer kept the
+  script's `ON:` prefix. 0.3.3 scrolls the confirmation into view and drops the prefix; both were seen fixed on that boot.
+- **Seen once.** Right after 0.3.3 was installed over the open app, Android reported "Cocoon isn't responding" (input to one of Cocoon's
+  activities timed out) every few seconds until the next restart. Cocoon's process was paused at the time, as the Thor's own hidden-frame guard
+  does to it while it is hidden. An install over the open app earlier that morning left no such report, so the cause is not proven.
+
+The Thor's own boot image was put back with a restart afterwards, and the audit of `/data/adb` found nothing to repair.
+
 ## Test plan
 
 1. **Emulator: done, 2026-12-04, 12 of 12 as wanted.** `tests/emulator/run.py` starts the Thor's own kernel in QEMU with the same switched-off entry. The module loads, changes the entry and the
@@ -271,4 +291,5 @@ visible when it is off. pservice kept its pid (1456) through both installs.
    Download folder and puts its report there. Its stand-in run is above, and started from the menu by the owner it wrote its whole report, with the
    NPU on and again on a boot with it switched off (where it said "yes" to the module's fit as well; above). The page for volunteers is `docs/VOLUNTEERS.md`,
    the reports go into `docs/REPORTS.md`, and a call for volunteers waits in `docs/drafts/` for the owner, with a place for the file still to be chosen.
-5. **Then** a small app: one button, and on again after a restart.
+5. **The app: done, 2026-12-06.** Check, Switch on and Self-test run from it, and it ran all three from the factory NPU state (above). It does
+   not switch the NPU on again after a restart: the owner taps Check and Switch on once per boot.

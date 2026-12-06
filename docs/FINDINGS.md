@@ -8,7 +8,7 @@ All hardware observations here come from **one rooted AYN Thor** running Android
 |---|---|---|
 | Kernel module in QEMU | Two CPU configurations, six cases each. The module created a device for the expected disabled node and refused incompatible conditions. | No Qualcomm driver or processor execution. |
 | Thor settings, original disabled node | The owner ran packed Check, Switch on and Self-test in order (2026-12-05). The processor started and generated motion. | Check 3 and test 2 at the time. The current scripts ran on hardware through the app (next row). |
-| Kit app, original disabled node | App 0.3.2 ran Check 4 (eligible), Switch on and Self-test 4 in order through the built-in root service (2026-12-06). The processor started; frame generation passed, the tensor unit showed its known fault. Check and Self-test also ran with the processor already running, in both display modes. | The app runs the same packed scripts as the menu, byte for byte. |
+| Kit app, original disabled node | App 0.3.2 ran Check 4 (eligible), Switch on and Self-test 4 in order through the built-in root service (2026-12-06). The processor started; frame generation passed, the tensor unit showed its known fault. Check and Self-test also ran with the processor already running. | The app runs the same packed scripts as the menu, byte for byte. |
 | DroidDeck game integration | LSFG motion ran on the NPU in Skyrim at 2×, 3× and 4×. | Separate host integration and boot configuration. No game session established with this kit’s runtime activation. |
 
 [Original experiment log](LAB.md) · [Compatibility reports](REPORTS.md) · [DroidDeck PR #3674](https://github.com/Droid-Deck/DroidDeck/pull/3674)
