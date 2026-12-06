@@ -65,6 +65,7 @@ public final class MainActivity extends Activity {
     private Button dllRemove;
     private long shownTest = -1;
     private Bitmap[] pictures;
+    private String pictureProblem;
 
     private final Runnable poll = new Runnable() {
         @Override
@@ -368,7 +369,7 @@ public final class MainActivity extends Activity {
         return t > 0 && System.currentTimeMillis() - t < TIMEOUT.get(step);
     }
 
-    private static String message(Exception e) {
+    private static String message(Throwable e) {
         return e.getMessage() != null ? e.getMessage() : e.toString();
     }
 
@@ -621,7 +622,10 @@ public final class MainActivity extends Activity {
             }
             frameCard.addView(thumbs);
             frameCard.addView(Ui.text(this, "Tap a picture to look closely. Switching pictures there keeps the zoom.", 12, Ui.DIM, false));
-        } else if (t.frameNotes.size() > 0) {
+        } else {
+            if (pictureProblem != null) {
+                frameCard.addView(Ui.text(this, "The self-test's picture (thor-npu-test.png) cannot be shown: " + pictureProblem + ".", 14, Ui.WARN, false));
+            }
             for (String n : t.frameNotes) {
                 frameCard.addView(Ui.text(this, n, 14, Ui.DIM, false));
             }
@@ -665,14 +669,31 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** The self-test's picture holds three half-size pictures side by side under a line of text (selftest/frame.c, save()). */
-    private static Bitmap[] loadPictures(File f) {
+    /**
+     * The self-test's picture holds three half-size pictures side by side under a line of text (selftest/frame.c, save()). Read whole, its end's
+     * checksum put right (Png), then decoded. Null, with the reason in pictureProblem, if it cannot be shown.
+     */
+    private Bitmap[] loadPictures(File f) {
+        pictureProblem = null;
         if (!f.isFile()) {
             return null;
         }
-        Bitmap all = BitmapFactory.decodeFile(f.getAbsolutePath());
+        byte[] b;
+        try {
+            b = java.nio.file.Files.readAllBytes(f.toPath());
+        } catch (Exception | OutOfMemoryError e) {
+            pictureProblem = "it could not be read (" + message(e) + ")";
+            return null;
+        }
+        Png.fixEnd(b);
+        Bitmap all = BitmapFactory.decodeByteArray(b, 0, b.length);
         final int pw = 960, ph = 540, gap = 12, top = 48;
-        if (all == null || all.getWidth() != 3 * pw + 2 * gap || all.getHeight() != ph + top) {
+        if (all == null) {
+            pictureProblem = "Android could not decode it (" + b.length + " bytes)";
+            return null;
+        }
+        if (all.getWidth() != 3 * pw + 2 * gap || all.getHeight() != ph + top) {
+            pictureProblem = "it is " + all.getWidth() + " x " + all.getHeight() + ", not the self-test's " + (3 * pw + 2 * gap) + " x " + (ph + top);
             return null;
         }
         Bitmap[] p = new Bitmap[3];

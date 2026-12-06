@@ -85,6 +85,26 @@ public final class ReportTest {
         Report.Test exact = Report.test("3. Tensor unit\n   8 channels: exact, all 28.3 million values\n  16 channels: exact, all 56.6 million values\n");
         check(exact.allExact() && exact.exactUpTo() == 16, "all exact");
 
+        // the self-test's picture: IEND's checksum (written as 0 up to self-test 3) is put right, nothing else is touched
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(new byte[] {'I', 'E', 'N', 'D'});
+        byte[] sig = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+        byte[] body = {0, 0, 0, 1, 'a', 'b', 'C', 'd', 7, 1, 2, 3, 4};
+        byte[] png = new byte[sig.length + body.length + 12];
+        System.arraycopy(sig, 0, png, 0, sig.length);
+        System.arraycopy(body, 0, png, sig.length, body.length);
+        System.arraycopy(new byte[] {0, 0, 0, 0, 'I', 'E', 'N', 'D', 0, 0, 0, 0}, 0, png, sig.length + body.length, 12);
+        byte[] before = png.clone();
+        check(Png.fixEnd(png), "png: a zero IEND checksum is put right");
+        long put = ((png[png.length - 4] & 0xffL) << 24) | ((png[png.length - 3] & 0xffL) << 16) | ((png[png.length - 2] & 0xffL) << 8) | (png[png.length - 1] & 0xffL);
+        check(put == crc.getValue(), "png: IEND's checksum is crc32(\"IEND\"): " + Long.toHexString(put));
+        check(java.util.Arrays.equals(java.util.Arrays.copyOf(png, png.length - 4), java.util.Arrays.copyOf(before, before.length - 4)), "png: only the last four bytes change");
+        check(!Png.fixEnd(png), "png: a right IEND checksum is left alone");
+        byte[] other = before.clone();
+        other[0] = 'x';
+        check(!Png.fixEnd(other) && other[other.length - 1] == 0, "png: not a PNG, not touched");
+        check(!Png.fixEnd(new byte[5]) && !Png.fixEnd(null), "png: too short or none");
+
         if (failed > 0) {
             System.out.println(failed + " checks failed");
             System.exit(1);

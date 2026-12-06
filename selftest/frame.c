@@ -128,7 +128,8 @@ static void chunk(FILE *f, const char *type, const uint8_t *data, uint32_t n)
 {
     uint8_t b[4] = {(uint8_t)(n >> 24), (uint8_t)(n >> 16), (uint8_t)(n >> 8), (uint8_t)n};
     fwrite(b, 1, 4, f); fwrite(type, 1, 4, f); if (n) fwrite(data, 1, n, f);
-    uint32_t c = (uint32_t)crc32(crc32(0, (const uint8_t *)type, 4), data, n);
+    uint32_t c = (uint32_t)crc32(0, (const uint8_t *)type, 4);
+    if (n) c = (uint32_t)crc32(c, data, n);   // (crc32() given no data returns 0, not the sum so far: IEND's checksum was 0 up to self-test 3)
     uint8_t d[4] = {(uint8_t)(c >> 24), (uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c};
     fwrite(d, 1, 4, f);
 }
