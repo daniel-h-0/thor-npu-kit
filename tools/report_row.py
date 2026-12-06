@@ -8,14 +8,15 @@ import re
 import sys
 from pathlib import Path
 
-HEADER = ("| Check | Firmware | Kernel | Chip | NSP, subset | NPU entry | Module fits | SELinux | Answer |\n"
-          "|---|---|---|---|---|---|---|---|---|")   # (docs/REPORTS.md adds a last column by hand: whose report, and when)
+HEADER = ("| Run | Unit | Check | Firmware | Kernel | Chip | NSP, subset | NPU entry | cDSP | CRCs | SELinux | Result |\n"
+          "|" + "---|" * 12)
 ANSWERS = (("made for exactly this", "switched off, the unlock is made for it"), ("would refuse", "switched off, would refuse"),
            ("switched on already", "on already"), ("no NPU entry", "no NPU entry"))
 
 
 def clean(s: str, n: int = 60) -> str:
-    return re.sub(r"[^\x20-\x7e]", "", s).replace("|", "/").strip()[:n]
+    # Treat submissions as text, including Markdown images, links, HTML and escapes.
+    return re.sub(r"[^A-Za-z0-9 .,:/+_()'=-]", "", s.replace("|", "/")).strip()[:n]
 
 
 def parse(text: str) -> dict:
@@ -30,8 +31,19 @@ def parse(text: str) -> dict:
         key, _, value = line.partition(": ")
         if key == "NPU entry":
             r["entries"].append(value)
-        elif key in ("firmware", "kernel", "chip", "chip's partly good blocks", "started as", "the unlock's module fits this kernel", "ANSWER"):
+        elif key in ("firmware", "kernel", "chip", "chip's partly good blocks", "started as", "the unlock's module fits this kernel", "cDSP state", "RESULT", "ANSWER"):
+            if key in r:
+                raise ValueError("duplicate field: " + key)
             r[key] = value
+    required = ["firmware", "kernel", "chip", "chip's partly good blocks", "started as", "ANSWER"]
+    if r["check"] != "1":
+        required.append("the unlock's module fits this kernel")
+    if r["check"] not in ("1", "2", "3"):
+        required.extend(["cDSP state", "RESULT"])
+        if r.get("RESULT") not in ("running", "offline", "eligible", "unknown", "blocked"):
+            raise ValueError("unknown or missing result")
+    if any(not r.get(k) for k in required):
+        raise ValueError("incomplete check report")
     return r
 
 
@@ -48,7 +60,7 @@ def row(text: str) -> str:
     selinux = r.get("started as", "").rpartition("SELinux ")[2]
     fits = r.get("the unlock's module fits this kernel", "not checked (check 1)")
     answer = next((short for words, short in ANSWERS if words in r.get("ANSWER", "")), r.get("ANSWER", ""))
-    cells = (r["check"], firmware, kernel, chip, f"{nsp.group(1)}, {nsp.group(2)}" if nsp else "", entries, fits, selinux, answer)
+    cells = ("pending", "pending", r["check"], firmware, kernel, chip, f"{nsp.group(1)}, {nsp.group(2)}" if nsp else "", entries, r.get("cDSP state", "unrecorded"), fits, selinux, r.get("RESULT", answer))
     return "| " + " | ".join(clean(c) for c in cells) + " |"
 
 

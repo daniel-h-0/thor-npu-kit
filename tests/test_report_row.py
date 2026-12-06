@@ -42,19 +42,28 @@ ANSWER: this Thor's NPU is switched on already.
 class ReportRow(unittest.TestCase):
     def test_the_factory_boot(self):
         self.assertEqual(report_row.row(FACTORY_BOOT_CHECK_1),
-                         "| 1 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no"
-                         " | not checked (check 1) | Permissive | switched off, the unlock is made for it |")
+                         "| pending | pending | 1 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no"
+                         " | unrecorded | not checked (check 1) | Permissive | switched off, the unlock is made for it |")
 
     def test_check_2_with_the_npu_on(self):
         r = report_row.row(ON_ALREADY_CHECK_2)
-        self.assertIn("| remoteproc_cdsp: ok | yes | Permissive | on already |", r)
+        self.assertIn("| remoteproc_cdsp: ok | unrecorded | yes | Permissive | on already |", r)
 
     def test_a_report_cannot_break_the_table_or_pass_for_one(self):
         r = report_row.row(ON_ALREADY_CHECK_2.replace("status ok", "status ok | evil\x1b[2J"))
-        self.assertEqual(r.count("|"), 10)
+        self.assertEqual(r.count("|"), 13)
         self.assertNotIn("\x1b", r)
         with self.assertRaises(ValueError):
             report_row.row("hello\n" + ON_ALREADY_CHECK_2)
+
+    def test_current_result_and_untrusted_content(self):
+        modern = ON_ALREADY_CHECK_2.replace("check 2", "check 4").replace("ANSWER:", "cDSP state: offline\nRESULT: offline\nANSWER:")
+        self.assertIn("| offline | yes | Permissive | offline |", report_row.row(modern))
+        self.assertNotIn("[", report_row.clean("![img](https://example.org/)"))
+        self.assertNotIn("<", report_row.clean("<img src=test>"))
+        for text in (modern.split("ANSWER:")[0], modern + "\nRESULT: eligible"):
+            with self.assertRaises(ValueError):
+                report_row.row(text)
 
     def test_a_report_pasted_from_a_forum(self):
         pasted = "﻿\n\n" + "".join("    " + l + "\r\n" for l in ON_ALREADY_CHECK_2.splitlines())
