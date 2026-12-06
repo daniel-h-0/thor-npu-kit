@@ -108,7 +108,7 @@ final class Work {
         }
         String boot = now.getOrDefault("boot", "?");
         if ("on".equals(step) && !checkedForBoot(boot)) {
-            throw new IOException("Run Check again and review the result before switching on.");
+            throw new IOException("Run Check first: switching on needs a Check from this boot that allows it.");
         }
         verify("go.sh");
         verify("thor-npu-" + step + ".sh");

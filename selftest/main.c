@@ -46,17 +46,23 @@ int main(int n, char **a)
     const int f = RUN(frame, "2. Frame generation itself, with your own Lossless.dll", 120);
     const int t = RUN(tensor, "3. Tensor unit (what AI models use; frame generation does not)", 400);
 
-    static const char *T[] = {"all four tested widths matched", "tensor mismatches detected (see widths above)",
-                              "not tested (see above)", "incomplete coverage (see above)"};
-    int mismatch = x == TEST_FAULT || f == TEST_FAULT;
-    const char *summary = mismatch ? "does NOT match the reference or repeatability criteria"
-        : f == TEST_INCOMPLETE ? "incomplete (see picture and timing results above)"
-        : f == TEST_OK && x == TEST_OK ? "WORKS for the test scene (see timings separately)"
-        : f == TEST_OK ? "picture passed, vector checks incomplete"
-        : x == TEST_OK && !DLL ? "vector checks passed (add Lossless.dll for the picture test)"
-        : x == TEST_OK ? "vector checks passed, picture not tested (see above)" : "not tested (see above)";
+    // The answer and the exit code are about frame generation, the kit's purpose: 0 its parts passed, 1 a wrong result in them, 2 something it
+    // needs could not be fully tested. The tensor unit (AI models only) has its own line and never sets the code: these chips are sold with a
+    // partly good NPU, and a fault there is expected. Only a run of the tensor test alone ("tensor") answers with its result.
+    static const char *T[] = {"no fault found in the tensor unit", "a fault in the tensor unit: their results can be slightly wrong",
+                              "not tested (see above)", "only partly tested (see above)"};
+    const int wrong = x == TEST_FAULT || f == TEST_FAULT;
+    const char *summary = wrong ? "does NOT work properly on this NPU (a wrong result above)"
+        : f == TEST_OK && x == TEST_OK ? "WORKS on this NPU"
+        : f == TEST_INCOMPLETE || x == TEST_INCOMPLETE ? "not fully tested (see above)"
+        : f == TEST_OK ? "works in the picture test, but the exact test did not run (see above)"
+        : x == TEST_OK && !DLL ? "the parts it uses are exact (add your Lossless.dll to see it work)"
+        : x == TEST_OK ? "the parts it uses are exact, but the picture test did not run (see above)" : "not tested (see above)";
     printf("\nANSWER\n  Frame generation: %s\n  AI models:        %s\n", summary, T[t]);
-    if (mismatch || t == TEST_FAULT) return 1;
-    if (*only) return (!strcmp(only, "exact") ? x : !strcmp(only, "frame") ? f : !strcmp(only, "tensor") ? t : TEST_SKIPPED) == TEST_OK ? 0 : 2;
-    return x != TEST_OK || t != TEST_OK || (DLL && f != TEST_OK) || f == TEST_INCOMPLETE ? 2 : 0;
+    if (wrong) return 1;
+    if (*only) {
+        const int r = !strcmp(only, "exact") ? x : !strcmp(only, "frame") ? f : !strcmp(only, "tensor") ? t : TEST_SKIPPED;
+        return r == TEST_OK ? 0 : r == TEST_FAULT ? 1 : 2;
+    }
+    return x != TEST_OK || (DLL && f != TEST_OK) ? 2 : 0;
 }

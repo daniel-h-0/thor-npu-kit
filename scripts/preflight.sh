@@ -64,30 +64,30 @@ preflight() {
 
 decide() {
   result=blocked
-  if [ "$ambiguous" = yes ]; then result=unknown; reason="multiple cDSP entries"
-  elif [ "$processor" = running ]; then result=running; reason="the cDSP is already running"
-  elif [ "$model" != "AYN Thor" ]; then reason="unsupported model"
-  elif [ -z "$node" ]; then reason="no NPU entry found"
-  elif [ "$compat" != qcom,kalama-cdsp-pas ]; then reason="unrecognized cDSP hardware"
-  elif [ "$security" = Enforcing ]; then reason="SELinux is enforcing. This method needs permissive mode"
-  elif [ "$security" != Permissive ]; then result=unknown; reason="cannot verify SELinux mode"
-  elif [ "$fw" = missing ]; then reason="missing cDSP firmware"
+  if [ "$ambiguous" = yes ]; then result=unknown; reason="more than one NPU entry or processor was found: this needs a look first"
+  elif [ "$processor" = running ]; then result=running; reason="this Thor's NPU is on already"
+  elif [ "$model" != "AYN Thor" ]; then reason="this is not an AYN Thor"
+  elif [ -z "$node" ]; then reason="no NPU entry was found: the unlock cannot work here"
+  elif [ "$compat" != qcom,kalama-cdsp-pas ]; then reason="the NPU entry is not the one the unlock is made for"
+  elif [ "$security" = Enforcing ]; then reason="Force SELinux is on in Thor settings: the unlock needs it off"
+  elif [ "$security" != Permissive ]; then result=unknown; reason="the SELinux mode could not be read"
+  elif [ "$fw" = missing ]; then reason="the NPU's firmware is not on this Thor"
   else
-    case "$kernel" in 5.15.*android13-8|5.15.*android13-8-*) ;; *) reason="unsupported kernel"; return ;; esac
+    case "$kernel" in 5.15.*android13-8|5.15.*android13-8-*) ;; *) reason="this firmware's kernel is not the one the unlock is made for (5.15, android13-8)"; return ;; esac
     case "$processor" in
       offline)
-        case "$dt" in ok|okay) result=offline; reason="the cDSP is registered but stopped" ;;
-          *) result=unknown; reason="stopped processor with unexpected device tree" ;; esac ;;
+        case "$dt" in ok|okay) result=offline; reason="the NPU is there but stopped: it can be started" ;;
+          *) result=unknown; reason="the NPU is stopped and its entry is not as expected: this needs a look first" ;; esac ;;
       absent)
-        if [ "$node" != remoteproc-cdsp@32300000 ] || [ "$dt" != no ]; then result=unknown; reason="unexpected NPU entry or status"
-        elif [ "$modules" = no ]; then reason="kernel module loading disabled"
-        elif [ "$modules" != yes ]; then result=unknown; reason="cannot verify module loading"
-        elif [ -n "$miss" ]; then reason="required kernel symbols unavailable"
-        elif [ "$fits" = no ]; then reason="kernel interface mismatch"
-        elif [ "$fits" != yes ]; then result=unknown; reason="kernel checksums unavailable"
-        else result=eligible; reason="the cDSP is disabled and the module checks passed"
+        if [ "$node" != remoteproc-cdsp@32300000 ] || [ "$dt" != no ]; then result=unknown; reason="the NPU entry is not as expected: this needs a look first"
+        elif [ "$modules" = no ]; then reason="this kernel loads no modules"
+        elif [ "$modules" != yes ]; then result=unknown; reason="whether this kernel loads modules could not be read"
+        elif [ -n "$miss" ]; then reason="the kernel lacks what the unlock needs"
+        elif [ "$fits" = no ]; then reason="this firmware's kernel interface is not the one the unlock was built for (it would need a new build)"
+        elif [ "$fits" != yes ]; then result=unknown; reason="whether the unlock fits this firmware could not be read: this needs a look first"
+        else result=eligible; reason="this Thor has a switched-off NPU, and the unlock is made for exactly this"
         fi ;;
-      *) result=unknown; reason="unexpected processor state ($processor)" ;;
+      *) result=unknown; reason="the NPU is in an unexpected state ($processor)" ;;
     esac
   fi
 }

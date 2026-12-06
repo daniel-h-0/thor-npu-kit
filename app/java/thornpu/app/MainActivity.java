@@ -234,13 +234,21 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             dualNote = "On, but the lower screen closed the app's window twice. Reopen the app to try again.";
             return null;
         }
-        Display[] candidates = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
-        if (candidates.length == 1 && candidates[0].getDisplayId() != Display.DEFAULT_DISPLAY) {
-            Display.Mode mode = candidates[0].getMode();
+        // The Thor's lower panel by its size (1240 x 1080), so that a monitor on the dock is never taken for it
+        Display lower = null;
+        int found = 0;
+        for (Display d : displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
+            Display.Mode mode = d.getMode();
             int w = mode.getPhysicalWidth(), h = mode.getPhysicalHeight();
-            if (Math.min(w, h) == 1080 && Math.max(w, h) == 1240) return candidates[0];
+            if (d.getDisplayId() != Display.DEFAULT_DISPLAY && Math.min(w, h) == 1080 && Math.max(w, h) == 1240) {
+                lower = d;
+                found++;
+            }
         }
-        dualNote = candidates.length == 0 ? "No second screen found." : "Could not identify the lower panel. Using one screen.";
+        if (found == 1) {
+            return lower;
+        }
+        dualNote = found == 0 ? "On, but the lower screen wasn't found." : "On, but more than one screen looks like the lower one.";
         return null;
     }
 
@@ -392,9 +400,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         fallback.setVisibility(View.GONE);
         card.addView(fallback);
 
-        addStep(c, card, 1, "check", "Check", "Reads device state and writes a report.", "Run");
+        addStep(c, card, 1, "check", "Check", "Reads this Thor. Changes nothing.", "Run");
         addStep(c, card, 2, "on", "Switch on", "Starts the NPU until the next restart.", "Switch on");
-        StepView test = addStep(c, card, 3, "test", "Self-test", "About a minute. Saves results here.", "Run");
+        StepView test = addStep(c, card, 3, "test", "Self-test", "About a minute. Changes nothing.", "Run");
         LinearLayout dll = Ui.row(c);
         dll.setPadding(0, Ui.dp(c, 6), 0, 0);
         dllLine = Ui.text(c, "", 13, Ui.TEXT, false);
@@ -495,8 +503,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             return;
         }
         if (!rootOk()) {
-            header.set("Status unavailable", Ui.BAD, "");
-            header.problem("Could not read device status. " + (statusError == null ? "Try Refresh." : statusError), Ui.BAD);
+            header.set("No root access", Ui.BAD, "");
+            header.problem("The app can't reach the Thor's root service" + (statusError == null ? "" : " (" + statusError + ")")
+                    + ". If Force SELinux is on in Thor settings, the kit needs it off. Then tap Refresh.", Ui.BAD);
             return;
         }
         String entry = status.getOrDefault("npu_entry", "");
@@ -531,7 +540,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         header.set(chip, color, facts.toString());
 
         if ("Enforcing".equals(status.get("selinux"))) {
-            header.problem("SELinux is enforcing. Activation requires permissive mode, which reduces system protection.", Ui.BAD);
+            header.problem("Force SELinux is on in Thor settings. Switching the NPU on needs it off (which lowers Android's protection).", Ui.BAD);
         }
         String kernel = status.getOrDefault("kernel", "");
         if (!(kernel.startsWith("5.15.") && kernel.contains("android13-8"))) {
@@ -572,11 +581,12 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         }
         StepView check = steps.get("check"), on = steps.get("on"), test = steps.get("test");
         check.button.setEnabled(ok);
-        boolean checked = ok && work.checkedForBoot(status.get("boot")) && "Permissive".equals(status.get("selinux"));
-        on.button.setEnabled(checked && !npuOn() && !status.containsKey("busy_on"));
+        boolean permissive = "Permissive".equals(status.get("selinux"));
+        boolean checked = ok && work.checkedForBoot(status.get("boot"));   // (a Check of this boot that found the NPU off or stopped, and fit to start)
+        on.button.setEnabled(checked && permissive && !npuOn() && !status.containsKey("busy_on"));
         test.button.setEnabled(ok && npuOn() && !status.containsKey("busy_test"));
         check.setNote(statusRead && !rootOk() ? "Needs the root service." : null);
-        on.setNote(npuOn() ? "The NPU is on." : ok && !checked ? "Requires a passing Check since the last restart." : null);
+        on.setNote(npuOn() ? "The NPU is on." : !ok ? null : !permissive ? "Needs Force SELinux off." : !checked ? "Run Check first (once after every restart)." : null);
         test.setNote(rootOk() && !npuOn() ? "Switch the NPU on first." : null);
         for (StepView v : steps.values()) {
             if (!v.button.isEnabled() && v.confirming()) {
@@ -661,9 +671,10 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             return;
         }
         v.setLog("", 0);
-        if (rootOk() && !s[0].equals(status.get("boot"))) {
-            v.setState("Previous boot", Ui.DIM);
-            v.setAnswer("Saved result from before the last restart.", Ui.DIM);
+        // (a check or a switch-on says something about the boot it ran in only; a self-test's answer is about the chip, and stays)
+        if (!"test".equals(step) && rootOk() && !s[0].equals(status.get("boot"))) {
+            v.setState("Before restart", Ui.DIM);
+            v.setAnswer("check".equals(step) ? "From before the last restart. Run it again." : "From before the last restart.", Ui.DIM);
             return;
         }
         switch (step) {
@@ -672,16 +683,18 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                 String result = Report.checkResult(text);
                 int c = Work.exitCode(log) != 0 ? Ui.WARN : "blocked".equals(result) ? Ui.BAD
                         : "running".equals(result) || "eligible".equals(result) || "offline".equals(result) ? Ui.GOOD : Ui.WARN;
-                v.setState(c == Ui.BAD ? "Blocked" : c == Ui.GOOD ? "Done" : "Review", c);
+                v.setState(c == Ui.BAD ? "Refused" : c == Ui.GOOD ? "Done" : "Unsure", c);
                 v.setAnswer(a == null ? "No answer in the report." : sentence(a), c);
                 break;
             }
             case "on": {
                 String a = Report.onAnswer(text);
-                boolean on = a != null && a.startsWith("ON:") && npuOn();
-                if (a != null && a.startsWith("ON:") && !on) a = "Last start succeeded. Check current status above.";
-                v.setState(on ? "On" : "Last run", on ? Ui.GOOD : Ui.WARN);
-                v.setAnswer(a == null ? "No answer in the report." : a, on ? Ui.GOOD : Ui.WARN);
+                boolean said = a != null && a.startsWith("ON:"), on = said && npuOn();
+                if (said && !on) {
+                    a = "It started, but the NPU isn't running now.";
+                }
+                v.setState(on ? "On" : said ? "Stopped" : "Not on", on ? Ui.GOOD : said ? Ui.WARN : Ui.BAD);
+                v.setAnswer(a == null ? "No answer in the report." : a, on ? Ui.GOOD : said ? Ui.WARN : Ui.BAD);
                 break;
             }
             default: {
@@ -693,11 +706,13 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                 } else {
                     int c = t.frameWorks() ? Ui.GOOD : t.frameAnswer.startsWith("does NOT") ? Ui.BAD : Ui.WARN;
                     v.setState(t.frameWorks() ? "Works" : c == Ui.BAD ? "Fault" : "Done", c);
-                    String fg = t.frameAnswer.replace("WORKS", "works").replace("does NOT", "does not");
-                    SpannableStringBuilder a = new SpannableStringBuilder("Frame generation · " + sentence(fg) + ".");
-                    if (!t.allExact()) {
+                    String fg = t.frameAnswer.replace("WORKS", "works").replace("does NOT", "does not").replace("(see above)", "(see the report)");
+                    SpannableStringBuilder a = new SpannableStringBuilder("Frame generation: " + fg + ".");
+                    String tensor = t.worstTensor() != null ? "The tensor unit has a fault (AI models only)."
+                            : t.allExact() ? null : t.tensor.isEmpty() ? "The tensor unit wasn't tested." : "The tensor unit was only partly tested.";
+                    if (tensor != null) {
                         int at = a.length();
-                        a.append(" " + t.tensorSummary() + ".");
+                        a.append(" ").append(tensor);
                         a.setSpan(new ForegroundColorSpan(Ui.WARN), at, a.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
                     v.setAnswer(a, c);
@@ -715,9 +730,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                 yes = "Run check";
                 break;
             case "on":
-                m = "Starts the cDSP and loads a kernel module if needed. Boot partitions stay untouched. The module file, boot markers and reports "
-                        + "remain on storage. Crash-dump mode changes for this boot. An unexpected restart can lose unsaved work. "
-                        + "Save first. Tested on one Thor via the settings menu. App activation is experimental.";
+                m = "Loads a small kernel module and starts the NPU until the next restart. Boot partitions aren't touched; the module and a note of "
+                        + "the start stay in /data/local/thor-npu. If the NPU refuses to start, the Thor restarts by itself (crash dumps are off for "
+                        + "this boot so it doesn't hang), so save your game first. Tried on one Thor.";
                 yes = "Switch on";
                 break;
             default:
@@ -845,9 +860,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         String empty = null;
         if (dual && !live && !reportShown && statusRead) {
             if (!done) {
-                empty = !rootOk() ? "Review the status error above or export scripts from Settings."
+                empty = !rootOk() ? "The steps are on the lower screen."
                         : npuOn() ? "Run the self-test on the lower screen. Its pictures and numbers appear here."
-                        : "Run Check on the lower screen before switching on. The results appear here.";
+                        : "Run Check, Switch on and the self-test on the lower screen. The results appear here.";
             } else if (!results.hasTest()) {   // (a self-test that ended early: nothing to draw)
                 String early = Report.checkAnswer(report);
                 empty = "The last self-test drew nothing" + (early == null ? "." : ": " + sentence(early)) + " Its report is on the lower screen.";

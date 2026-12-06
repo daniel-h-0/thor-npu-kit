@@ -136,12 +136,6 @@ final class Report {
             }
             return n;
         }
-
-        String tensorSummary() {
-            if (worstTensor() != null) return "Tensor mismatches";
-            if (allExact()) return "Tensor tests passed";
-            return tensor.isEmpty() ? "Tensor test unavailable" : "Tensor tests incomplete";
-        }
     }
 
     // Every number group is bounded and well formed (I: fits an int, L: fits a long, D: a decimal), so a match always parses: a report line that is

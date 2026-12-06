@@ -1,6 +1,7 @@
 #!/system/bin/sh
-# Experimental activation. The packed script writes a module, boot markers and a report. A crash can restart the device and lose unsaved work.
-# It leaves boot partitions alone. Use the packed build only.
+# Thor NPU on: switches this AYN Thor's NPU on until the next restart. Run only the packed file (dist/), from Thor settings > Run script as Root.
+# It loads a small module into the running kernel and starts the NPU. Boot partitions are not touched; the module and a note of each start stay in
+# /data/local/thor-npu. A refused start restarts the Thor, so save first.
 [ "$(id -u)" = 0 ] || { echo "Run this from the Thor's settings: Run script as Root"; exit 1; }
 mkdir /dev/thor-npu-on 2>/dev/null || exit 1   # (a second tap while the first one is still at work; /dev is empty again after a restart)
 trap 'rmdir /dev/thor-npu-on' EXIT
@@ -45,7 +46,7 @@ if [ -n "$last" ] && [ "$last" != "$boot" ]; then
   *userrequested*|*,shell*) rm -f $H/started ;;
   *) if [ "$(cat $H/warned 2>/dev/null)" != "$boot" ]; then
        echo "$boot" > "$H/warned" || stop "cannot record the warning"
-       stop "unexpected restart after the previous attempt. Save this report and investigate before retrying"
+       stop "the Thor restarted by itself after the NPU was last switched on. To try all the same, run this once more"
      fi ;;
   esac
 fi
@@ -74,17 +75,21 @@ if [ -z "$q" ]; then
   fi
   i=0; while [ -z "$(cdsp)" ] && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
   q=$(cdsp)
-  [ -n "$q" ] || { restore_dump; stop "module loaded but no cDSP appeared. Restart before retrying"; }
+  if [ -z "$q" ]; then
+    restore_dump
+    why=$(dmesg 2>/dev/null | grep thor_npu | tail -n 2 | sed 's/^.*thor_npu: //' | tr '\012' ' ')
+    stop "the kernel did not take it: ${why}(restart before trying again)"
+  fi
 fi
 
 case "$(cat "$q/state")" in
   running) say "ON: the NPU was on already"; exit 0 ;;
   offline) ;;
-  *) stop "unexpected processor state. No start requested" ;;
+  *) stop "the NPU is in an unexpected state ($(cat "$q/state")): nothing was started" ;;
 esac
 echo enabled > "$q/recovery" && [ "$(cat "$q/recovery")" = enabled ] || { restore_dump; stop "cannot enable processor recovery"; }
-[ "$(cat "$q/state")" = offline ] || stop "processor state changed. No start requested"
-echo start > "$q/state" || stop "processor start request failed"
+[ "$(cat "$q/state")" = offline ] || stop "the NPU's state changed meanwhile: nothing was started"
+echo start > "$q/state" || stop "the NPU's processor refused the start"
 i=0; while [ "$(cat $q/state)" != running ] && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
 [ "$(cat $q/state)" = running ] || stop "the NPU's processor did not start ($(cat $q/state))"
 say "ON: the NPU is on until the next restart."
