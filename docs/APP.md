@@ -18,22 +18,27 @@ Thor settings' Run script as Root, so a report from the app and a report from th
 Every root command stays far below the service's 200-character limit and prints one line (the service reads one line). Longer work
 goes into a script file that the app writes first, and one short command starts it.
 
-## Screens (v1)
+## Screens (0.2.0)
 
-- **Status**: model and firmware, SELinux, whether the boot chain switched the NPU off, the cDSP, the module, and the last self-test,
-  each in plain words.
-- **Steps**: Check, Switch on, Self-test. Each step says what it does and what it changes before the owner confirms. Switch-on loads a
-  kernel module until the next restart, and nothing is written to the storage partitions. The script's lines show while it runs,
-  then the answer.
-- **LSFG test**: the owner picks `Lossless.dll` with the system file picker. The app never bundles it and copies it into its own
-  folder. The view shows:
-  - the still: frame A, the generated middle and frame B, with a magnifier and a difference view;
-  - a played clip: the test scene at its own rate beside the same scene with generated frames between, looped. It is labeled as a
-    recording made on this Thor's NPU just now: in v1 the in-between pictures are blended on the CPU, slower than real time, so the
-    clip is not live.
-- **Silicon**: the tensor unit's fault above 16 channels as a picture (the faulty places on a grid). Beside it, why frame generation
-  still passes: its layers stay at 16 channels or fewer.
-- **Reports**: the text reports, with a share button (Android's share sheet; the app has no internet permission).
+**Both screens** (the default, when the app opens on the upper screen and a second screen exists): the upper screen shows the state
+and the results, and the lower one shows the steps and the settings in two tabs. The lower screen is an Android `Presentation` window
+owned by the app, as DroidDeck's lower screen is. Nothing tapped on the lower screen opens a dialog, because a dialog would land on the
+upper one: confirmations open in place, and a report opens on the upper screen. **One screen** (switched off in Settings, opened on
+the lower screen, or no second screen): the same parts in two tabs, NPU and Settings.
+
+- **Header**: the app's name, one chip for the NPU (on, off, stopped, no root access), one line of facts (model, firmware, last
+  restart), and a line for each thing that needs the owner (Force SELinux, a kernel the kit is not made for, a held lock).
+- **Steps**: Check, Switch on, Self-test, each one row (name, state, button) with one line under it. The button opens the
+  confirmation in place: what the step does and changes, its own yes, and Cancel. The switch-on's says that only the running system
+  changes until the next restart, gives the worst case, and says it has been tried on one Thor. The step's lines show while it runs (on
+  the upper screen too, with both screens), then its answer and a Report link. The self-test's row holds Lossless.dll (Choose, Change,
+  Remove).
+- **Frame generation**: the flip-book (Pause, Step, Hide NPU frame, speed; tap to zoom), labeled as a playback, not live, with the
+  closeness to the true frame, repeatability and the time per frame at 120 Hz beside it.
+- **Tensor unit**: the faulty lanes on a grid, with the exact width, the error rate at each width, and the note that frame
+  generation does not use this unit.
+- **Settings**: Use both screens (with why, when it is on but not in use), the scripts saved to Download for Thor settings' own
+  menu, and About (version, commit, no permissions, the GitHub link, GPL-3.0-or-later, the engine's credit, the scripts' sha256).
 
 ## Properties
 

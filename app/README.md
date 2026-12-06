@@ -1,12 +1,14 @@
-# Thor NPU (the app)
+# Thor NPU Kit (the app)
 
-The unlock's three files (check, switch on, self-test) from buttons. The app shows:
+The kit's three scripts (check, switch on, self-test) from buttons. With both screens (the default), the upper screen shows the
+state and the results, the lower one the steps and the settings; one screen holds both in two tabs. The app shows:
 
 - the Thor's state at a glance;
-- a confirmation before each step, saying what the step changes;
+- a confirmation in place before each step, saying what the step changes;
 - the step's lines while it runs, and its answer;
 - the self-test's pictures as a flip-book, with a close look at each;
-- the tensor unit's faulty places drawn on a grid.
+- the tensor unit's faulty places drawn on a grid;
+- settings: both screens or one, the scripts saved to Download, and About with the GitHub link.
 
 Plan and reasons: `docs/APP.md`. Proven path: FINDINGS, "An installed app can use the same root service".
 

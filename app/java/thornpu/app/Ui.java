@@ -1,15 +1,18 @@
 package thornpu.app;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.function.IntConsumer;
 
-/** The app's few building blocks, made in code (no layout files). */
+/** The app's few building blocks, made in code (no layout files). Every view is made with the context of the window it is shown in. */
 final class Ui {
     static final int BACKGROUND = 0xFF111317;
     static final int CARD = 0xFF1B1E24;
@@ -21,11 +24,17 @@ final class Ui {
     static final int BAD = 0xFFF26B6B;
     static final int INFO = 0xFF6BB7F2;
     static final int ACCENT = 0xFF3D7BD9;
+    static final int LOG = 0xFF14161A;
 
     private Ui() {}
 
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    /** The window's width in dp, for choosing one column or two. */
+    static int widthDp(Context c) {
+        return c.getResources().getConfiguration().screenWidthDp;
     }
 
     static TextView text(Context c, CharSequence s, float sp, int color, boolean bold) {
@@ -47,6 +56,18 @@ final class Ui {
         return t;
     }
 
+    /** A box of mono text on the log color, for the lines a step prints. */
+    static TextView logBox(Context c) {
+        TextView t = mono(c, "");
+        t.setTextIsSelectable(false);
+        t.setPadding(dp(c, 10), dp(c, 8), dp(c, 10), dp(c, 8));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(LOG);
+        g.setCornerRadius(dp(c, 8));
+        t.setBackground(g);
+        return t;
+    }
+
     static LinearLayout column(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -60,75 +81,180 @@ final class Ui {
         return l;
     }
 
-    /** A card: a rounded panel with a title. Returns the card; add views to it. */
+    /** A card: a rounded panel. With a title, a row of the title and a chip (returned by chipOf) heads it. */
     static LinearLayout card(Context c, String title) {
         LinearLayout l = column(c);
         GradientDrawable g = new GradientDrawable();
         g.setColor(CARD);
         g.setCornerRadius(dp(c, 14));
         l.setBackground(g);
-        int p = dp(c, 18);
+        int p = dp(c, 16);
         l.setPadding(p, p, p, p);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(c, 14);
+        lp.topMargin = dp(c, 12);
         l.setLayoutParams(lp);
         if (title != null) {
-            TextView t = text(c, title, 19, TEXT, true);
-            t.setPadding(0, 0, 0, dp(c, 8));
-            l.addView(t);
+            LinearLayout head = row(c);
+            head.addView(text(c, title, 17, TEXT, true), weight(1));
+            TextView chip = chip(c, "", DIM);
+            chip.setVisibility(View.GONE);
+            chip.setTag("chip");
+            head.addView(chip);
+            head.setPadding(0, 0, 0, dp(c, 8));
+            l.addView(head);
         }
         return l;
     }
 
-    static Button button(Context c, String label, View.OnClickListener click) {
-        Button b = new Button(c);
+    /** The chip in a card's title row. */
+    static TextView chipOf(LinearLayout card) {
+        return (TextView) card.findViewWithTag("chip");
+    }
+
+    /** A button that fades when it is switched off. */
+    static final class Btn extends Button {
+        Btn(Context c) {
+            super(c, null, 0, 0);
+        }
+
+        @Override
+        public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            setAlpha(enabled ? 1f : 0.38f);
+        }
+    }
+
+    private static Button styled(Context c, String label, View.OnClickListener click, int fill, int stroke, int textColor) {
+        Btn b = new Btn(c);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(15);
+        b.setTextSize(14);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTextColor(textColor);
+        b.setGravity(Gravity.CENTER);
+        b.setMinHeight(dp(c, 40));
+        b.setMinimumHeight(dp(c, 40));
+        b.setMinWidth(dp(c, 64));
+        b.setMinimumWidth(dp(c, 64));
+        b.setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        if (stroke != 0) {
+            shape.setStroke(dp(c, 1), stroke);
+        }
+        shape.setCornerRadius(dp(c, 20));
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadius(dp(c, 20));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, mask));
         b.setOnClickListener(click);
         return b;
     }
 
-    /** A small round dot of a color, for a state. */
-    static View dot(Context c, int color) {
-        View v = new View(c);
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(color);
-        v.setBackground(g);
-        int s = dp(c, 10);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
-        lp.rightMargin = dp(c, 10);
-        v.setLayoutParams(lp);
-        return v;
+    /** The one main action of a place: filled. */
+    static Button primary(Context c, String label, View.OnClickListener click) {
+        return styled(c, label, click, ACCENT, 0, 0xFFFFFFFF);
+    }
+
+    /** Any other action: outlined. */
+    static Button secondary(Context c, String label, View.OnClickListener click) {
+        return styled(c, label, click, 0x00000000, 0xFF4A505A, TEXT);
+    }
+
+    /** A small action in running text. */
+    static TextView link(Context c, String label, View.OnClickListener click) {
+        TextView t = text(c, label, 14, INFO, false);
+        t.setPadding(dp(c, 8), dp(c, 6), dp(c, 8), dp(c, 6));
+        t.setOnClickListener(click);
+        return t;
     }
 
     /** A label in a rounded box of a color. */
     static TextView chip(Context c, String s, int color) {
-        TextView t = text(c, s, 13, color, true);
+        TextView t = text(c, s, 12, color, true);
         GradientDrawable g = new GradientDrawable();
         g.setColor(0x00000000);
         g.setStroke(dp(c, 1.5f), color);
         g.setCornerRadius(dp(c, 20));
         t.setBackground(g);
-        t.setPadding(dp(c, 10), dp(c, 3), dp(c, 10), dp(c, 3));
+        t.setPadding(dp(c, 10), dp(c, 2), dp(c, 10), dp(c, 2));
         return t;
     }
 
     static void recolor(TextView chip, String s, int color) {
+        chip.setVisibility(s == null || s.isEmpty() ? View.GONE : View.VISIBLE);
         chip.setText(s);
         chip.setTextColor(color);
         GradientDrawable g = (GradientDrawable) chip.getBackground();
         g.setStroke(dp(chip.getContext(), 1.5f), color);
     }
 
-    static View gap(Context c, float heightDp) {
-        View v = new View(c);
-        v.setLayoutParams(new LinearLayout.LayoutParams(1, dp(c, heightDp)));
-        return v;
-    }
-
     static LinearLayout.LayoutParams weight(float w) {
         return new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, w);
+    }
+
+    static LinearLayout.LayoutParams wide() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    static LinearLayout.LayoutParams wide(Context c, float topDp) {
+        LinearLayout.LayoutParams lp = wide();
+        lp.topMargin = dp(c, topDp);
+        return lp;
+    }
+
+    static LinearLayout.LayoutParams gapRight(Context c, float dpRight) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(c, dpRight);
+        return lp;
+    }
+
+    /** A row of tabs: the chosen one bright and underlined. */
+    static final class Tabs extends LinearLayout {
+        private final TextView[] names;
+        private final View[] lines;
+        private final IntConsumer chosen;
+        private int selected = -1;
+
+        Tabs(Context c, String[] labels, IntConsumer chosen) {
+            super(c);
+            this.chosen = chosen;
+            setOrientation(HORIZONTAL);
+            names = new TextView[labels.length];
+            lines = new View[labels.length];
+            for (int i = 0; i < labels.length; i++) {
+                final int k = i;
+                LinearLayout col = column(c);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                TextView t = text(c, labels[i], 15, DIM, true);
+                t.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 6));
+                col.addView(t);
+                View line = new View(c);
+                line.setBackgroundColor(ACCENT);
+                col.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 2)));
+                col.setOnClickListener(v -> select(k, true));
+                names[i] = t;
+                lines[i] = line;
+                addView(col);
+            }
+        }
+
+        int selected() {
+            return selected;
+        }
+
+        void select(int k, boolean tell) {
+            if (k == selected) {
+                return;
+            }
+            selected = k;
+            for (int i = 0; i < names.length; i++) {
+                names[i].setTextColor(i == k ? TEXT : DIM);
+                lines[i].setVisibility(i == k ? VISIBLE : INVISIBLE);
+            }
+            if (tell) {
+                chosen.accept(k);
+            }
+        }
     }
 }

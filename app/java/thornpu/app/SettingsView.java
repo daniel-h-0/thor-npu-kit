@@ -1,0 +1,98 @@
+package thornpu.app;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.widget.CompoundButton;
+import android.widget.LinearLayout;
+import android.widget.Switch;
+import android.widget.TextView;
+
+/** Settings: both screens or one, the scripts for Thor settings' own menu, and what the app is. */
+final class SettingsView extends LinearLayout {
+    static final String GITHUB = "https://github.com/daniel-h-0/thor-npu-kit";
+    private final Switch both;
+    private final TextView bothNote, saveNote, linkNote;
+    private boolean quiet;
+
+    interface Actions {
+        void bothScreens(boolean on);
+
+        void saveScripts();
+
+        void openGitHub();
+    }
+
+    SettingsView(Context c, Actions a) {
+        super(c);
+        setOrientation(VERTICAL);
+
+        LinearLayout screens = Ui.card(c, "Screens");
+        both = new Switch(c);
+        both.setText("Use both screens");
+        both.setTextSize(15);
+        both.setTextColor(Ui.TEXT);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        both.setThumbTintList(new ColorStateList(states, new int[] {Ui.ACCENT, 0xFFB0B4BA}));
+        both.setTrackTintList(new ColorStateList(states, new int[] {0x803D7BD9, 0x80494E57}));
+        both.setOnCheckedChangeListener((CompoundButton b, boolean on) -> {
+            if (!quiet) {
+                a.bothScreens(on);
+            }
+        });
+        screens.addView(both, Ui.wide());
+        bothNote = Ui.text(c, "", 13, Ui.DIM, false);
+        screens.addView(bothNote);
+        addView(screens);
+
+        LinearLayout scripts = Ui.card(c, "Without the app");
+        scripts.addView(Ui.text(c, "The same three scripts run from Thor settings > Run script as Root. Their answers are written beside them.", 13,
+                Ui.DIM, false));
+        LinearLayout row = Ui.row(c);
+        row.setPadding(0, Ui.dp(c, 8), 0, 0);
+        row.addView(Ui.secondary(c, "Save to Download", v -> a.saveScripts()), Ui.gapRight(c, 12));
+        saveNote = Ui.text(c, "", 13, Ui.DIM, false);
+        row.addView(saveNote, Ui.weight(1));
+        scripts.addView(row);
+        addView(scripts);
+
+        LinearLayout about = Ui.card(c, "About");
+        about.addView(Ui.text(c, "Thor NPU Kit " + BuildInfo.VERSION, 15, Ui.TEXT, true));
+        about.addView(Ui.text(c, "Built from " + BuildInfo.COMMIT + ". No internet or storage permission; nothing starts at boot. The scripts run "
+                + "unchanged through the Thor's own root service.", 13, Ui.DIM, false));
+        TextView link = Ui.link(c, GITHUB.replace("https://", ""), v -> a.openGitHub());
+        link.setPadding(0, Ui.dp(c, 8), 0, 0);
+        about.addView(link);
+        linkNote = Ui.text(c, "", 12, Ui.DIM, false);
+        linkNote.setPadding(0, 0, 0, Ui.dp(c, 8));
+        about.addView(linkNote);
+        about.addView(Ui.text(c, "GPL-3.0-or-later. Frame generation engine: github.com/daniel-h-0/lsfg-hexagon.", 13, Ui.DIM, false));
+        StringBuilder sums = new StringBuilder("sha256 of the scripts\n");
+        for (String[] f : BuildInfo.ASSETS) {
+            if (f[0].startsWith("thor-npu-")) {
+                sums.append(f[1], 0, 16).append("  ").append(f[0]).append('\n');
+            }
+        }
+        TextView s = Ui.mono(c, sums.toString().trim());
+        s.setPadding(0, Ui.dp(c, 8), 0, 0);
+        about.addView(s);
+        addView(about);
+    }
+
+    /** The switch's state (without telling anyone) and the line under it. */
+    void setBoth(boolean on, String note) {
+        quiet = true;
+        both.setChecked(on);
+        quiet = false;
+        bothNote.setText(note);
+    }
+
+    /** The line under the GitHub link: where it opens, or (non-null) why it did not. */
+    void setLinkNote(String where, String problem) {
+        linkNote.setText(problem != null ? problem : where == null ? "" : where);
+        linkNote.setTextColor(problem != null ? Ui.WARN : Ui.DIM);
+    }
+
+    void setSaveNote(String s) {
+        saveNote.setText(s == null ? "" : s);
+    }
+}

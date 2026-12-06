@@ -6,72 +6,93 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** One step of the unlock on screen: what it does, its button, its state, the lines it prints while it runs, and its answer. */
+/**
+ * One step on screen: number, name, state and its button in one row; a line under it (what it does, or why it cannot run now); its answer;
+ * the confirmation, in place, before it runs; and the lines it prints, as many as the screen has room for.
+ */
 final class StepView extends LinearLayout {
-    private static final int SHOWN = 12;
     final String step;
     final Button button;
+    /** Room for a step's own extra row (the self-test's Lossless.dll). */
     final LinearLayout extra;
-    private final TextView state, note, answer, log, more;
+    private final TextView state, sub, answer, log, more, report;
+    private final LinearLayout confirm;
+    private final TextView confirmText;
+    private final Button confirmYes;
+    private final String about;
     private String logText = "";
+    private int shown = 10;
     private boolean all;
 
     StepView(Context c, int number, String step, String title, String about, String label, View.OnClickListener click) {
         super(c);
         this.step = step;
+        this.about = about;
         setOrientation(VERTICAL);
-        setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 14));
+        setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 10));
 
         LinearLayout head = Ui.row(c);
-        TextView n = Ui.text(c, number + ".", 17, Ui.DIM, true);
-        n.setPadding(0, 0, Ui.dp(c, 8), 0);
+        TextView n = Ui.text(c, String.valueOf(number), 15, Ui.DIM, true);
+        n.setMinWidth(Ui.dp(c, 22));
         head.addView(n);
-        head.addView(Ui.text(c, title, 17, Ui.TEXT, true), Ui.weight(1));
-        state = Ui.chip(c, "not run", Ui.DIM);
+        head.addView(Ui.text(c, title, 16, Ui.TEXT, true), Ui.gapRight(c, 10));
+        state = Ui.chip(c, "", Ui.DIM);
+        state.setVisibility(GONE);
         head.addView(state);
+        View fill = new View(c);
+        head.addView(fill, Ui.weight(1));
+        button = Ui.primary(c, label, click);
+        head.addView(button);
         addView(head);
 
-        TextView a = Ui.text(c, about, 14, Ui.DIM, false);
-        a.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 6));
-        addView(a);
+        LinearLayout body = Ui.column(c);
+        body.setPadding(Ui.dp(c, 22), 0, 0, 0);
+        sub = Ui.text(c, about, 13, Ui.DIM, false);
+        body.addView(sub);
         extra = Ui.column(c);
-        addView(extra);
+        body.addView(extra);
 
-        LinearLayout buttons = Ui.row(c);
-        button = Ui.button(c, label, click);
-        buttons.addView(button);
-        note = Ui.text(c, "", 13, Ui.DIM, false);
-        note.setPadding(Ui.dp(c, 12), 0, 0, 0);
-        buttons.addView(note, Ui.weight(1));
-        addView(buttons);
-
-        answer = Ui.text(c, "", 15, Ui.TEXT, true);
-        answer.setPadding(0, Ui.dp(c, 6), 0, 0);
+        LinearLayout answerRow = Ui.row(c);
+        answer = Ui.text(c, "", 14, Ui.TEXT, true);
+        answer.setPadding(0, Ui.dp(c, 4), 0, 0);
+        answerRow.addView(answer, Ui.weight(1));
+        report = Ui.link(c, "Report", null);
+        report.setVisibility(GONE);
+        answerRow.addView(report);
         answer.setVisibility(GONE);
-        addView(answer);
-        log = Ui.mono(c, "");
-        log.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 10), Ui.dp(c, 8));
-        log.setBackgroundColor(0xFF14161A);
+        body.addView(answerRow);
+
+        confirm = Ui.column(c);
+        confirm.setVisibility(GONE);
+        confirmText = Ui.text(c, "", 14, Ui.TEXT, false);
+        confirm.addView(confirmText);
+        LinearLayout yesNo = Ui.row(c);
+        yesNo.setPadding(0, Ui.dp(c, 8), 0, 0);
+        confirmYes = Ui.primary(c, "", null);
+        yesNo.addView(confirmYes, Ui.gapRight(c, 8));
+        yesNo.addView(Ui.secondary(c, "Cancel", v -> hideConfirm()));
+        confirm.addView(yesNo);
+        body.addView(confirm, Ui.wide(c, 8));
+
+        log = Ui.logBox(c);
         log.setVisibility(GONE);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(c, 8);
-        addView(log, lp);
-        more = Ui.text(c, "", 13, Ui.INFO, false);
-        more.setPadding(0, Ui.dp(c, 4), 0, 0);
-        more.setVisibility(GONE);
-        more.setOnClickListener(v -> {
+        body.addView(log, Ui.wide(c, 8));
+        more = Ui.link(c, "", v -> {
             all = !all;
             render();
         });
-        addView(more);
+        more.setVisibility(GONE);
+        body.addView(more);
+        addView(body);
     }
 
     void setState(String s, int color) {
         Ui.recolor(state, s, color);
     }
 
-    void setNote(String s) {
-        note.setText(s);
+    /** The line under the step's name: what it does, or (non-null) why it cannot run now. */
+    void setNote(String why) {
+        sub.setText(why == null || why.isEmpty() ? about : why);
     }
 
     void setAnswer(String s, int color) {
@@ -80,29 +101,60 @@ final class StepView extends LinearLayout {
         answer.setTextColor(color);
     }
 
-    void setLog(String text) {
+    /** The "Report" link beside the answer; null hides it. */
+    void setReport(String label, View.OnClickListener click) {
+        report.setVisibility(label == null ? GONE : VISIBLE);
+        report.setText(label == null ? "" : label);
+        report.setOnClickListener(click);
+    }
+
+    /** The confirmation in place of a dialog: what the step does, its own yes, and Cancel. */
+    void showConfirm(String message, String yes, Runnable onYes) {
+        confirmText.setText(message);
+        confirmYes.setText(yes);
+        confirmYes.setOnClickListener(v -> {
+            hideConfirm();
+            onYes.run();
+        });
+        confirm.setVisibility(VISIBLE);
+        button.setVisibility(GONE);
+    }
+
+    void hideConfirm() {
+        confirm.setVisibility(GONE);
+        button.setVisibility(VISIBLE);
+    }
+
+    boolean confirming() {
+        return confirm.getVisibility() == VISIBLE;
+    }
+
+    /** The step's lines; at most `lines` of them from the end, with a link to all (0: none shown). */
+    void setLog(String text, int lines) {
         logText = text == null ? "" : text;
+        shown = lines;
         render();
     }
 
     private void render() {
         String[] lines = logText.split("\n", -1);
-        boolean empty = logText.trim().isEmpty();
+        boolean empty = logText.trim().isEmpty() || shown == 0;
         log.setVisibility(empty ? GONE : VISIBLE);
         if (empty) {
             more.setVisibility(GONE);
             return;
         }
-        if (lines.length <= SHOWN || all) {
+        if (lines.length <= shown || all) {
             log.setText(logText);
         } else {
             StringBuilder s = new StringBuilder();
-            for (int i = lines.length - SHOWN; i < lines.length; i++) {
+            for (int i = lines.length - shown; i < lines.length; i++) {
                 s.append(lines[i]).append(i + 1 < lines.length ? "\n" : "");
             }
             log.setText(s);
         }
-        more.setVisibility(lines.length > SHOWN ? VISIBLE : GONE);
-        more.setText(all ? "Show the last lines only" : "Show all " + lines.length + " lines");
+        boolean longer = lines.length > shown && shown > 1;
+        more.setVisibility(longer ? VISIBLE : GONE);
+        more.setText(all ? "Last lines only" : "All " + lines.length + " lines");
     }
 }

@@ -14,7 +14,7 @@ import android.view.View;
  * A playback of pictures the NPU made during the test, not a live view.
  */
 final class FlipView extends View {
-    static final String[] NAME = {"real frame", "made by the NPU", "next real frame"};
+    static final String[] NAME = {"Real frame", "NPU frame", "Next real frame"};
     private static final int[] WITH = {0, 1, 2, 1};
     private static final int[] WITHOUT = {0, 0, 2, 2};
     private Bitmap[] pics;

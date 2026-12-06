@@ -3,27 +3,33 @@ package thornpu.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.app.Presentation;
+import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
-import android.text.format.DateFormat;
+import android.util.Log;
+import android.view.Display;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -35,37 +41,68 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Thor NPU: the unlock's three files (check, switch on, self-test) from buttons, with the Thor's state at a glance, a confirmation before each step,
- * its lines while it runs, and its answer; then the self-test's pictures and the tensor unit's faults drawn. It runs the very files the unlock hands
- * out, through the same root service as Thor settings' Run script as Root.
+ * Thor NPU Kit: the kit's three scripts (check, switch on, self-test) from buttons, with the Thor's state at a glance, a confirmation in place
+ * before each step, its lines while it runs, and its answer; then the self-test's pictures and the tensor unit's faults drawn. It runs the very
+ * files the kit hands out, through the same root service as Thor settings' Run script as Root.
+ *
+ * With both screens (the default, when the app is open on the upper screen and a second screen exists), the upper screen shows the state and the
+ * results, and the lower one the steps and the settings, in a Presentation window owned by this activity. Nothing started from the lower screen
+ * opens a dialog: a dialog would land on the upper screen. Otherwise everything is on one screen, in two tabs.
  */
-public final class MainActivity extends Activity {
+public final class MainActivity extends Activity implements SettingsView.Actions, DisplayManager.DisplayListener {
+    private static final String TAG = "ThorNpuKit";
+    private static final String BOTH = "both_screens";
     private static final int PICK_DLL = 1;
     private static final Map<String, Long> TIMEOUT = new HashMap<>();
+    private static final Map<String, String> NAME = new HashMap<>();
     static {
         TIMEOUT.put("check", 2 * 60_000L);
         TIMEOUT.put("on", 6 * 60_000L);
         TIMEOUT.put("test", 15 * 60_000L);
+        NAME.put("check", "Check");
+        NAME.put("on", "Switch-on");
+        NAME.put("test", "Self-test");
     }
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Work work;
+    private SharedPreferences prefs;
+    private DisplayManager displays;
 
+    // the Thor's state, and the steps
     private Map<String, String> status = Collections.emptyMap();
     private String statusError;
     private boolean statusRead;
     private String running;
-    private boolean resumed, starting;
+    private boolean resumed, started, starting;
+    private final Map<String, String> startError = new HashMap<>();
+    private String dllError, saveNote;
 
-    private TextView summary;
-    private LinearLayout statusRows, fallback, frameCard, siliconCard, reportsRow;
-    private final Map<String, StepView> steps = new HashMap<>();
-    private TextView dllLine;
-    private Button dllRemove;
+    // the self-test's results as drawn
     private long shownTest = -1;
     private Bitmap[] pictures;
     private String pictureProblem;
+
+    // the layout: one screen, or both (the steps and settings on the second screen)
+    private Presentation lower;
+    private boolean dual;
+    private String dualNote = "";
+    private int losses;
+    private boolean refused;   // (the second screen refused the window: no retry until the app is opened again)
+    private String linkNote;
+    private boolean onSettings;
+    private String reportStep;
+
+    // the views of the current layout
+    private HeaderView header;
+    private ResultsView results;
+    private SettingsView settings;
+    private LinearLayout fallback;
+    private TextView fallbackNote, dllLine;
+    private Button dllChoose, dllRemove;
+    private final Map<String, StepView> steps = new HashMap<>();
+    private View stepsPage, settingsPage;
 
     private final Runnable poll = new Runnable() {
         @Override
@@ -85,11 +122,14 @@ public final class MainActivity extends Activity {
             }
             String log = work.log(step);
             StepView v = steps.get(step);
-            v.setLog(Work.shown(log));
             String[] s = work.started(step);
             if (s != null) {
-                long t = (System.currentTimeMillis() - Long.parseLong(s[1])) / 1000;
-                v.setNote(String.format(Locale.ROOT, "running %d:%02d", t / 60, t % 60) + (step.equals("on") ? " (up to two minutes after a restart)" : ""));
+                long t = Math.max(0, (System.currentTimeMillis() - parseLong(s[1])) / 1000);
+                v.setState(String.format(Locale.ROOT, "Running %d:%02d", t / 60, t % 60), Ui.INFO);
+            }
+            v.setLog(Work.shown(log), dual ? 3 : 10);
+            if (dual && results != null) {
+                results.setLive(NAME.get(step) + ", running", Work.shown(log));
             }
             if (Work.finished(log)) {
                 running = null;
@@ -104,78 +144,21 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         work = new Work(this);
+        prefs = getSharedPreferences("settings", MODE_PRIVATE);
+        displays = getSystemService(DisplayManager.class);
         getWindow().getDecorView().setBackgroundColor(Ui.BACKGROUND);
-
-        LinearLayout page = Ui.column(this);
-        int p = Ui.dp(this, 20);
-        page.setPadding(p, p, p, p * 2);
-        page.addView(Ui.text(this, "Thor NPU", 26, Ui.TEXT, true));
-        page.addView(Ui.text(this, "Switch on the AYN Thor's NPU and test it. Nothing is written to any boot partition: a switch-on lasts until the next restart.",
-                14, Ui.DIM, false));
-
-        LinearLayout statusCard = Ui.card(this, "This Thor");
-        summary = Ui.text(this, "Reading the Thor's state...", 16, Ui.TEXT, true);
-        summary.setPadding(0, 0, 0, Ui.dp(this, 10));
-        statusCard.addView(summary);
-        statusRows = Ui.column(this);
-        statusCard.addView(statusRows);
-        LinearLayout statusButtons = Ui.row(this);
-        statusButtons.addView(Ui.button(this, "Read again", v -> readStatus()));
-        statusCard.addView(statusButtons);
-        page.addView(statusCard);
-
-        fallback = Ui.card(this, "Without this app's buttons");
-        fallback.addView(Ui.text(this, "The same three files also run from Thor settings > Run script as Root. Save them to the Download folder, pick "
-                + "thor-npu-check.sh there, and read the answer in thor-npu-check.txt in Download (the menu's window does not show it).", 14, Ui.DIM, false));
-        fallback.addView(Ui.button(this, "Save the three files to Download", v -> saveToDownload()));
-        fallback.setVisibility(View.GONE);
-        page.addView(fallback);
-
-        LinearLayout stepsCard = Ui.card(this, "Steps");
-        stepsCard.addView(Ui.text(this, "Each step says what it changes before it runs. The app asks first.", 14, Ui.DIM, false));
-        addStep(stepsCard, 1, "check", "Check", "Reads what this Thor has: the NPU's entry, its firmware, and whether the unlock's module fits this "
-                + "firmware. It changes nothing.", "Run the check");
-        addStep(stepsCard, 2, "on", "Switch on", "Loads the unlock's small module into the running kernel and starts the NPU's processor, until the "
-                + "next restart.", "Switch on...");
-        StepView test = addStep(stepsCard, 3, "test", "Self-test", "About a minute. Checks the parts frame generation uses, runs frame generation "
-                + "itself with your own Lossless.dll, and tests the tensor unit, which AI models use. It changes nothing.", "Run the self-test");
-        LinearLayout dll = Ui.row(this);
-        dllLine = Ui.text(this, "", 14, Ui.TEXT, false);
-        dll.addView(dllLine, Ui.weight(1));
-        dll.addView(Ui.button(this, "Choose...", v -> pickDll()));
-        dllRemove = Ui.button(this, "Remove", v -> {
-            work.dll().delete();
-            render();
-        });
-        dll.addView(dllRemove);
-        test.extra.addView(dll);
-        page.addView(stepsCard);
-
-        frameCard = Ui.card(this, "Frame generation");
-        frameCard.setVisibility(View.GONE);
-        page.addView(frameCard);
-        siliconCard = Ui.card(this, "The silicon");
-        siliconCard.setVisibility(View.GONE);
-        page.addView(siliconCard);
-
-        LinearLayout reports = Ui.card(this, "Reports");
-        reports.addView(Ui.text(this, "Each step's report, exactly as the scripts write it. Share sends the text only.", 14, Ui.DIM, false));
-        reportsRow = Ui.row(this);
-        reports.addView(reportsRow);
-        page.addView(reports);
-
-        page.addView(about());
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(page);
-        setContentView(scroll);
+        upperPage();
+        render();   // (the steps stay switched off until the Thor's state is read)
     }
 
-    private StepView addStep(LinearLayout card, int n, String step, String title, String about, String label) {
-        StepView v = new StepView(this, n, step, title, about, label, b -> confirm(step));
-        steps.put(step, v);
-        card.addView(v);
-        return v;
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        losses = 0;
+        refused = false;
+        displays.registerDisplayListener(this, ui);
+        applyLayout();
     }
 
     @Override
@@ -193,9 +176,276 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        started = false;
+        displays.unregisterDisplayListener(this);
+        dropLower();   // (a Presentation is not hidden with its activity: it would stay over the lower screen)
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
+        dropLower();
         worker.shutdown();
         super.onDestroy();
+    }
+
+    // ---- one screen or both
+
+    @Override
+    public void onDisplayAdded(int id) {
+        if (started) {
+            applyLayout();
+        }
+    }
+
+    @Override
+    public void onDisplayRemoved(int id) {
+        if (started) {
+            applyLayout();
+        }
+    }
+
+    @Override
+    public void onDisplayChanged(int id) {
+        if (started) {
+            applyLayout();
+        }
+    }
+
+    /** The second screen to use, or null with the reason in dualNote. */
+    private Display otherScreen() {
+        if (!prefs.getBoolean(BOTH, true)) {
+            dualNote = "Off: everything on this screen.";
+            return null;
+        }
+        Display mine = getDisplay();
+        if (mine != null && mine.getDisplayId() != Display.DEFAULT_DISPLAY) {
+            dualNote = "On, but the app is open on the lower screen. Open it on the upper one to use both.";
+            return null;
+        }
+        if (refused) {
+            return null;   // (dualNote still says why)
+        }
+        if (losses >= 2) {
+            dualNote = "On, but the lower screen closed the app's window twice. Reopen the app to try again.";
+            return null;
+        }
+        for (Display d : displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
+            if (d.getDisplayId() != Display.DEFAULT_DISPLAY) {
+                return d;
+            }
+        }
+        dualNote = "On, but no second screen was found.";
+        return null;
+    }
+
+    /** Puts the layout in order: both screens when wanted and possible, else one. Builds views only when the layout changes. */
+    private void applyLayout() {
+        if (!started) {
+            return;   // (a post that arrived after onStop: onStart puts the layout in order)
+        }
+        Display other = otherScreen();
+        if (other != null && lower != null && lower.getDisplay().getDisplayId() == other.getDisplayId() && dual) {
+            return;
+        }
+        if (other == null && lower == null && !dual && header != null) {
+            renderSettings();
+            return;
+        }
+        dropLower();
+        if (other != null) {
+            Presentation p = new Presentation(this, other, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+            p.setCancelable(false);
+            p.setOnKeyListener((d, code, e) -> {   // (Back on the lower screen leaves the app, as it would on the upper one)
+                if (code == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP) {
+                    finish();
+                    return true;
+                }
+                return false;
+            });
+            p.setOnDismissListener(d -> {
+                if (d == lower) {   // (it went by itself: the screen went away or refused it)
+                    lower = null;
+                    losses++;
+                    Log.w(TAG, "the lower screen's window went away (" + losses + ")");
+                    if (started) {
+                        ui.post(this::applyLayout);
+                    }
+                }
+            });
+            p.setContentView(lowerPage(p.getContext()));
+            try {
+                p.show();
+                lower = p;
+                dualNote = "Results on the upper screen; steps and settings on the lower one.";
+            } catch (WindowManager.InvalidDisplayException | WindowManager.BadTokenException e) {
+                Log.w(TAG, "no window on the lower screen", e);
+                dualNote = "On, but the lower screen refused the app's window (" + message(e) + ").";
+                refused = true;
+            }
+        }
+        if (lower == null && prefs.getBoolean(BOTH, true)) {
+            Log.w(TAG, "both screens wanted, one in use: " + dualNote);
+        }
+        dual = lower != null;
+        upperPage();
+        render();
+    }
+
+    private void dropLower() {
+        Presentation p = lower;
+        lower = null;
+        if (p != null) {
+            try {
+                p.dismiss();
+            } catch (RuntimeException e) {
+                Log.w(TAG, "the lower screen's window did not close", e);
+            }
+        }
+    }
+
+    private static ScrollView scroll(Context c, View content) {
+        ScrollView s = new ScrollView(c);
+        s.setFillViewport(true);
+        content.setPadding(content.getPaddingLeft(), content.getPaddingTop(), content.getPaddingRight(), Ui.dp(c, 24));
+        s.addView(content);
+        return s;
+    }
+
+    private static LinearLayout.LayoutParams fill() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
+    }
+
+    /** This activity's window: the state and the results, plus (on one screen) the steps and settings in tabs. */
+    private void upperPage() {
+        header = new HeaderView(this, v -> readStatus());
+        results = new ResultsView(this);
+        shownTest = -1;
+        LinearLayout root = Ui.column(this);
+        int p = Ui.dp(this, 16);
+        root.setPadding(p, p, p, 0);
+        root.addView(header);
+        if (dual) {
+            root.addView(scroll(this, results), fill());
+        } else {
+            root.addView(tabbed(this, new String[] {"NPU", "Settings"}, results), fill());
+        }
+        setContentView(root);
+    }
+
+    /** The lower screen's window: the steps and settings in tabs, built with that window's own context (its density and theme). */
+    private View lowerPage(Context c) {
+        LinearLayout root = Ui.column(c);
+        root.setBackgroundColor(Ui.BACKGROUND);
+        int p = Ui.dp(c, 12);
+        root.setPadding(p, p, p, 0);
+        root.addView(tabbed(c, new String[] {"Steps", "Settings"}, null), fill());
+        return root;
+    }
+
+    private View tabbed(Context c, String[] names, View under) {
+        LinearLayout root = Ui.column(c);
+        LinearLayout first = Ui.column(c);
+        first.addView(stepsCard(c));
+        if (under != null) {
+            first.addView(under);
+        }
+        settings = new SettingsView(c, this);
+        stepsPage = scroll(c, first);
+        settingsPage = scroll(c, settings);
+        FrameLayout pages = new FrameLayout(c);
+        pages.addView(stepsPage);
+        pages.addView(settingsPage);
+        Ui.Tabs tabs = new Ui.Tabs(c, names, k -> {
+            onSettings = k == 1;
+            showTab();
+        });
+        tabs.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
+        root.addView(tabs);
+        root.addView(pages, fill());
+        tabs.select(onSettings ? 1 : 0, false);
+        showTab();
+        return root;
+    }
+
+    private void showTab() {
+        stepsPage.setVisibility(onSettings ? View.GONE : View.VISIBLE);
+        settingsPage.setVisibility(onSettings ? View.VISIBLE : View.GONE);
+    }
+
+    private View stepsCard(Context c) {
+        steps.clear();
+        LinearLayout card = Ui.card(c, null);
+        fallback = Ui.column(c);
+        fallback.addView(Ui.text(c, "Or run the scripts from Thor settings > Run script as Root:", 13, Ui.DIM, false));
+        LinearLayout row = Ui.row(c);
+        row.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 8));
+        row.addView(Ui.secondary(c, "Save scripts to Download", v -> saveScripts()), Ui.gapRight(c, 12));
+        fallbackNote = Ui.text(c, "", 13, Ui.DIM, false);
+        row.addView(fallbackNote, Ui.weight(1));
+        fallback.addView(row);
+        fallback.setVisibility(View.GONE);
+        card.addView(fallback);
+
+        addStep(c, card, 1, "check", "Check", "Reads this Thor. Changes nothing.", "Run");
+        addStep(c, card, 2, "on", "Switch on", "Starts the NPU until the next restart.", "Switch on");
+        StepView test = addStep(c, card, 3, "test", "Self-test", "About a minute. Changes nothing.", "Run");
+        LinearLayout dll = Ui.row(c);
+        dll.setPadding(0, Ui.dp(c, 6), 0, 0);
+        dllLine = Ui.text(c, "", 13, Ui.TEXT, false);
+        dll.addView(dllLine, Ui.weight(1));
+        dllChoose = Ui.secondary(c, "Choose", v -> pickDll());
+        dll.addView(dllChoose, Ui.gapRight(c, 8));
+        dllRemove = Ui.secondary(c, "Remove", v -> {
+            work.dll().delete();
+            dllError = null;
+            render();
+        });
+        dll.addView(dllRemove);
+        test.extra.addView(dll);
+        return card;
+    }
+
+    private StepView addStep(Context c, LinearLayout card, int n, String step, String title, String about, String label) {
+        if (n > 1) {
+            View line = new View(c);
+            line.setBackgroundColor(Ui.LINE);
+            card.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 1))));
+        }
+        StepView v = new StepView(c, n, step, title, about, label, b -> ask(step));
+        steps.put(step, v);
+        card.addView(v);
+        return v;
+    }
+
+    // ---- settings
+
+    @Override
+    public void bothScreens(boolean on) {
+        prefs.edit().putBoolean(BOTH, on).apply();
+        onSettings = true;
+        losses = 0;
+        refused = false;
+        ui.post(this::applyLayout);   // (not inside the switch's own callback: its window may be the one that goes)
+    }
+
+    @Override
+    public void openGitHub() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(SettingsView.GITHUB)));
+        } catch (ActivityNotFoundException e) {
+            linkNote = "No browser found. The address: " + SettingsView.GITHUB;
+            renderSettings();
+        }
+    }
+
+    private void renderSettings() {
+        if (settings != null) {
+            settings.setBoth(prefs.getBoolean(BOTH, true), dualNote);
+            settings.setSaveNote(saveNote);
+            settings.setLinkNote(dual ? "Opens on the upper screen." : null, linkNote);
+        }
     }
 
     // ---- the Thor's state
@@ -229,90 +479,68 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
-        renderStatus();
+        renderHeader();
         renderSteps();
         renderResults();
-        renderReports();
+        renderSettings();
     }
 
-    private void addRow(String label, String value, int color) {
-        LinearLayout r = Ui.row(this);
-        r.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
-        r.addView(Ui.dot(this, color));
-        TextView l = Ui.text(this, label, 14, Ui.DIM, false);
-        l.setMinWidth(Ui.dp(this, 120));
-        r.addView(l);
-        r.addView(Ui.text(this, value, 14, Ui.TEXT, false), Ui.weight(1));
-        statusRows.addView(r);
-    }
-
-    private void renderStatus() {
-        statusRows.removeAllViews();
-        fallback.setVisibility(statusRead && !rootOk() ? View.VISIBLE : View.GONE);
+    private void renderHeader() {
         if (!statusRead) {
+            header.set("Reading...", Ui.DIM, "");
             return;
         }
         if (!rootOk()) {
-            summary.setText("This app cannot reach the Thor's root service.");
-            summary.setTextColor(Ui.BAD);
-            addRow("Root service", (statusError == null ? "no answer" : statusError)
-                    + " If \"Force SELinux\" is on in Thor settings, switch it off: the unlock needs it off. Otherwise the three files still run from the "
-                    + "settings menu (below).", Ui.BAD);
+            header.set("No root access", Ui.BAD, "");
+            header.problem("The app can't reach the Thor's root service" + (statusError == null ? "" : " (" + statusError + ")")
+                    + ". Turn off Force SELinux in Thor settings, then tap Refresh.", Ui.BAD);
             return;
         }
         String entry = status.getOrDefault("npu_entry", "");
         String processor = status.getOrDefault("npu_processor", "");
-        boolean module = "loaded".equals(status.get("module"));
-        boolean enforcing = "Enforcing".equals(status.get("selinux"));
-        String kernel = status.getOrDefault("kernel", "");
-        boolean kernelFits = kernel.startsWith("5.15.") && kernel.contains("android13-8");
-
-        addRow("Root service", "reachable (" + status.getOrDefault("context", "") + ")", Ui.GOOD);
-        addRow("This Thor", status.getOrDefault("model", "") + ", " + status.getOrDefault("firmware", ""), Ui.INFO);
-        addRow("Kernel", kernel + (kernelFits ? "" : ": not the one the unlock is made for (5.15, android13-8)"), kernelFits ? Ui.GOOD : Ui.WARN);
-        addRow("SELinux", enforcing ? "Enforcing: \"Force SELinux\" is on in Thor settings. The unlock needs it off." : status.getOrDefault("selinux", "?"),
-                enforcing ? Ui.BAD : Ui.GOOD);
-        String npu;
-        int npuColor;
+        String chip;
+        int color;
         if ("running".equals(processor)) {
-            npu = module ? "ON, switched on by the unlock until the next restart" : "ON (this Thor's boot switches it on)";
-            npuColor = Ui.GOOD;
+            chip = "loaded".equals(status.get("module")) ? "NPU on (by the kit)" : "NPU on";
+            color = Ui.GOOD;
         } else if (!processor.isEmpty()) {
-            npu = "there, but stopped (" + processor + ")";
-            npuColor = Ui.WARN;
+            chip = "NPU stopped";
+            color = Ui.WARN;
         } else if (entry.endsWith(" no")) {
-            npu = "OFF: switched off by the boot chain, as on every Thor. The unlock is made for exactly this.";
-            npuColor = Ui.WARN;
+            chip = "NPU off";
+            color = Ui.WARN;
         } else if (entry.isEmpty()) {
-            npu = "no NPU entry found: the unlock cannot work here";
-            npuColor = Ui.BAD;
+            chip = "No NPU";
+            color = Ui.BAD;
         } else {
-            npu = "entry " + entry + ", processor not there";
-            npuColor = Ui.WARN;
+            chip = "NPU not ready";
+            color = Ui.WARN;
         }
-        addRow("NPU", npu, npuColor);
+        StringBuilder facts = new StringBuilder(status.getOrDefault("model", "Thor"));
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("_V(\\d[\\d.]*)").matcher(status.getOrDefault("firmware", ""));
+        if (m.find()) {
+            facts.append("  ·  firmware ").append(m.group(1));
+        }
         long up = parseLong(status.get("uptime"));
         if (up >= 0) {
-            addRow("Last restart", up < 3600 ? (up / 60) + " min ago" : (up / 3600) + " h " + (up % 3600 / 60) + " min ago", Ui.INFO);
+            facts.append("  ·  restarted ").append(up < 3600 ? (up / 60) + " min ago" : (up / 3600) + " h " + (up % 3600 / 60) + " min ago");
         }
-        for (String[] b : new String[][] {{"on", "the switch-on"}, {"test", "the self-test"}}) {
-            if (status.containsKey("busy_" + b[0])) {
-                addRow("At work", b[1] + " (its lock is held: by a run at work, or until the next restart if one was stopped hard)", Ui.INFO);
-            }
-        }
+        header.set(chip, color, facts.toString());
 
-        if (enforcing) {
-            summary.setText("Switch \"Force SELinux\" off in Thor settings first.");
-            summary.setTextColor(Ui.BAD);
-        } else if (npuOn()) {
-            summary.setText("The NPU is on. The self-test (step 3) shows frame generation on it.");
-            summary.setTextColor(Ui.GOOD);
-        } else if (entry.endsWith(" no")) {
-            summary.setText("The NPU is off. Step 1 checks this Thor; step 2 switches the NPU on.");
-            summary.setTextColor(Ui.WARN);
-        } else {
-            summary.setText("See below.");
-            summary.setTextColor(Ui.TEXT);
+        if ("Enforcing".equals(status.get("selinux"))) {
+            header.problem("Force SELinux is on in Thor settings. Turn it off: the kit needs it off.", Ui.BAD);
+        }
+        String kernel = status.getOrDefault("kernel", "");
+        if (!(kernel.startsWith("5.15.") && kernel.contains("android13-8"))) {
+            header.problem("Kernel " + kernel + " isn't the one the kit is made for (5.15, android13-8).", Ui.WARN);
+        }
+        if (entry.isEmpty()) {
+            header.problem("No NPU entry found: the kit can't work on this Thor.", Ui.BAD);
+        }
+        for (String[] b : new String[][] {{"on", "switch-on"}, {"test", "self-test"}}) {
+            if (status.containsKey("busy_" + b[0])) {
+                header.problem("The " + b[1] + "'s lock is held: a run is at work, or one was stopped hard (the next restart clears it).", Ui.INFO);
+            }
         }
     }
 
@@ -333,24 +561,32 @@ public final class MainActivity extends Activity {
             ui.removeCallbacks(poll);
             ui.post(poll);
         }
+        fallback.setVisibility(statusRead && !rootOk() ? View.VISIBLE : View.GONE);
+        fallbackNote.setText(saveNote == null ? "" : saveNote);
         boolean ok = rootOk() && running == null;
         for (String step : Work.STEPS) {
-            StepView v = steps.get(step);
-            renderStep(step, v);
+            renderStep(step, steps.get(step));
         }
         StepView check = steps.get("check"), on = steps.get("on"), test = steps.get("test");
         check.button.setEnabled(ok);
         on.button.setEnabled(ok && !npuOn());
         test.button.setEnabled(ok && npuOn());
-        if (running == null) {
-            check.setNote(rootOk() ? "" : "needs the root service");
-            on.setNote(npuOn() ? "The NPU is on." : "");
-            test.setNote(!npuOn() ? "Switch the NPU on first." : work.dll().isFile() ? "" : "Without Lossless.dll, frame generation itself is skipped.");
+        check.setNote(statusRead && !rootOk() ? "Needs the root service." : null);
+        on.setNote(npuOn() ? "The NPU is on." : null);
+        test.setNote(rootOk() && !npuOn() ? "Switch the NPU on first." : null);
+        for (StepView v : steps.values()) {
+            if (!v.button.isEnabled() && v.confirming()) {
+                v.hideConfirm();
+            }
         }
         boolean dll = work.dll().isFile();
-        dllLine.setText(dll ? "Lossless.dll: chosen (" + (work.dll().length() / 1024) + " KB, kept in this app's own folder)"
-                : "Lossless.dll: not chosen. It comes from your own copy of Lossless Scaling, and stays on this Thor.");
+        dllLine.setText(dllError != null ? dllError : dll ? String.format(Locale.ROOT, "Lossless.dll chosen (%.1f MB)", work.dll().length() / 1048576.0)
+                : "No Lossless.dll: frame generation is skipped. Pick yours (from Lossless Scaling)" + (dual ? "; the picker opens on the upper screen." : "."));
+        dllLine.setTextColor(dllError != null ? Ui.WARN : dll ? Ui.TEXT : Ui.DIM);
+        dllChoose.setText(dll ? "Change" : "Choose");
+        dllChoose.setEnabled(!"test".equals(running));
         dllRemove.setVisibility(dll ? View.VISIBLE : View.GONE);
+        dllRemove.setEnabled(!"test".equals(running));
     }
 
     /**
@@ -373,89 +609,106 @@ public final class MainActivity extends Activity {
         return e.getMessage() != null ? e.getMessage() : e.toString();
     }
 
+    private static String sentence(String s) {
+        if (s == null || s.isEmpty()) {
+            return s;
+        }
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
     private void renderStep(String step, StepView v) {
         String[] s = work.started(step);
         String log = work.log(step);
         if (step.equals(running)) {
-            v.setState("running", Ui.INFO);
+            if (!starting && s != null) {
+                long t = Math.max(0, (System.currentTimeMillis() - parseLong(s[1])) / 1000);
+                v.setState(String.format(Locale.ROOT, "Running %d:%02d", t / 60, t % 60), Ui.INFO);
+            } else {
+                v.setState("Starting", Ui.INFO);
+            }
             v.setAnswer(null, 0);
-            v.setLog(starting ? "" : Work.shown(log));
+            v.setLog(starting ? "" : Work.shown(log), dual ? 3 : 10);
+            v.setReport(null, null);
+            return;
+        }
+        String error = startError.get(step);
+        if (error != null) {
+            v.setState("Didn't start", Ui.BAD);
+            v.setAnswer(error, Ui.BAD);
+            v.setLog("", 0);
+            v.setReport(null, null);
             return;
         }
         if (s == null) {
-            v.setState("not run", Ui.DIM);
+            v.setState("", Ui.DIM);
             v.setAnswer(null, 0);
-            v.setLog("");
-            return;
-        }
-        v.setLog(Work.shown(log));
-        if (!Work.finished(log)) {
-            boolean restarted = rootOk() && !s[0].equals(status.get("boot"));
-            v.setState("stopped", Ui.WARN);
-            v.setAnswer(restarted ? "The Thor restarted while this step ran." + (step.equals("on") ? " If it restarted by itself, the switch-on "
-                    + "script says so when it runs again." : "") : "No end was seen. Run it again if you like.", Ui.WARN);
+            v.setLog("", 0);
+            v.setReport(null, null);
             return;
         }
         String report = work.report(step);
         String text = report.trim().isEmpty() ? Work.shown(log) : report;
+        v.setReport(text.trim().isEmpty() ? null : dual && step.equals(reportStep) ? "Hide report" : "Report", x -> showReport(step));
+        if (!Work.finished(log)) {
+            boolean restarted = rootOk() && !s[0].equals(status.get("boot"));
+            v.setState("Stopped", Ui.WARN);
+            v.setAnswer(restarted ? "The Thor restarted during this step." : "No end was seen. Run it again if you like.", Ui.WARN);
+            v.setLog(Work.shown(log), dual ? 3 : 10);
+            return;
+        }
+        v.setLog("", 0);
         switch (step) {
             case "check": {
                 String a = Report.checkAnswer(text);
                 int c = a == null ? Ui.TEXT : a.contains("made for exactly this") || a.contains("switched on already") ? Ui.GOOD
                         : a.contains("cannot work") || a.contains("would refuse") ? Ui.BAD : Ui.TEXT;
-                v.setState(c == Ui.BAD ? "refused" : "done", c == Ui.TEXT ? Ui.INFO : c);
-                v.setAnswer(a == null ? "No answer in the report." : a, c);
+                v.setState(c == Ui.BAD ? "Refused" : "Done", c == Ui.TEXT ? Ui.INFO : c);
+                v.setAnswer(a == null ? "No answer in the report." : sentence(a), c);
                 break;
             }
             case "on": {
                 String a = Report.onAnswer(text);
                 boolean on = a != null && a.startsWith("ON:");
-                v.setState(on ? "on" : "not on", on ? Ui.GOOD : Ui.BAD);
+                v.setState(on ? "On" : "Not on", on ? Ui.GOOD : Ui.BAD);
                 v.setAnswer(a == null ? "No answer in the report." : a, on ? Ui.GOOD : Ui.BAD);
                 break;
             }
             default: {
                 Report.Test t = Report.test(text);
-                String early = Report.checkAnswer(text);
                 if (t.frameAnswer == null) {
-                    v.setState("not tested", Ui.WARN);
-                    v.setAnswer(early == null ? "No answer in the report." : early, Ui.WARN);
+                    String early = Report.checkAnswer(text);
+                    v.setState("Not tested", Ui.WARN);
+                    v.setAnswer(early == null ? "No answer in the report." : sentence(early), Ui.WARN);
                 } else {
                     int c = t.frameWorks() ? Ui.GOOD : t.frameAnswer.startsWith("does NOT") ? Ui.BAD : Ui.WARN;
-                    v.setState(t.frameWorks() ? "works" : c == Ui.BAD ? "fault" : "done", c);
-                    v.setAnswer("Frame generation: " + t.frameAnswer + (t.aiAnswer == null ? "" : "\nAI models: " + t.aiAnswer), c);
+                    v.setState(t.frameWorks() ? "Works" : c == Ui.BAD ? "Fault" : "Done", c);
+                    String fg = t.frameAnswer.replace("WORKS", "works").replace("does NOT", "does not");
+                    v.setAnswer("Frame generation " + fg + "." + (t.worstTensor() != null ? " The tensor unit has a fault." : ""), c);
                 }
             }
         }
     }
 
-    private void confirm(String step) {
-        String title, message, yes;
+    /** The confirmation, in place: what the step does and changes. */
+    private void ask(String step) {
+        String m, yes;
         switch (step) {
             case "check":
-                title = "Run the check?";
-                message = "It only reads (the NPU's entry, firmware, kernel, and whether the unlock's module fits), and takes a few seconds.";
-                yes = "Run the check";
+                m = "Reads the NPU's entry, the firmware and kernel, and whether the kit's module fits. A few seconds.";
+                yes = "Run check";
                 break;
             case "on":
-                title = "Switch the NPU on?";
-                message = "What it does: loads a small kernel module (thor_npu) and starts the NPU's processor.\n\n"
-                        + "What it changes: only the running system, until the next restart. Nothing is written to any boot partition or system file.\n\n"
-                        + "If something goes wrong: the worst case is that the Thor restarts by itself, and after a restart it is as it was.\n\n"
-                        + "Right after a restart it first waits, up to two minutes, for Android to finish starting.\n\n"
-                        + "Tried on one Thor so far.";
+                m = "Loads a small kernel module and starts the NPU. Only the running system changes, until the next restart; nothing is written to "
+                        + "storage. Worst case, the Thor restarts by itself and comes back as before. Right after a restart it first waits up to two "
+                        + "minutes. Tried on one Thor so far.";
                 yes = "Switch on";
                 break;
             default:
-                title = "Run the self-test?";
-                message = "It needs the NPU on and takes about a minute (longer on a unit with faults). It changes nothing: its program runs from a folder "
-                        + "of its own, which it removes at the end.\n\n" + (work.dll().isFile() ? "It uses the Lossless.dll you chose, to run frame generation itself."
-                        : "No Lossless.dll is chosen: frame generation itself is skipped, the rest is tested.")
-                        + "\n\nClose other apps that use the NPU first.";
-                yes = "Run the self-test";
+                m = "Tests the NPU's vector unit, frame generation and tensor unit. About a minute."
+                        + (work.dll().isFile() ? "" : " No Lossless.dll is chosen, so frame generation itself is skipped.");
+                yes = "Run self-test";
         }
-        new AlertDialog.Builder(this).setTitle(title).setMessage(message).setNegativeButton("Cancel", null)
-                .setPositiveButton(yes, (d, w) -> start(step)).show();
+        steps.get(step).showConfirm(m, yes, () -> start(step));
     }
 
     private void start(String step) {
@@ -464,7 +717,9 @@ public final class MainActivity extends Activity {
         }
         running = step;
         starting = true;
-        renderSteps();
+        startError.remove(step);
+        reportStep = null;
+        render();
         worker.execute(() -> {
             String error = null;
             try {
@@ -477,9 +732,7 @@ public final class MainActivity extends Activity {
                 starting = false;
                 if (why != null) {
                     running = null;
-                    if (!isFinishing() && !isDestroyed()) {
-                        new AlertDialog.Builder(this).setTitle("The step did not start").setMessage(why).setPositiveButton("OK", null).show();
-                    }
+                    startError.put(step, why);
                     readStatus();
                 } else {
                     shownTest = -1;
@@ -511,10 +764,11 @@ public final class MainActivity extends Activity {
                 name = c.getString(0);
             }
         } catch (Exception ignored) {
-            // the name is only for the warning below
+            // the name is only for the check below
         }
         if (!name.toLowerCase(Locale.ROOT).endsWith(".dll")) {
-            Toast.makeText(this, "That is not a .dll file: pick Lossless.dll", Toast.LENGTH_LONG).show();
+            dllError = "That isn't a .dll file. Pick Lossless.dll.";
+            render();
             return;
         }
         worker.execute(() -> {
@@ -526,9 +780,7 @@ public final class MainActivity extends Activity {
             }
             final String why = error;
             ui.post(() -> {
-                if (why != null) {
-                    Toast.makeText(this, why, Toast.LENGTH_LONG).show();
-                }
+                dllError = why == null ? null : "Lossless.dll not taken: " + why;
                 render();
             });
         });
@@ -537,136 +789,54 @@ public final class MainActivity extends Activity {
     // ---- the self-test's results
 
     private void renderResults() {
+        boolean live = dual && running != null;
+        results.setLive(live ? NAME.get(running) + (starting ? ", starting" : ", running") : null, live && !starting ? Work.shown(work.log(running)) : "");
+        boolean reportShown = dual && !live && reportStep != null;
+        if (reportShown) {
+            final String step = reportStep;
+            final String text = reportText(step);
+            results.setReport(NAME.get(step) + " report", text, () -> share(step, text), () -> {
+                reportStep = null;
+                render();
+            });
+        } else {
+            results.setReport(null, null, null, null);
+        }
+
         String[] s = work.started("test");
         String report = work.report("test");
-        // (only a run that ended: a report cut off by a restart or a kill is shown as text, not drawn)
-        if (s == null || report.trim().isEmpty() || "test".equals(running) || !Work.finished(work.log("test"))) {
-            frameCard.setVisibility(View.GONE);
-            siliconCard.setVisibility(View.GONE);
-            return;
-        }
-        long stamp = new File(work.dir, "thor-npu-test.txt").lastModified();
-        if (stamp == shownTest) {
-            return;
-        }
-        shownTest = stamp;
-        Report.Test t = Report.test(report);
-        buildFrameCard(t, stamp);
-        buildSiliconCard(t);
-    }
-
-    private void buildFrameCard(Report.Test t, long stamp) {
-        frameCard.removeAllViews();
-        frameCard.addView(Ui.text(this, "Frame generation", 19, Ui.TEXT, true));
-        if (t.frameAnswer == null && t.timings.isEmpty()) {
-            frameCard.setVisibility(View.GONE);
-            return;
-        }
-        frameCard.setVisibility(View.VISIBLE);
-        int c = t.frameWorks() ? Ui.GOOD : t.frameAnswer != null && t.frameAnswer.startsWith("does NOT") ? Ui.BAD : Ui.WARN;
-        TextView head = Ui.text(this, t.frameAnswer == null ? "" : t.frameAnswer, 17, c, true);
-        head.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
-        frameCard.addView(head);
-
-        pictures = loadPictures(work.picture());
-        if (pictures != null) {
-            frameCard.addView(Ui.text(this, "A playback, not live: the pictures this Thor's NPU made in the self-test of "
-                    + DateFormat.format("yyyy-MM-dd HH:mm", stamp) + ". The NPU worked out the motion between two real frames; the frame in between was "
-                    + "then drawn by the CPU here, which is slower than a game needs, so it is played back. The scene moves back and forth.",
-                    13, Ui.DIM, false));
-            FlipView flip = new FlipView(this);
-            flip.set(pictures);
-            flip.setOnClickListener(v -> zoom(flip.current()));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = Ui.dp(this, 10);
-            frameCard.addView(flip, lp);
-
-            LinearLayout controls = Ui.row(this);
-            Button play = Ui.button(this, "Pause", null);
-            Button step = Ui.button(this, "Step", v -> flip.step());
-            Button with = Ui.button(this, "Leave out the NPU's frame", null);
-            Button speed = Ui.button(this, "4 a second", null);
-            play.setOnClickListener(v -> {
-                flip.setPlaying(!flip.playing());
-                play.setText(flip.playing() ? "Pause" : "Play");
-            });
-            with.setOnClickListener(v -> {
-                flip.setWithNpu(!flip.withNpu());
-                with.setText(flip.withNpu() ? "Leave out the NPU's frame" : "Put the NPU's frame back");
-            });
-            speed.setOnClickListener(v -> {
-                int n = flip.perSecond() == 2 ? 4 : flip.perSecond() == 4 ? 8 : 2;
-                flip.setPerSecond(n);
-                speed.setText(n + " a second");
-            });
-            controls.addView(play);
-            controls.addView(step);
-            controls.addView(with);
-            controls.addView(speed);
-            frameCard.addView(controls);
-
-            LinearLayout thumbs = Ui.row(this);
-            thumbs.setPadding(0, Ui.dp(this, 8), 0, 0);
-            for (int k = 0; k < 3; k++) {
-                final int which = k;
-                LinearLayout col = Ui.column(this);
-                ImageView img = new ImageView(this);
-                img.setImageBitmap(pictures[k]);
-                img.setAdjustViewBounds(true);
-                img.setOnClickListener(v -> zoom(which));
-                col.addView(img);
-                col.addView(Ui.text(this, FlipView.NAME[k], 12, k == 1 ? Ui.INFO : Ui.DIM, false));
-                LinearLayout.LayoutParams tp = Ui.weight(1);
-                tp.rightMargin = k < 2 ? Ui.dp(this, 8) : 0;
-                thumbs.addView(col, tp);
-            }
-            frameCard.addView(thumbs);
-            frameCard.addView(Ui.text(this, "Tap a picture to look closely. Switching pictures there keeps the zoom.", 12, Ui.DIM, false));
+        // (only a run that ended is drawn: a report cut off by a restart or a kill is left to the step's own lines)
+        boolean done = s != null && !report.trim().isEmpty() && !"test".equals(running) && Work.finished(work.log("test"));
+        if (!done) {
+            results.clearTest();
+            shownTest = -1;
         } else {
-            if (pictureProblem != null) {
-                frameCard.addView(Ui.text(this, "The self-test's picture (thor-npu-test.png) cannot be shown: " + pictureProblem + ".", 14, Ui.WARN, false));
-            }
-            for (String n : t.frameNotes) {
-                frameCard.addView(Ui.text(this, n, 14, Ui.DIM, false));
-            }
-        }
-
-        if (!Double.isNaN(t.db)) {
-            TextView q = Ui.text(this, String.format(Locale.ROOT, "How close the NPU's frame is to the true picture: %.1f dB. Showing the old frame again "
-                    + "would be %.1f dB (more is closer): %s.", t.db, t.againDb, t.pictureVerdict), 14, Ui.TEXT, false);
-            q.setPadding(0, Ui.dp(this, 12), 0, 0);
-            frameCard.addView(q);
-        }
-        if (t.same >= 0) {
-            frameCard.addView(Ui.text(this, String.format(Locale.ROOT, "The same answer %d times out of %d (checksum %s): a sound NPU answers alike "
-                    + "every time.", t.same, t.sameOf, t.checksum), 14, Ui.TEXT, false));
-        }
-        if (!t.timings.isEmpty()) {
-            TextView h = Ui.text(this, "Fast enough for a 120 Hz screen?", 15, Ui.TEXT, true);
-            h.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 4));
-            frameCard.addView(h);
-            for (Report.Timing g : t.timings) {
-                boolean fast = g.verdict.startsWith("fast enough");
-                frameCard.addView(Ui.text(this, String.format(Locale.ROOT, "%dx, %d to %d fps: %.1f ms of the %.1f ms a frame has (longest %.1f): %s",
-                        g.multiplier, g.fromFps, g.toFps, g.ms, g.budgetMs, g.longestMs, g.verdict), 13, Ui.DIM, false));
-                BarView bar = new BarView(this);
-                bar.set(g.ms, g.longestMs, g.budgetMs, fast ? Ui.GOOD : Ui.WARN);
-                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                bp.topMargin = Ui.dp(this, 3);
-                bp.bottomMargin = Ui.dp(this, 8);
-                frameCard.addView(bar, bp);
+            long stamp = new File(work.dir, "thor-npu-test.txt").lastModified();
+            if (stamp != shownTest) {
+                shownTest = stamp;
+                Report.Test t = Report.test(report);
+                pictures = loadPictures(work.picture());
+                results.setFrame(t, pictures, pictureProblem, stamp, this::zoom);
+                results.setSilicon(t);
             }
         }
-        if (!t.vector.isEmpty()) {
-            boolean exact = true;
-            for (String l : t.vector) {
-                exact &= l.contains("exact");
-            }
-            TextView h = Ui.text(this, "The parts frame generation uses (vector unit, fast memory): " + (exact ? "exact at every speed" : "see the report"),
-                    14, exact ? Ui.GOOD : Ui.WARN, false);
-            h.setPadding(0, Ui.dp(this, 6), 0, 0);
-            frameCard.addView(h);
+        if (live || reportShown) {
+            results.hideTest();
+        } else {
+            results.revealTest();
         }
+        String empty = null;
+        if (dual && !live && !reportShown && statusRead) {
+            if (!done) {
+                empty = !rootOk() ? "The steps are on the lower screen."
+                        : npuOn() ? "Run the self-test on the lower screen. Its pictures and numbers appear here."
+                        : "Switch the NPU on and run the self-test on the lower screen. The results appear here.";
+            } else if (!results.hasTest()) {   // (a self-test that ended early: nothing to draw)
+                String early = Report.checkAnswer(report);
+                empty = "The last self-test drew nothing" + (early == null ? "." : ": " + sentence(early)) + " Its report is on the lower screen.";
+            }
+        }
+        results.setEmpty(empty);
     }
 
     /**
@@ -703,131 +873,83 @@ public final class MainActivity extends Activity {
         return p;
     }
 
+    /** A close look at one picture, on this activity's screen (the flip-book that opens it is there too). */
     private void zoom(int first) {
-        if (pictures == null) {
+        final Bitmap[] pics = pictures;   // (a later self-test may replace the field while this is open)
+        if (pics == null) {
             return;
         }
         Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         FrameLayout frame = new FrameLayout(this);
         ZoomView z = new ZoomView(this);
-        z.setBitmap(pictures[first]);
+        z.setBitmap(pics[first]);
         frame.addView(z);
         LinearLayout bar = Ui.row(this);
         bar.setBackgroundColor(0xC0000000);
-        bar.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+        int p = Ui.dp(this, 8);
+        bar.setPadding(p, p, p, p);
         TextView which = Ui.text(this, FlipView.NAME[first], 15, first == 1 ? Ui.INFO : Ui.TEXT, true);
         bar.addView(which, Ui.weight(1));
+        String[] labels = {"Real", "NPU", "Next real"};
         for (int k = 0; k < 3; k++) {
             final int n = k;
-            bar.addView(Ui.button(this, k == 1 ? "NPU's frame" : k == 0 ? "Real frame" : "Next real frame", v -> {
-                z.setBitmap(pictures[n]);
+            bar.addView(Ui.secondary(this, labels[k], v -> {
+                z.setBitmap(pics[n]);
                 which.setText(FlipView.NAME[n]);
                 which.setTextColor(n == 1 ? Ui.INFO : Ui.TEXT);
-            }));
+            }), Ui.gapRight(this, 8));
         }
-        bar.addView(Ui.button(this, "Close", v -> d.dismiss()));
+        bar.addView(Ui.primary(this, "Close", v -> d.dismiss()));
         frame.addView(bar, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
-        TextView hint = Ui.text(this, "Pinch to zoom, drag to move, double-tap to zoom in or out", 12, Ui.DIM, false);
+        TextView hint = Ui.text(this, "Pinch or double-tap to zoom, drag to move", 12, Ui.DIM, false);
         hint.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), 0, 0);
         frame.addView(hint, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
         d.setContentView(frame);
         d.show();
     }
 
-    private void buildSiliconCard(Report.Test t) {
-        siliconCard.removeAllViews();
-        if (t.tensor.isEmpty()) {
-            siliconCard.setVisibility(View.GONE);
-            return;
-        }
-        siliconCard.setVisibility(View.VISIBLE);
-        siliconCard.addView(Ui.text(this, "The silicon", 19, Ui.TEXT, true));
-        Report.TensorRun worst = t.worstTensor();
-        boolean allExact = t.allExact();
-        int c = worst != null ? Ui.WARN : allExact ? Ui.GOOD : Ui.DIM;
-        TextView head = Ui.text(this, "Tensor unit: " + (t.aiAnswer == null ? "see the report" : t.aiAnswer), 16, c, true);
-        head.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 6));
-        siliconCard.addView(head);
-        int upTo = t.exactUpTo();
-        String what = worst != null ? (upTo > 0 ? " Up to " + upTo + " channels it gave exact values." : "")
-                + " Wider, a few values came out wrong, always at the same few places:"
-                : allExact ? " Every width tested gave exact values." : " Not every width could be tested (below).";
-        siliconCard.addView(Ui.text(this, "The tensor unit is the part AI models use; frame generation does not use it. These chips are sold with a partly "
-                + "good NPU." + what, 14, Ui.DIM, false));
-        if (worst != null) {
-            SiliconView grid = new SiliconView(this);
-            grid.set(worst);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = Ui.dp(this, 12);
-            lp.bottomMargin = Ui.dp(this, 6);
-            siliconCard.addView(grid, lp);
-            siliconCard.addView(Ui.text(this, "Each block is one output channel of the test's " + worst.channels + "-channel layers: the 8x8 lanes the unit "
-                    + "computes in. Red: a lane that gave wrong values. Green: channels 1 to 16. Grey: the channels beyond."
-                    + (worst.affected > worst.places.size() ? " (The report lists the first " + worst.places.size() + " of " + worst.affected + " places.)" : ""),
-                    12, Ui.DIM, false));
-        }
-        TextView h = Ui.text(this, "By width", 15, Ui.TEXT, true);
-        h.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
-        siliconCard.addView(h);
-        for (Report.TensorRun r : t.tensor) {
-            String line;
-            if (r.exact) {
-                line = String.format(Locale.ROOT, "%d channels: exact, all %.1f million values", r.channels, r.millions);
-            } else if (r.wrong > 0) {
-                line = String.format(Locale.ROOT, "%d channels: %,d of %.1f million values wrong (1 in %,d)%s", r.channels, r.wrong, r.millions, r.oneIn,
-                        r.affected >= 0 ? String.format(Locale.ROOT, ", at %d of %,d places", r.affected, r.total) : "");
-            } else {
-                line = r.channels + " channels: " + r.other;
-            }
-            siliconCard.addView(Ui.text(this, line, 14, r.exact ? Ui.GOOD : r.wrong > 0 ? Ui.WARN : Ui.DIM, false));
-            for (String n : r.notes) {
-                siliconCard.addView(Ui.text(this, "    " + n, 12, Ui.DIM, false));
-            }
-        }
-        if (t.qnn != null) {
-            siliconCard.addView(Ui.text(this, t.qnn, 12, Ui.DIM, false));
-        }
-    }
-
     // ---- reports
 
-    private void renderReports() {
-        reportsRow.removeAllViews();
-        String[][] names = {{"check", "Check"}, {"on", "Switch-on"}, {"test", "Self-test"}};
-        for (String[] n : names) {
-            String text = work.report(n[0]);
-            if (text.trim().isEmpty()) {
-                text = Work.shown(work.log(n[0]));
-            }
-            final String shown = text;
-            Button b = Ui.button(this, n[1], v -> showReport(n[1], shown));
-            b.setEnabled(!shown.trim().isEmpty() && !n[0].equals(running));
-            reportsRow.addView(b);
-        }
+    private String reportText(String step) {
+        String text = work.report(step);
+        return text.trim().isEmpty() ? Work.shown(work.log(step)) : text;
     }
 
-    private void showReport(String title, String text) {
+    /** One screen: a dialog. Both screens: shown on the upper screen in place of the results, and hidden again from the same link. */
+    private void showReport(String step) {
+        if (dual) {
+            reportStep = step.equals(reportStep) ? null : step;
+            render();
+            return;
+        }
+        String text = reportText(step);
         ScrollView s = new ScrollView(this);
         TextView t = Ui.mono(this, text);
         t.setTextColor(Ui.TEXT);
         int p = Ui.dp(this, 16);
         t.setPadding(p, p, p, p);
         s.addView(t);
-        new AlertDialog.Builder(this).setTitle(title + " report").setView(s).setNegativeButton("Close", null).setPositiveButton("Share", (d, w) -> {
-            Intent i = new Intent(Intent.ACTION_SEND);
-            i.setType("text/plain");
-            i.putExtra(Intent.EXTRA_SUBJECT, "Thor NPU " + title.toLowerCase(Locale.ROOT) + " report");
-            i.putExtra(Intent.EXTRA_TEXT, text);
-            startActivity(Intent.createChooser(i, "Share the report"));
-        }).show();
+        new AlertDialog.Builder(this).setTitle(NAME.get(step) + " report").setView(s).setNegativeButton("Close", null)
+                .setPositiveButton("Share", (d, w) -> share(step, text)).show();
+    }
+
+    private void share(String step, String text) {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_SUBJECT, "Thor NPU " + NAME.get(step).toLowerCase(Locale.ROOT) + " report");
+        i.putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(i, "Share the report"));
     }
 
     // ---- without the app's buttons
 
-    /** The three files into Download, for the settings menu. This app's own earlier copies go first, so that no old one is left to be picked. */
-    private void saveToDownload() {
+    /** The three scripts into Download, for the settings menu. This app's own earlier copies go first, so that no old one is left to be picked. */
+    @Override
+    public void saveScripts() {
+        saveNote = "Saving...";
+        render();
         worker.execute(() -> {
-            StringBuilder done = new StringBuilder();
+            int saved = 0;
             String error = null;
             for (String name : new String[] {"thor-npu-check.sh", "thor-npu-on.sh", "thor-npu-test.sh"}) {
                 try {
@@ -847,32 +969,17 @@ public final class MainActivity extends Activity {
                             out.write(b, 0, n);
                         }
                     }
-                    done.append(done.length() > 0 ? ", " : "").append(name);
+                    saved++;
                 } catch (Exception e) {
                     error = message(e);
                 }
             }
-            final String msg = error == null ? "Saved to Download: " + done : "Not all saved (" + error + ")";
-            ui.post(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
+            final String note = error == null ? "Saved: " + saved + " scripts in Download." : "Not all saved (" + error + ").";
+            ui.post(() -> {
+                saveNote = note;
+                render();
+            });
         });
-    }
-
-    private LinearLayout about() {
-        LinearLayout a = Ui.card(this, "About");
-        StringBuilder s = new StringBuilder();
-        s.append("Thor NPU ").append(BuildInfo.VERSION).append(", built from ").append(BuildInfo.COMMIT).append(".\n\n");
-        s.append("It runs the unlock's own files, the same bytes as its download, through the Thor's own root service (the one behind Thor settings > "
-                + "Run script as Root). Their sha256:\n");
-        for (String[] f : BuildInfo.ASSETS) {
-            if (f[0].startsWith("thor-npu-")) {
-                s.append("  ").append(f[0]).append("  ").append(f[1], 0, 16).append("...\n");
-            }
-        }
-        s.append("\nThis app has no internet permission and asks for no storage permission. Lossless.dll stays in the app's own folder; Remove deletes "
-                + "it. Nothing starts at boot.\n\nGPL-3.0-or-later. The frame generation engine in the self-test is github.com/daniel-h-0/lsfg-hexagon.");
-        a.addView(Ui.text(this, s, 13, Ui.DIM, false));
-        a.addView(Ui.button(this, "Save the three files to Download", v -> saveToDownload()));
-        return a;
     }
 
     private static long parseLong(String s) {
