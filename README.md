@@ -42,7 +42,7 @@ The [Android app](app/README.md) puts results on the upper screen and controls o
 
 [Full self-test report](app/test/fixtures/test-report-4.txt) · [Test coverage and limitations](docs/FINDINGS.md) · [Compatibility reports](docs/REPORTS.md)
 
-Both paths completed all three steps from the original disabled NPU state: the settings menu on 2026-12-05, the app (0.3.2) on 2026-12-06. Check answered eligible, Switch on started the NPU and the self-test passed. **An unrooted Thor and a second unit remain untested.**
+Both paths completed all three steps from the original disabled NPU state: the settings menu on 2026-12-05, the app (0.3.2) on 2026-12-06. Check found the NPU switched off and fit to start, Switch on started it and the self-test passed. **An unrooted Thor and a second unit remain untested.**
 
 ## For contributors
 

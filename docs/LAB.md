@@ -244,9 +244,9 @@ fails it.
 
 - **0.3.1, NPU on already.** Check 4 answered `running`. Self-test 4 passed: picture checksum `d4dfc9c6` as in every run before, 11.1, 19.4 and
   27.5 ms for 2x, 3x and 4x, the tensor unit wrong in the same six places. Both reports are fixtures of the parser's tests.
-- **0.3.2, from the factory NPU state.** The Thor was booted once with the `base` image (factory NPU entry, boot chain wrote "no"). The owner
-  tapped Check (`eligible`, also a fixture), Switch on ("ON" at 09:29:42Z, no restart) and Self-test 4 (frame generation WORKS, exit 0, checksum
-  `d4dfc9c6`).
+- **0.3.2, from the factory NPU state.** The Thor was booted once with the `base` image (factory NPU entry, boot chain wrote "no"). With the
+  Thor handed over by the owner, the app's buttons were tapped from the PC (adb input on the lower screen): Check (`eligible`, also a fixture),
+  Switch on ("ON" at 09:29:42Z, no restart) and Self-test 4 (frame generation WORKS, exit 0, checksum `d4dfc9c6`).
 - **What the run showed.** The self-test's confirmation opened below the lower screen's edge, out of sight, and the switch-on's answer kept the
   script's `ON:` prefix. 0.3.3 scrolls the confirmation into view and drops the prefix; both were seen fixed on that boot.
 - **Seen once.** Right after 0.3.3 was installed over the open app, Android reported "Cocoon isn't responding" (input to one of Cocoon's
