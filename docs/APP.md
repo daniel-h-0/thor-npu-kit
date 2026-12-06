@@ -52,7 +52,9 @@ Start at boot (opt-in); a live LSFG view (GPU blend, real time); a bench for NPU
 
 1. The probe: done 2026-12-05 at 22:54Z. The direct path works, and nothing on the Thor was disturbed.
 2. v1 as above, on the direct path: built 2026-12-05 (`app/`, version 0.1.0, see `app/README.md`). Offline checks: the report parser
-   against the menu run's real reports, `go.sh` and `status.sh` in a Linux shell. Not yet run on a Thor. The flip-book plays the
+   against the menu run's real reports, `go.sh` and `status.sh` in a Linux shell. First run on this Thor 2026-12-05 at 23:56Z, NPU
+   already on: the owner ran the check and the self-test from the app; both exited 0 with the known answers (FINDINGS, "The app on this
+   Thor"). The switch-on step was not run (nothing to switch on). The flip-book plays the
    self-test's three pictures back and forth; a played clip of many generated frames would need the self-test to save more pictures
    (a change to `selftest/frame.c` and a new `dist/thor-npu-test.sh`).
 3. A test on this Thor in its factory NPU state. That needs the owner's word again: one boot with the base image, as on 2026-12-05.

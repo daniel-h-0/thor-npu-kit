@@ -186,7 +186,28 @@ stay usable on their own.
 lay beside it. Run from the app's own folder, that would hand a file any app may put into Download to a program running as root. The
 self-test now reads `Lossless.dll` only from beside itself. From the menu that is the Download folder, so nothing changes there. Its program
 and library inside are the same bytes as before (the packed payload is identical); only that line and the version in its first line
-changed. This build has not yet run on a Thor.
+changed. It first ran on a Thor from the app (next section).
+
+## The app on this Thor (2026-12-05, 23:56Z)
+
+The app (version 0.1.0, placeholder id `thornpu.app`, throwaway key) was put on with `adb install` (workspace
+`tools/thor-npu/unlock-test/install-app.ps1`). It was not started from the PC: the owner opened it. Afterwards the app's folder was read
+as root from the PC (`app-result.ps1`, read-only). The Thor had its NPU switched on already (renamed image, cDSP running), with the resident
+frame-generation service running and no game.
+
+- **The state card**: `status.sh` ran as `uid=0`, `u:r:pservice:s0`, SELinux Permissive. The status read was whole (`end=1`).
+- **The check** (23:56Z): it exited 0 and answered "this Thor's NPU is switched on already". The report lies beside the script in the app's folder.
+- **Lossless.dll**: the owner picked it with the system file picker, and the app copied it into its own folder (7,521,280 bytes, readable
+  only by the app).
+- **The self-test** (23:58Z, self-test 3): it exited 0. Frame generation WORKS: 11.1, 19.2 and 27.3 ms for 2x, 3x and 4x to 120 fps; 36.6 dB;
+  the picture checksum `d4dfc9c6`, the same as every run before. The tensor unit is wrong in the same six places (8847 of 113.2 million values at
+  32 channels). The picture `thor-npu-test.png` lies in the app's folder. No lock was left behind.
+- **Beside the resident service**: the self-test ran while the frame-generation service held its own session on the NPU. That service was idle,
+  because no game was running. The service kept running through it, with the same pid and 1 h 52 min elapsed afterwards. So an owner who
+  already has a service on the NPU need not stop it for the self-test, at least while no game runs.
+- **Nothing disturbed**: pservice kept its pid (1456 at the install and afterwards), so the `/data/adb` audit was not needed. No adb socket was left.
+
+Not seen from the PC: how the screens looked (cards, flip-book, silicon grid). That is the owner's report.
 
 ## Test plan
 
