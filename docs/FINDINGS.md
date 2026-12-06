@@ -43,6 +43,6 @@ These checks protect against mismatched bodies and payloads. A replaced launcher
 
 The tensor test uses the system QNN library. The original QNN 2.0.1 build did not recognize chip ID 603. A private mount namespace presents ID 519 to each test child on IDs 603 or 604. ID 604 has no hardware confirmation here. The observed output coordinates describe errors in the workload, without establishing a physical defect location.
 
-The [native supervisor](../selftest/main.c) isolates tests in separate processes. Version 4 distinguishes incomplete execution from a measured mismatch. Exit 0 means the requested checks passed, 1 means a mismatch was observed and 2 means a required check was unavailable or incomplete. A missing optional DLL skips the picture test. Read the per-mode timing records separately.
+The [native supervisor](../selftest/main.c) isolates tests in separate processes. Version 4 distinguishes incomplete execution from a measured mismatch. The exit code is about frame generation's parts only: 0 means they passed, 1 means a wrong result in them and 2 means they were not fully tested. The tensor unit's result is reported, but never sets the exit code, because frame generation does not use that unit. A missing optional DLL skips the picture test. Read the per-mode timing records separately.
 
 [Example report](../app/test/fixtures/test-report.txt) · [Build and tests](BUILD.md) · [Project overview](../README.md)

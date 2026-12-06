@@ -8,7 +8,7 @@ The AYN Thor’s NPU can run **motion estimation for Lossless Scaling frame gene
 
 ## Why use the NPU?
 
-In [DroidDeck’s proposed LSFG integration](https://github.com/Droid-Deck/DroidDeck/pull/3674), moving motion estimation to the NPU saved **2.5 ms of GPU time per game frame at 2×** and **4.5 ms at 3×** in a Skyrim comparison with both paths using nonblocking presentation. The same branch displayed 120 frames per second in Skyrim’s menu at 2×, 3× and 4×. These measurements used a modified Thor and specific compositor settings. Frame generation can also increase latency.
+In [DroidDeck’s proposed LSFG integration](https://github.com/Droid-Deck/DroidDeck/pull/3674), moving motion estimation to the NPU saved **2.5 ms of GPU time per game frame at 2×** and **4.5 ms at 3×** in a Skyrim comparison in which neither path waited for the GPU before showing a frame ([#3688](https://github.com/Droid-Deck/DroidDeck/pull/3688)). The same branch displayed 120 frames per second in Skyrim’s menu at 2×, 3× and 4×. These measurements used a modified Thor and specific compositor settings. Frame generation can also increase latency.
 
 ![In a game, the GPU prepares the inputs, the NPU estimates motion, and the GPU draws the generated frame.](docs/motion.svg)
 

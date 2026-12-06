@@ -40,15 +40,15 @@ Allow about a minute. You can leave and return while the step runs. **Report** o
 
 - **Playback** shows two synthetic scene frames and an interpolated midpoint. The NPU computed motion and the CPU blended the picture. Pause, step, change speed or hide the midpoint to compare. Tap to zoom. The reference midpoint is used for scoring. The displayed animation replays saved images.
 - **Picture** uses PSNR in dB. Higher means closer to the known midpoint. The test compares that score with repeating the previous frame. Repeatability counts matching motion checksums.
-- **Motion time** is per input frame. For 120 Hz output, 2× has 16.7 ms at 60 fps, 3× has 25 ms at 40 fps and 4× has 33.3 ms at 30 fps. The bar is the mean, the tick the maximum and the track the input interval. The timer excludes scene generation, input preparation, blending and presentation.
-- **Tensor unit** reports each tested channel width. The grid shows the widest run with mismatches. Channels and coordinates start at zero. Red marks observed errors in an 8 × 8 pattern. The grid cannot locate a physical defect on the chip. A tensor failure can coexist with a passing LSFG result.
+- **NPU time per game frame** is the NPU's motion work for one game frame, against the time a game frame has at 120 Hz output: 16.7 ms at 2× (60 fps), 25 ms at 3× (40 fps) and 33.3 ms at 4× (30 fps). Each row gives the mean and the longest; the bar shows both against that budget. The timer excludes scene generation, input preparation, blending and presentation.
+- **Tensor unit** reports each tested channel width. The grid shows the widest run with wrong values: one 8 × 8 block per output channel, counted from zero, red where values were wrong. It describes the workload, not a place on the chip. A tensor fault does not fail the self-test: frame generation doesn't use that unit.
 
 ## Troubleshooting and removal
 
 | Symptom | What to do |
 |---|---|
-| Status unavailable | Read the error and try Refresh. A missing service, restricted access and file errors have different causes. Leave security settings unchanged. |
-| Switch on unavailable | Run Check again after a reboot. Review any block, unknown result or active lock. A running processor needs no activation. |
+| No root access | The app can't reach AYN's root service. If **Force SELinux** is on in Thor settings, the kit needs it off; then tap Refresh. Other errors are shown as they are. |
+| Switch on unavailable | The note under it says why: run Check first (once after every restart), turn Force SELinux off, or the NPU is on already. A Check that refuses says why in its answer. |
 | Unexpected restart | Save the report and stop testing until the cause is understood. The next activation attempt may warn about the previous boot. |
 | A step appears stuck | Refresh and inspect the log. A timeout ends app monitoring, while a detached process may still run. A stale lock clears on restart. |
 | No picture | Read the report for a skipped or failed frame test. Check the selected DLL. The vector and tensor tests run independently. |
