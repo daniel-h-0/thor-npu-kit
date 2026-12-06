@@ -1,14 +1,18 @@
 # Compatibility reports
 
-**One physical Thor, three recorded checks.** All three ran on 2026-12-05. Unit A was rooted. Runs 01 and 03 used the original disabled NPU entry. Run 02 used a modified boot image. [Run 03 report](../app/test/fixtures/check-report.txt)
+**One physical Thor, five recorded checks.** Unit A is rooted. Runs 01 to 03 ran from Thor settings on 2026-12-05, runs 04 and 05 from the app on 2026-12-06. Runs 01, 03 and 05 had the NPU switched off as on a stock Thor (the boot chain's own `status no`). Runs 02 and 04 used a modified boot image that switches it on. [Run 03](../app/test/fixtures/check-report.txt) · [Run 04](../app/test/fixtures/check-report-4-running.txt) · [Run 05](../app/test/fixtures/check-report-4-eligible.txt)
 
 | Run | Unit | Check | Firmware | Kernel | Chip | NSP, subset | NPU entry | cDSP | CRCs | SELinux | Result |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 01 | A | 1 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no | unrecorded | not checked | Permissive | legacy match |
-| 02 | A | 2 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc_cdsp: ok | unrecorded | yes | legacy on |
-| 03 | A | 3 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no | unrecorded | yes | legacy match |
+| 01 | A | 1 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no | unrecorded | not checked | Permissive | switched off, the unlock is made for it |
+| 02 | A | 2 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc_cdsp: ok | unrecorded | yes | Permissive | on already |
+| 03 | A | 3 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no | unrecorded | yes | Permissive | switched off, the unlock is made for it |
+| 04 | A | 4 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc_cdsp: ok | running | yes | Permissive | running |
+| 05 | A | 4 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no | absent | yes | Permissive | eligible |
 
-**Check** identifies the report format. **CRCs** compares the symbol versions the module needs with those found in vendor modules. Older checks based the final verdict on the device tree. The separate cDSP state field and explicit eligibility result start with check 4. Keep historical answers separate when counting compatible units.
+After runs 03 and 05 the NPU was switched on and the self-test passed: from Thor settings after run 03, from the app after run 05.
+
+**Check** is the report's version. **CRCs** says whether the checksums the module carries for the kernel's interface match those in the vendor's own modules. Checks 1 to 3 gave only a sentence; from check 4 on there is a cDSP state and a RESULT (`eligible`, `offline`, `running`, `blocked` or `unknown`), and only `eligible` or `offline` lets the switch-on go ahead. Count distinct units, not runs.
 
 ## Adding reports
 

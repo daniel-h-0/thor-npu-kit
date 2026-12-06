@@ -27,7 +27,7 @@ Install SDK platform 35, build tools 35.0.0 and NDK 28.2.13676358, then run in P
 python -X utf8 -m unittest discover -s tests -v
 ```
 
-The build checks the [engine revision and DSP checksum](../tools/engine.ps1), rebuilds both modules and the native self-test, packs all three scripts, runs the Java report and PNG tests, and signs and verifies `app/out/thor-npu-0.3.0.apk`. See the console for the script and APK hashes. The first build generates a local development key in `app/.signing/`. Keep it private and retain it for upgrades. Different keys produce different APKs.
+The build checks the [engine revision and DSP checksum](../tools/engine.ps1), rebuilds both modules and the native self-test, packs all three scripts, runs the Java report and PNG tests, and signs and verifies `app/out/thor-npu-0.3.3.apk`. See the console for the script and APK hashes. The first build generates a local development key in `app/.signing/`. Keep it private and retain it for upgrades. Different keys produce different APKs.
 
 The engine checkout and [v0.1.0 DSP library](https://github.com/daniel-h-0/lsfg-hexagon/releases/tag/v0.1.0) live under `.deps/`. Preparation leaves existing files alone. If verification fails, inspect and move aside the mismatched input before rerunning it. Neither local builds nor [CI](../.github/workflows/build.yml) assume another workspace or a previous CI artifact.
 

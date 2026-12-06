@@ -7,8 +7,8 @@ All hardware observations here come from **one rooted AYN Thor** running Android
 | Path | What was demonstrated | Boundary |
 |---|---|---|
 | Kernel module in QEMU | Two CPU configurations, six cases each. The module created a device for the expected disabled node and refused incompatible conditions. | No Qualcomm driver or processor execution. |
-| Thor settings, original disabled node | The owner ran packed Check, Switch on and Self-test in order. The processor started and generated motion. | Historical check 3 and test 2. Current script revisions need hardware qualification. |
-| Kit app, processor already running | Check and Self-test completed through the built-in root service. Both display modes were later exercised. | App-triggered activation from off remains untested. |
+| Thor settings, original disabled node | The owner ran packed Check, Switch on and Self-test in order (2026-12-05). The processor started and generated motion. | Check 3 and test 2 at the time. The current scripts ran on hardware through the app (next row). |
+| Kit app, original disabled node | App 0.3.2 ran Check 4 (eligible), Switch on and Self-test 4 in order through the built-in root service (2026-12-06). The processor started; frame generation passed, the tensor unit showed its known fault. Check and Self-test also ran with the processor already running, in both display modes. | The app runs the same packed scripts as the menu, byte for byte. |
 | DroidDeck game integration | LSFG motion ran on the NPU in Skyrim at 2×, 3× and 4×. | Separate host integration and boot configuration. No game session established with this kit’s runtime activation. |
 
 [Original experiment log](LAB.md) · [Compatibility reports](REPORTS.md) · [DroidDeck PR #3674](https://github.com/Droid-Deck/DroidDeck/pull/3674)
@@ -45,4 +45,4 @@ The tensor test uses the system QNN library. The original QNN 2.0.1 build did no
 
 The [native supervisor](../selftest/main.c) isolates tests in separate processes. Version 4 distinguishes incomplete execution from a measured mismatch. The exit code is about frame generation's parts only: 0 means they passed, 1 means a wrong result in them and 2 means they were not fully tested. The tensor unit's result is reported, but never sets the exit code, because frame generation does not use that unit. A missing optional DLL skips the picture test. Read the per-mode timing records separately.
 
-[Example report](../app/test/fixtures/test-report.txt) · [Build and tests](BUILD.md) · [Project overview](../README.md)
+[Example report](../app/test/fixtures/test-report-4.txt) · [Build and tests](BUILD.md) · [Project overview](../README.md)

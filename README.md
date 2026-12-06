@@ -36,13 +36,13 @@ The [Android app](app/README.md) puts results on the upper screen and controls o
 | Workload | Measured result |
 |---|---|
 | Vector and fast-memory test | Reference checksums matched at all three requested power settings. |
-| 1080p LSFG motion | 11.5 ms at 2×, 19.9 ms at 3×, 28.2 ms at 4× per input frame. The benchmark excludes the final CPU blend. |
+| 1080p LSFG motion | 11.1 ms at 2×, 19.4 ms at 3×, 27.5 ms at 4× per input frame, inside 16.7, 25 and 33.3 ms. The benchmark excludes the final CPU blend. |
 | Generated midpoint | 36.6 dB PSNR against the reference, compared with 19.9 dB for repeating the previous frame. Higher is better. |
 | Tensor copy convolutions | Exact at 8 and 16 channels. Mismatches at 24 and 32. This LSFG engine uses the vector unit. |
 
-[Full menu-run report](app/test/fixtures/test-report.txt) · [Test coverage and limitations](docs/FINDINGS.md) · [Compatibility reports](docs/REPORTS.md)
+[Full self-test report](app/test/fixtures/test-report-4.txt) · [Test coverage and limitations](docs/FINDINGS.md) · [Compatibility reports](docs/REPORTS.md)
 
-The settings-menu path completed all three steps from the original disabled NPU state. The app ran Check and Self-test with the processor already running. **App activation from off, the revised 0.3.0 build on hardware and an unrooted Thor remain unverified.**
+Both paths completed all three steps from the original disabled NPU state: the settings menu on 2026-12-05, the app (0.3.2) on 2026-12-06. Check answered eligible, Switch on started the NPU and the self-test passed. **An unrooted Thor and a second unit remain untested.**
 
 ## For contributors
 

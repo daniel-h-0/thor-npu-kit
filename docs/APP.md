@@ -1,6 +1,6 @@
 # App architecture
 
-For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.3.0 source.
+For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.3.3 source.
 
 ## From a tap to a report
 
@@ -19,6 +19,6 @@ The activity owns the results view and a lower-panel Android Presentation. Dual 
 
 ## Evidence
 
-The [probe](../app/probe/README.md) established service access on the test firmware. Version 0.1.0 ran Check and Self-test with the cDSP already running. The 0.2 series introduced the dual-screen layout and fixed PNG decoding for older reports. [Historical observations](LAB.md#both-screens-on-this-thor-2026-12-06) predate 0.3.0.
+The [probe](../app/probe/README.md) established service access on the test firmware. Version 0.1.0 ran Check and Self-test with the cDSP already running. The 0.2 series introduced the dual-screen layout and fixed PNG decoding for older reports. [Historical observations](LAB.md#both-screens-on-this-thor-2026-12-06) predate 0.3.0. On 2026-12-06 version 0.3.1 ran Check 4 and Self-test 4 with the cDSP already running, and 0.3.2 ran Check (eligible), Switch on and Self-test from the original disabled state on a restarted Thor; 0.3.3 then showed its two display fixes (the confirmation scrolled into view, the switch-on answer without its prefix) on that boot. Each step's report is a [fixture](../app/test/fixtures/) the parser tests read.
 
-Next hardware checks include activation from the original disabled state, interrupted runs, the lower-panel fallback, exported scripts and the new result labels. Nothing starts automatically at boot.
+Not yet tried on hardware: interrupted runs, the single-screen fallback on a one-screen layout, and the exported scripts run from Download. Nothing starts automatically at boot.
