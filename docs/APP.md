@@ -34,13 +34,17 @@ The upper screen's **Frame generation** and **Upscaling** tabs are [DemoPage](..
 |---|---|
 | Frame generation, 1080p, full flow | NPU 11.3 ms a game frame at 2× (16.7 ms budget), 19.8 ms at 3× (25), 27.7 ms at 4× (33.3) |
 | The helper at the app's pace | Keeps up at all three: no frame dropped, no answer late. Its own time a frame 12.2, 21.0 and 29.2 ms. An answer 12.3, 20.9 and 28.9 ms after its frame on average (longest 14.9, 24.0 and 31.9), due after 25, 33.3 and 41.7 ms |
-| Before that | The first versions took 19.8 to 40.3 ms a frame, longer than a game frame, and would have fallen behind. Their CPU work ran on whatever core they landed on. The helper now runs on the faster cores with a clock floor, and uses NEON for the halving and the conversion (checked byte for byte against the plain code at every start). The six levels went from 4.6 to 0.13 ms |
+| Before that | The first versions took 19.8 to 40.3 ms a frame, longer than a game frame, and would have fallen behind. Their CPU work ran on whatever core they landed on. The helper now runs on the faster cores with a clock floor, and uses NEON for the halving and the conversion (checked byte for byte against the plain code at every start). Making the six levels and copying them to the engine went from 4.6 to 0.33 ms |
 | Generated frames, the generate step on the CPU from the helper's motion | 33.8 to 34.9 dB against the scene drawn at each timestamp, at every k/m of 2×, 3× and 4×; showing the frame before again: 18.1 to 23.0 dB |
 | QNN 2.0 (v2.0.1, 2022) with the networks' own numbers | Refused (error 1000 adding the first convolution), signed or unsigned |
 | The same weights with the bias given one scale | Taken, but the first convolution comes out up to 38 levels off the reference, whichever scale the bias gets; not used |
 | One scale a layer for weights and bias (requantized) | Taken: FSRCNNX 38.8 dB, ArtCNN 43.9 dB against the 1080p truth (as published 41.4 and 45.4; bilinear 40.0); 7.3 and 3.9 ms a 540p picture; not used under the networks' names |
 
-Not yet tried on hardware: the demo pages themselves (the Java link, the GPU shaders, the vsync schedule). The shaders compile and link under WebGL 2's GLSL ES 3.00 checker.
+Not yet tried on hardware:
+- **The demo pages:** the Java link, the GPU shaders and the vsync schedule. The shaders compile and link under WebGL 2's GLSL ES 3.00 checker.
+- **The app's way of starting the helper,** through AYN's root service.
+- **The helper as built now.** It differs from the measured one in two ways: it takes its cores from its cpuset's list, and it binds its socket relative to the folder it holds open.
+- **The helper next to a running LSFG service** of another app. The measurements stopped that service first.
 
 ## Evidence
 

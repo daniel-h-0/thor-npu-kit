@@ -125,19 +125,22 @@ static int take(int sock, demo_msg *m, int *fd, int timeout_ms)
 }
 
 // ---- the connection: a socket in the app's folder that only the app can open, and a peer that is the app
+// The folder is held open and everything after the check is done relative to it: the app owns the folder's path and could swap a name in
+// it for a link between a check by name and a use by name, and this runs as root.
 static int await_app(uid_t uid, const char *folder)
 {
     struct stat st;
-    if (lstat(folder, &st) || !S_ISDIR(st.st_mode) || st.st_uid != uid) { say("the folder %s is not the app's", folder); return -1; }
+    const int dir = open(folder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir < 0 || fstat(dir, &st) || !S_ISDIR(st.st_mode) || st.st_uid != uid) { say("the folder %s is not the app's", folder); if (dir >= 0) close(dir); return -1; }
     struct sockaddr_un a = {.sun_family = AF_UNIX};
-    if ((size_t)snprintf(a.sun_path, sizeof a.sun_path, "%s/demo.sock", folder) >= sizeof a.sun_path) { say("the folder's path is too long"); return -1; }
-    unlink(a.sun_path);
+    snprintf(a.sun_path, sizeof a.sun_path, "/proc/self/fd/%d/demo.sock", dir);   // (the folder itself, whatever its name now leads to)
+    unlinkat(dir, "demo.sock", 0);
     int l = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
     const mode_t old = umask(0177);
     int ok = l >= 0 && !bind(l, (struct sockaddr *)&a, sizeof a);
     umask(old);
-    ok = ok && !lchown(a.sun_path, uid, uid) && !listen(l, 1);
-    if (!ok) { say("no socket (%s)", strerror(errno)); if (l >= 0) close(l); unlink(a.sun_path); return -1; }
+    ok = ok && !fchownat(dir, "demo.sock", uid, uid, AT_SYMLINK_NOFOLLOW) && !listen(l, 1);
+    if (!ok) { say("no socket (%s)", strerror(errno)); if (l >= 0) close(l); unlinkat(dir, "demo.sock", 0); close(dir); return -1; }
     int s = -1;
     for (double end = now_ms() + WAIT_APP_MS; s < 0 && now_ms() < end;) {
         struct pollfd p = {l, POLLIN, 0};
@@ -150,7 +153,8 @@ static int await_app(uid_t uid, const char *folder)
         s = c;
     }
     close(l);
-    unlink(a.sun_path);
+    unlinkat(dir, "demo.sock", 0);
+    close(dir);
     if (s < 0) say("the app did not connect");
     return s;
 }
