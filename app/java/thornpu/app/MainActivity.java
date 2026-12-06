@@ -680,6 +680,12 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         switch (step) {
             case "check": {
                 String a = Report.checkAnswer(text);
+                if (a != null && !Report.currentCheck(text)) {
+                    // (a check by an older version of the kit: its answer stands in the report, but it says nothing the switch-on can use)
+                    v.setState("Older version", Ui.DIM);
+                    v.setAnswer("From an older version of the kit. Run it again.", Ui.DIM);
+                    break;
+                }
                 String result = Report.checkResult(text);
                 int c = Work.exitCode(log) != 0 ? Ui.WARN : "blocked".equals(result) ? Ui.BAD
                         : "running".equals(result) || "eligible".equals(result) || "offline".equals(result) ? Ui.GOOD : Ui.WARN;

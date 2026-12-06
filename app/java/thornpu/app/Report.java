@@ -26,10 +26,16 @@ final class Report {
         return m;
     }
 
+    /** A check of this version (4): older ones (up to 3) gave no RESULT line. */
+    static boolean currentCheck(String text) {
+        List<String> l = lines(text);
+        return l.size() > 1 && l.get(0).equals("Thor NPU check 4");
+    }
+
     // A legacy prose-only answer is useful history but never authorizes a new activation.
     static String checkResult(String text) {
         String result = "unknown";
-        if (text == null || !text.startsWith("Thor NPU check 4\n") || checkAnswer(text) == null) {
+        if (!currentCheck(text) || checkAnswer(text) == null) {
             return result;
         }
         for (String line : lines(text)) {

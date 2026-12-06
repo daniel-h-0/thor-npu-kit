@@ -90,6 +90,20 @@ public final class ReportTest {
         check(!Report.canActivate(ok, "1234abcd", "1234abcd", 1), "failed check");
         check(!Report.canActivate(ok.replace("eligible", "unknown"), "1234abcd", "1234abcd", 0), "uncertain match");
         check(!Report.canActivate(read(dir, "check-report.txt"), "1234abcd", "1234abcd", 0), "old prose");
+        check(!Report.currentCheck(read(dir, "check-report.txt")) && "unknown".equals(Report.checkResult(read(dir, "check-report.txt"))),
+                "check 3 is an older version's");
+
+        // the app's own run of 2026-12-06 (check 4 and self-test 4, NPU already on)
+        String c4 = read(dir, "check-report-4-running.txt");
+        check(Report.currentCheck(c4) && "running".equals(Report.checkResult(c4)), "check 4 result: " + Report.checkResult(c4));
+        check("this Thor's NPU is on already.".equals(Report.checkAnswer(c4)), "check 4 answer: " + Report.checkAnswer(c4));
+        check(!Report.canActivate(c4, "1234abcd", "1234abcd", 0), "a running NPU is not switched on again");
+        Report.Test t4 = Report.test(read(dir, "test-report-4.txt"));
+        check(t4.frameWorks() && t4.vector.size() == 3 && t4.timings.size() == 3 && t4.same == 25 && t4.picture, "test 4 frame generation");
+        check(t4.timings.get(2).multiplier == 4 && t4.timings.get(2).ms == 27.5 && t4.timings.get(2).longestMs == 28.1, "test 4 4x timing");
+        check(t4.exactUpTo() == 16 && t4.worstTensor() != null && t4.worstTensor().oneIn == 12813 && t4.worstTensor().places.size() == 6,
+                "test 4 tensor");
+
         Report.Test wide = Report.test("3. Tensor unit\n 999999999 channels: 1 of 2 million values WRONG (1 in 2)\n");
         check(wide.tensor.isEmpty(), "ignore unsupported grid sizes");
         Report.Test timingFailure = Report.test("2. Frame generation\n  3x timing: request failed\nANSWER\n  Frame generation: incomplete\n");
