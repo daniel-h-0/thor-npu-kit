@@ -1,7 +1,10 @@
-# Thor NPU unlock
+# Thor NPU Kit
 
 **Research, not a release.** The check, the unlock and the test below have worked on one Thor (2026-12-05; with that Thor's NPU switched off by its
 boot chain, as on any Thor, and each started from the Thor's own settings menu). No other owner has tried them yet, so the unlock is not handed out.
+
+The kit has three scripts (check, switch on, self-test) and an app that runs them with buttons, shows each answer, plays back the frames the
+self-test made and draws the tensor unit's faulty places ([app/README.md](app/README.md)).
 
 The AYN Thor (the Snapdragon 8 Gen 2 models) has an NPU, and it is switched off at every boot. The goal is to let any owner switch it on:
 
@@ -29,7 +32,7 @@ started less than two minutes ago, it waits until then. On the Thor tested it sa
 `thor-npu-test.sh` runs the same way and takes about a minute. It answers two questions separately, because these chips can be good for one and not for the other:
 
 1. **Can it do frame generation?** First it checks, to the last bit, the parts of the NPU that frame generation uses. If you put your own `Lossless.dll` (from
-   Lossless Scaling) beside the script or in the Download folder, it then makes a frame between two real ones, measures it, and saves the three side by side as `thor-npu-test.png`.
+   Lossless Scaling) beside the script (from the menu: in the Download folder itself), it then makes a frame between two real ones, measures it, and saves the three side by side as `thor-npu-test.png`.
 2. **Is there a fault anywhere else?** It checks the tensor unit, which AI models use and frame generation does not, and says how many values are wrong and where.
 
 The report is `thor-npu-test.txt`. On the one Thor tested so far:
@@ -68,6 +71,8 @@ ANSWER
 | `scripts/thor-npu-on.in.sh` | The switch-on script. `module/pack.py` puts the module inside it |
 | `tests/` | Checks of the built module that need no Thor, one of them in an emulator |
 | `selftest/` | The test. No file of Qualcomm's and nothing of Lossless Scaling's is in it. It calls the copy of Qualcomm's QNN that is part of the Thor's own system, through a description of that interface written by hand (`qnn_abi.h`) |
+| `app/` | The app: the three scripts from buttons, the Thor's state, the self-test's pictures and faulty places (`app/README.md`; built offline, no Gradle) |
+| `docs/APP.md` | The app's plan and order |
 | `docs/FINDINGS.md` | How it works, what is proven and what is not, and the test plan |
 
 The module is GPL-2.0, as the kernel is. The test is GPL-3.0-or-later, as the frame generation engine in it is ([lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon)).
