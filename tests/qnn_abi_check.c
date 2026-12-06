@@ -29,3 +29,10 @@ FN(graph_create, graphCreate); FN(graph_add_node, graphAddNode); FN(graph_finali
 FN(log_create, logCreate); FN(log_free, logFree);
 SAME(QNN_U32, QNN_DATATYPE_UINT_32); SAME(QNN_U8Q, QNN_DATATYPE_UFIXED_POINT_8); SAME(QNN_S32Q, QNN_DATATYPE_SFIXED_POINT_32);
 SAME(QNN_APP_WRITE, QNN_TENSOR_TYPE_APP_WRITE); SAME(QNN_APP_READ, QNN_TENSOR_TYPE_APP_READ); SAME(QNN_STATIC, QNN_TENSOR_TYPE_STATIC);
+// the upscaling demo's per-channel numbers (demo/net.c)
+SAME(sizeof(qnn_scale_offset), sizeof(Qnn_ScaleOffset_t));
+SAME(offsetof(qnn_tensor, q.u.axis.axis), offsetof(Qnn_Tensor_t, v1.quantizeParams.axisScaleOffsetEncoding.axis));
+SAME(offsetof(qnn_tensor, q.u.axis.n), offsetof(Qnn_Tensor_t, v1.quantizeParams.axisScaleOffsetEncoding.numScaleOffsets));
+SAME(offsetof(qnn_tensor, q.u.axis.so), offsetof(Qnn_Tensor_t, v1.quantizeParams.axisScaleOffsetEncoding.scaleOffset));
+SAME(QNN_S8Q, QNN_DATATYPE_SFIXED_POINT_8); SAME(QNN_NATIVE, QNN_TENSOR_TYPE_NATIVE); SAME(1, QNN_DEFINITION_DEFINED);
+SAME(QNN_SCALE_OFFSET, QNN_QUANTIZATION_ENCODING_SCALE_OFFSET); SAME(QNN_AXIS_SCALE_OFFSET, QNN_QUANTIZATION_ENCODING_AXIS_SCALE_OFFSET);

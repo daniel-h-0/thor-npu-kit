@@ -10,16 +10,25 @@
 typedef uint64_t qnn_rc;
 typedef void *qnn_handle;
 
-enum { QNN_U32 = 0x0132, QNN_U8Q = 0x0408, QNN_S32Q = 0x0332 };                       // data types
+enum { QNN_U32 = 0x0132, QNN_U8Q = 0x0408, QNN_S8Q = 0x0308, QNN_S32Q = 0x0332 };    // data types
 enum { QNN_APP_WRITE = 0, QNN_APP_READ = 1, QNN_NATIVE = 3, QNN_STATIC = 4 };         // tensor types
 enum { QNN_UNDEFINED = 0x7fffffff };
+enum { QNN_SCALE_OFFSET = 0, QNN_AXIS_SCALE_OFFSET = 1 };                             // quantization encodings
+typedef struct { float scale; int32_t offset; } qnn_scale_offset;                     // float = (code + offset) * scale
 
 typedef struct {
     uint32_t version, pad0;   // 1
     uint32_t id, pad1;
     const char *name;
     uint32_t type, format, data_type, pad2;
-    struct { uint32_t defined, encoding; union { struct { float scale; int32_t offset; } so; uint64_t room[4]; } u; } q;
+    struct {
+        uint32_t defined, encoding;
+        union {
+            qnn_scale_offset so;                                                      // one for the whole tensor
+            struct { int32_t axis; uint32_t n; const qnn_scale_offset *so; } axis;  // one for each index along one axis
+            uint64_t room[4];
+        } u;
+    } q;
     uint32_t rank, pad3;
     uint32_t *dims;
     uint32_t mem_type, pad4;  // 0: a plain buffer

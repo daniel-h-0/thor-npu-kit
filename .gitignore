@@ -7,3 +7,4 @@ app/*/out/
 app/out/
 app/.signing/
 .deps/
+demo/out/
