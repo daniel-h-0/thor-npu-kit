@@ -17,7 +17,7 @@ final class HeaderView extends LinearLayout {
         top.addView(Ui.text(c, "Thor NPU Kit", 20, Ui.TEXT, true), Ui.gapRight(c, 12));
         chip = Ui.chip(c, "Reading...", Ui.DIM);
         top.addView(chip);
-        top.addView(new View(c), Ui.weight(1));
+        Ui.spacer(top);
         top.addView(Ui.link(c, "Refresh", refresh));
         addView(top);
         facts = Ui.text(c, "", 13, Ui.DIM, false);

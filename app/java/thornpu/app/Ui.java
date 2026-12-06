@@ -193,6 +193,14 @@ final class Ui {
         return new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, w);
     }
 
+    /**
+     * Empty room that pushes the rest of a row to its end. Its height is 0: a plain View asked to wrap its content takes all the height it is
+     * offered, and in 0.2.0 that made the header row as tall as the screen and left the results none.
+     */
+    static void spacer(LinearLayout row) {
+        row.addView(new View(row.getContext()), new LinearLayout.LayoutParams(0, 0, 1));
+    }
+
     static LinearLayout.LayoutParams wide() {
         return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
     }
@@ -228,14 +236,16 @@ final class Ui {
                 col.setGravity(Gravity.CENTER_HORIZONTAL);
                 TextView t = text(c, labels[i], 15, DIM, true);
                 t.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 6));
-                col.addView(t);
+                // The label wraps its text, so the column (and the underline across it) is as wide as the label; with a column's default
+                // (match the parent) the first tab took the whole row and squeezed the second into a column one letter wide.
+                col.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
                 View line = new View(c);
                 line.setBackgroundColor(ACCENT);
                 col.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 2)));
                 col.setOnClickListener(v -> select(k, true));
                 names[i] = t;
                 lines[i] = line;
-                addView(col);
+                addView(col, gapRight(c, 8));
             }
         }
 

@@ -39,8 +39,7 @@ final class StepView extends LinearLayout {
         state = Ui.chip(c, "", Ui.DIM);
         state.setVisibility(GONE);
         head.addView(state);
-        View fill = new View(c);
-        head.addView(fill, Ui.weight(1));
+        Ui.spacer(head);
         button = Ui.primary(c, label, click);
         head.addView(button);
         addView(head);
