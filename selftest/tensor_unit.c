@@ -161,6 +161,7 @@ static int in_child(const char *folder, const char *lib, int c, size_t size, res
     if (pipe(p)) return -1;
     fflush(stdout);
     pid_t pid = fork();
+    if (pid < 0) { close(p[0]); close(p[1]); return -1; }
     if (!pid) {
         close(p[0]); alarm(90);
         if (!freopen("/dev/null", "w", stdout)) _exit(1);   // (QNN writes lines of its own to the output)
@@ -178,8 +179,8 @@ static int in_child(const char *folder, const char *lib, int c, size_t size, res
     for (ssize_t k; at < sizeof *r && (k = read(p[0], (char *)r + at, sizeof *r - at)) > 0;) at += (size_t)k;
     close(p[0]);
     int st = 0;
-    waitpid(pid, &st, 0);
-    if (at == sizeof *r) return 0;
+    while (waitpid(pid, &st, 0) < 0) if (errno != EINTR) return -1;
+    if (at == sizeof *r && WIFEXITED(st) && !WEXITSTATUS(st)) return 0;
     *signal = WIFSIGNALED(st) ? WTERMSIG(st) : -1;
     return -1;
 }
@@ -193,15 +194,15 @@ int test_tensor_unit(const char *folder)
     if (!get || get(&list, &n) || !n) { printf("  not tested: this firmware has no usable QNN (%s)\n", h ? "no interface" : dlerror()); return TEST_SKIPPED; }
     const uint32_t minor = list[0]->core[1];
     const char *id = "?";
+    if (list[0]->core[0] != 2) { printf("  not tested: unknown QNN interface\n"); return TEST_SKIPPED; }
     qnn_functions f = qnn_functions_of(list[0]);
-    if (list[0]->core[0] == 2 && f.backend_build_id) f.backend_build_id(&id);
+    if (f.backend_build_id) f.backend_build_id(&id);
     printf("  with the system's own QNN, interface %u.%u.%u, %s\n", list[0]->core[0], minor, list[0]->core[2], id);
-    if (list[0]->core[0] != 2) { printf("  not tested: that interface is not one this test knows\n"); return TEST_SKIPPED; }
 
     static const int WIDTHS[] = {8, 16, 24, 32};
     size_t size = minor < 14 ? QNN_TENSOR_SIZE_1 : QNN_TENSOR_SIZE_2;
     static result r;
-    int bad = 0, sure = 0;
+    int bad = 0, sure = 0, complete = 1;
     for (unsigned i = 0; i < sizeof WIDTHS / sizeof *WIDTHS; i++) {
         int c = WIDTHS[i], sig, e = in_child(folder, LIB, c, size, &r, &sig);
         if (!sure && (e || r.rc)) {   // (the other size of the tensor structure, once)
@@ -212,7 +213,8 @@ int test_tensor_unit(const char *folder)
         if (e || r.rc) {
             if (e) printf("  %2d channels: the test ended by itself (signal %d)\n", c, sig);
             else printf("  %2d channels: not possible, %s failed (error %d)\n", c, STEP[r.where], r.rc);
-            if (!sure) return TEST_SKIPPED;
+            if (!sure) return TEST_INCOMPLETE;
+            complete = 0;
             continue;
         }
         sure = 1;
@@ -230,5 +232,5 @@ int test_tensor_unit(const char *folder)
             if (r.pair_or[p] == r.wrong) printf("      every wrong value: bits %d and %d are both switched on when only one of them is set\n", a, b);
         }
     }
-    return bad ? TEST_FAULT : TEST_OK;
+    return tensor_verdict(bad, complete);
 }

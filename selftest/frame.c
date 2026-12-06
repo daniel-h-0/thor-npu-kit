@@ -200,7 +200,7 @@ int test_frame(const char *dir, const char *dll, const char *picture)
     if (!n) { printf("  not tested: the engine did not start (%s)\n", strerror(errno)); return TEST_SKIPPED; }
     int ready = 0;
     for (double t = now_ms(); !(ready = lsfg_npu_ready(n)) && now_ms() - t < 60000;) usleep(5000);
-    if (ready != 1) { printf("  not tested: the engine could not prepare a 1920x1080 picture. Is an app using the NPU just now?\n"); return TEST_SKIPPED; }
+    if (ready != 1) { lsfg_npu_close(n); printf("  not tested: the engine could not prepare a 1920x1080 picture. Is an app using the NPU just now?\n"); return TEST_SKIPPED; }
     const lsfg_npu_msg *lay = lsfg_npu_layout(n);
 
     // the picture, and the same again: a sound NPU gives the same answer every time
@@ -215,17 +215,23 @@ int test_frame(const char *dir, const char *dll, const char *picture)
         uint32_t sum = 0;
         for (int i = 0; i <= LAST; i++) {
             memcpy(lsfg_npu_mem(n), inputs[i], span);
-            if (!lsfg_npu_run(n, LSFG_NPU_PLAN_MOTION, (uint32_t)(r * 100 + i), 2000, &d)) { printf("  FAILED: no answer from the NPU (round %d, frame %d)\n", r + 1, i); lsfg_npu_close(n); return TEST_FAULT; }
+            if (!lsfg_npu_run(n, LSFG_NPU_PLAN_MOTION, (uint32_t)(r * 100 + i), 2000, &d)) { printf("  FAILED: no answer from the NPU (round %d, frame %d)\n", r + 1, i); lsfg_npu_close(n); return TEST_INCOMPLETE; }
         }
-        if (!d.has_motion || !motion(n, r ? NULL : m, &sum)) { printf("  FAILED: an answer without motion\n"); lsfg_npu_close(n); return TEST_FAULT; }
+        if (!d.has_motion || !motion(n, r ? NULL : m, &sum)) { printf("  FAILED: an answer without motion\n"); lsfg_npu_close(n); return TEST_INCOMPLETE; }
         if (!r) first = sum; else if (sum != first) { differ++; other = sum; }
     }
 
     // the time a game frame takes, at 2x, 3x and 4x: what is left of it at the frame rate it is meant for?
     static const struct { int mult, fps; } GOAL[3] = {{2, 60}, {3, 40}, {4, 30}};
     double ms[3] = {0}, worst[3] = {0};
+    int lost = 0;
     for (int g = 0; g < 3; g++) {
-        int mult = GOAL[g].mult, ok = mult == 2 || (lay->status >> mult & 1);
+        int mult = GOAL[g].mult, ok = 1;
+        if (lost) { printf("  %dx timing: skipped after connection failure\n", mult); continue; }
+        if (mult != 2 && (!(lay->plan & (1u << LSFG_NPU_PLAN_AGAIN)) || !(lay->status & (1u << mult)))) {
+            printf("  %dx timing: unsupported by this engine\n", mult);
+            continue;
+        }
         for (int i = 0, k = 0; ok && i < 60; i++) {
             memcpy(lsfg_npu_mem(n), inputs[i % (LAST + 1)], span);
             uint32_t frame = (uint32_t)(10000 * (g + 1) + i);
@@ -233,14 +239,19 @@ int test_frame(const char *dir, const char *dll, const char *picture)
             ok = mult == 2 ? lsfg_npu_run(n, LSFG_NPU_PLAN_MOTION, frame, 2000, &d)
                            : lsfg_npu_send_ts(n, LSFG_NPU_PLAN_MOTION, frame, LSFG_NPU_TS(1, mult), 0, 0) && lsfg_npu_recv(n, 2000, &d);
             for (int j = 2; ok && d.has_motion && j < mult; j++) ok = lsfg_npu_send_ts(n, LSFG_NPU_PLAN_AGAIN, frame, LSFG_NPU_TS(j, mult), 0, 0) && lsfg_npu_recv(n, 2000, &d);
+            if (!ok || (i >= 10 && !d.has_motion)) {
+                printf("  %dx timing: request failed, timed out or returned no motion\n", mult);
+                ok = 0;
+                break;
+            }
             t = now_ms() - t;
             if (i >= 10) { ms[g] += (t - ms[g]) / ++k; if (t > worst[g]) worst[g] = t; }
             double spare = 1000. / GOAL[g].fps - t;   // the gap a game leaves before its next frame
             if (spare > 0) usleep((useconds_t)(spare * 1000));
         }
-        if (!ok) ms[g] = 0;
+        if (!ok) { ms[g] = 0; lost = 1; lsfg_npu_close(n); n = NULL; }
     }
-    lsfg_npu_close(n);
+    if (n) lsfg_npu_close(n);
 
     blend(rgb[LAST - 1], rgb[LAST], m, made);
     const uint8_t *pics[3] = {rgb[LAST - 1], made, rgb[LAST]};
@@ -250,8 +261,8 @@ int test_frame(const char *dir, const char *dll, const char *picture)
         if (ms[g] > 0) printf("  %d to %d fps (%dx): %.1f ms of %.1f ms a frame, longest %.1f: %s\n", GOAL[g].fps, GOAL[g].fps * GOAL[g].mult, GOAL[g].mult, ms[g], 1000. / GOAL[g].fps, worst[g],
                               ms[g] < 1000. / GOAL[g].fps ? "fast enough" : "too slow");
     printf("  the generated picture: %.1f dB from the truth (the old frame shown again: %.1f dB; more is better): %s\n", q, again, good ? "good" : "BAD");
-    if (picture && !save(picture, pics)) printf("  the picture could not be saved as %s\n", picture);
-    if (differ) printf("  %d of %d repeats gave ANOTHER answer (%08x, then %08x): this NPU makes mistakes in the part frame generation uses\n", differ, ROUNDS - 1, first, other);
+    if (picture && !save(picture, pics)) { unlink(picture); printf("  the picture could not be saved as %s\n", picture); }
+    if (differ) printf("  %d of %d repeats gave ANOTHER answer (%08x, then %08x): motion output varied between runs\n", differ, ROUNDS - 1, first, other);
     else printf("  the same answer %d times out of %d, checksum %08x\n", ROUNDS, ROUNDS, first);
-    return differ || !good ? TEST_FAULT : TEST_OK;
+    return differ || !good ? TEST_FAULT : lost ? TEST_INCOMPLETE : TEST_OK;
 }

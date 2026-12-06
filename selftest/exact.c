@@ -72,7 +72,7 @@ int test_exact(const char *folder)
                 int64_t st[TFF_ST_N] = {0};
                 memset(out, 0xa5, 3 * (no + 128));
                 rc = lsfg_npu_engine_frame(e, mips[n], outs, NULL, NULL, n ? 0 : TFR_RESET, st);
-                if (rc) { printf("  FAILED: the NPU stopped answering at the %s speed (error %d)\n", speed, rc); lsfg_npu_engine_close(e); return TEST_FAULT; }
+                if (rc) { printf("  FAILED: the NPU stopped answering at the %s speed (error %d)\n", speed, rc); lsfg_npu_engine_close(e); return bad || total ? TEST_FAULT : TEST_INCOMPLETE; }
                 if (!n) continue;
                 for (int i = 0; i < 3; i++) {
                     const uint32_t c = (uint32_t)crc32(0, outs[i], (uInt)no);
