@@ -6,3 +6,4 @@ selftest/out/
 app/*/out/
 app/out/
 app/.signing/
+.deps/

@@ -1,14 +1,21 @@
 #Requires -Version 7.0
-# Builds the Thor NPU app offline (no Gradle, nothing downloaded): the report parser's tests first, then aapt2, javac against the SDK's android.jar,
-# D8, zipalign and apksigner from the Android SDK on this PC (through the workspace's toolchain helper; a build outside the workspace needs that file).
-# The unlock's three files go into the APK exactly as built in dist\ (run module\pack.py and selftest\pack.py first), with their sha256 built into the
-# app, which checks every copy against them before it runs one. The signing key is a throwaway made on first use in app\.signing\ (not tracked): the
-# real key, like the package id, is the owner's choice. Never contacts the Thor.
+# Offline development build. Always rebuild the native inputs before hashing or signing.
+param([string]$Python = 'python', [string]$Ndk = '')
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-. (Join-Path $repo '..\scripts\android_build_toolchain.ps1')
+. "$repo\tools\android.ps1"
+. "$repo\tools\engine.ps1"
+Confirm-Engine
 $sdk = Resolve-AndroidSdk
-$buildTools = Get-ChildItem -LiteralPath (Join-Path $sdk 'build-tools') -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+if (!$Ndk) { $Ndk = Join-Path $sdk 'ndk\28.2.13676358' }
+$Ndk = (Resolve-Path -LiteralPath $Ndk).Path
+& "$repo\module\build.ps1" -Ndk $Ndk
+& $Python -X utf8 "$repo\module\pack.py"
+if ($LASTEXITCODE) { throw 'Module packing failed' }
+& "$repo\selftest\build.ps1" -Ndk $Ndk -Engine $Engine
+& $Python -X utf8 "$repo\selftest\pack.py" $Dsp
+if ($LASTEXITCODE) { throw 'Self-test packing failed' }
+$buildTools = Get-Item -LiteralPath "$sdk\build-tools\35.0.0"
 $platform = Join-Path $sdk 'platforms\android-35\android.jar'
 $aapt2 = Join-Path $buildTools.FullName 'aapt2.exe'
 $zipalign = Join-Path $buildTools.FullName 'zipalign.exe'
@@ -37,7 +44,7 @@ $rows = foreach ($f in $files) {
 }
 $version = ([xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'AndroidManifest.xml') -Raw)).manifest.versionName
 $commit = (git -C $repo rev-parse --short=12 HEAD).Trim()
-if ((git -C $repo status --porcelain -- app dist scripts module selftest tools | Out-String).Trim()) { $commit += ' (with changes not yet committed)' }
+if ((git -C $repo status --porcelain -- app scripts module selftest tools | Out-String).Trim()) { $commit += ' (with changes not yet committed)' }
 New-Item -ItemType Directory -Force -Path (Join-Path $gen 'thornpu\app') | Out-Null
 @"
 package thornpu.app;
@@ -46,6 +53,8 @@ package thornpu.app;
 final class BuildInfo {
     static final String VERSION = "$version";
     static final String COMMIT = "$commit";
+    static final String ENGINE = "$EngineRevision";
+    static final String DSP = "$DspSHA256";
     static final String[][] ASSETS = {
 $($rows -join "`n")
     };
@@ -56,7 +65,7 @@ $($rows -join "`n")
 
 # ---- the report parser's tests (plain Java, on this PC)
 $src = Join-Path $PSScriptRoot 'java\thornpu\app'
-Invoke-JdkTool $jdk javac (@('--release', '8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java')))) 'test compilation failed'
+Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java')))) 'test compilation failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.ReportTest', (J (Join-Path $PSScriptRoot 'test\fixtures'))) 'the report parser tests failed'
 
 # ---- the APK
@@ -68,7 +77,7 @@ $base = Join-Path $out 'base.apk'
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed: $LASTEXITCODE" }
 
 $sources = @((Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'java') -Filter '*.java' -Recurse).FullName) + @((Get-ChildItem -LiteralPath $gen -Filter '*.java' -Recurse).FullName)
-Invoke-JdkTool $jdk javac (@('--release', '8', '-Xlint:all', '-Xlint:-options', '-classpath', (J $platform), '-d', (J $classes)) + (J $sources)) 'javac failed'
+Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-Xlint:all', '-Xlint:-options', '-classpath', (J $platform), '-d', (J $classes)) + (J $sources)) 'javac failed'
 $cls = (Get-ChildItem -LiteralPath $classes -Filter '*.class' -Recurse).FullName
 Invoke-AndroidD8 $jdk $buildTools.FullName (@('--release', '--min-api', '31', '--lib', (J $platform), '--output', (J $dex)) + (J $cls))
 
