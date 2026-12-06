@@ -15,6 +15,7 @@ if ($LASTEXITCODE) { throw 'Module packing failed' }
 & "$repo\selftest\build.ps1" -Ndk $Ndk -Engine $Engine
 & $Python -X utf8 "$repo\selftest\pack.py" $Dsp
 if ($LASTEXITCODE) { throw 'Self-test packing failed' }
+& "$repo\demo\build.ps1" -Ndk $Ndk -Engine $Engine
 $buildTools = Get-Item -LiteralPath "$sdk\build-tools\35.0.0"
 $platform = Join-Path $sdk 'platforms\android-35\android.jar'
 $aapt2 = Join-Path $buildTools.FullName 'aapt2.exe'
@@ -35,8 +36,11 @@ foreach ($n in 'thor-npu-check.sh', 'thor-npu-on.sh', 'thor-npu-test.sh') {
     $files += Get-Item -LiteralPath $f
 }
 $files += Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -Filter '*.sh'
-$rows = foreach ($f in $files) {
-    if ((Get-Content -LiteralPath $f.FullName -Raw) -match "`r") { throw "$($f.Name) has Windows line ends" }
+$files += Get-ChildItem -LiteralPath (Join-Path $repo 'demo\nets') -Filter '*.net'
+# The live demos' helper and the engine's DSP library: binary, so not checked for line ends
+$binary = @((Get-Item -LiteralPath (Join-Path $repo 'demo\out\thor-npu-demo')), (Get-Item -LiteralPath $Dsp))
+$rows = foreach ($f in @($files) + $binary) {
+    if ($f -notin $binary -and (Get-Content -LiteralPath $f.FullName -Raw) -match "`r") { throw "$($f.Name) has Windows line ends" }
     Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $assets $f.Name)
     $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower()
     "        {`"$($f.Name)`", `"$h`"},"
@@ -44,7 +48,7 @@ $rows = foreach ($f in $files) {
 }
 $version = ([xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'AndroidManifest.xml') -Raw)).manifest.versionName
 $commit = (git -C $repo rev-parse --short=12 HEAD).Trim()
-if ((git -C $repo status --porcelain -- app scripts module selftest tools | Out-String).Trim()) { $commit += ' (with changes not yet committed)' }
+if ((git -C $repo status --porcelain -- app demo scripts module selftest tools | Out-String).Trim()) { $commit += ' (with changes not yet committed)' }
 New-Item -ItemType Directory -Force -Path (Join-Path $gen 'thornpu\app') | Out-Null
 @"
 package thornpu.app;

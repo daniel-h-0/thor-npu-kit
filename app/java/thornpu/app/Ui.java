@@ -217,6 +217,83 @@ final class Ui {
         return lp;
     }
 
+    /** A small rounded option, filled when it is on (setPill). */
+    static TextView pill(Context c, String label) {
+        TextView t = text(c, label, 13, TEXT, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6));
+        t.setMinWidth(dp(c, 40));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(c, 16));
+        t.setBackground(g);
+        setPill(t, false);
+        return t;
+    }
+
+    static void setPill(TextView t, boolean on) {
+        GradientDrawable g = (GradientDrawable) t.getBackground();
+        g.setColor(on ? ACCENT : 0x00000000);
+        g.setStroke(dp(t.getContext(), 1), on ? ACCENT : 0xFF4A505A);
+        t.setTextColor(on ? 0xFFFFFFFF : TEXT);
+    }
+
+    /** One of a few options, as a row of pills: the chosen one filled. Options can be switched off (faded, not chosen by a tap). */
+    static final class Choice extends LinearLayout {
+        private final TextView[] pills;
+        private final boolean[] off;
+        private final IntConsumer chosen;
+        private int selected = -1;
+
+        Choice(Context c, String[] labels, IntConsumer chosen) {
+            super(c);
+            this.chosen = chosen;
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            pills = new TextView[labels.length];
+            off = new boolean[labels.length];
+            for (int i = 0; i < labels.length; i++) {
+                final int k = i;
+                pills[i] = pill(c, labels[i]);
+                pills[i].setOnClickListener(v -> {
+                    if (!off[k] && isEnabled()) {
+                        select(k, true);
+                    }
+                });
+                addView(pills[i], gapRight(c, 6));
+            }
+        }
+
+        int selected() {
+            return selected;
+        }
+
+        void select(int k, boolean tell) {
+            if (k == selected) {
+                return;
+            }
+            selected = k;
+            for (int i = 0; i < pills.length; i++) {
+                setPill(pills[i], i == k);
+            }
+            if (tell) {
+                chosen.accept(k);
+            }
+        }
+
+        void allow(int k, boolean on) {
+            off[k] = !on;
+            pills[k].setAlpha(on && isEnabled() ? 1f : 0.38f);
+        }
+
+        @Override
+        public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            for (int i = 0; i < pills.length; i++) {
+                pills[i].setAlpha(enabled && !off[i] ? 1f : 0.38f);
+            }
+        }
+    }
+
     /** A row of tabs: the chosen one bright and underlined. */
     static final class Tabs extends LinearLayout {
         private final TextView[] names;

@@ -30,6 +30,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -52,7 +53,7 @@ import java.util.concurrent.Executors;
  * results, and the lower one the steps and the settings, in a Presentation window owned by this activity. Nothing started from the lower screen
  * opens a dialog: a dialog would land on the upper screen. Otherwise everything is on one screen, in two tabs.
  */
-public final class MainActivity extends Activity implements SettingsView.Actions, DisplayManager.DisplayListener {
+public final class MainActivity extends Activity implements SettingsView.Actions, DisplayManager.DisplayListener, DemoPage.Host {
     private static final String TAG = "ThorNpuKit";
     private static final String BOTH = "both_screens";
     private static final int PICK_DLL = 1;
@@ -95,6 +96,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private boolean refused;   // (the second screen refused the window: no retry until the app is opened again)
     private String linkNote;
     private boolean onSettings;
+    private int page;   // the upper screen's page: 0 the results (with the steps on one screen), 1 frame generation, 2 upscaling
     private String reportStep;
 
     // the views of the current layout
@@ -105,7 +107,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private TextView fallbackNote, dllLine;
     private Button dllChoose, dllRemove;
     private final Map<String, StepView> steps = new HashMap<>();
-    private View stepsPage, settingsPage;
+    private View[] upperViews, lowerViews;
+    private DemoPage fgPage, upPage;
+    private boolean demoOn;
 
     private final Runnable poll = new Runnable() {
         @Override
@@ -175,6 +179,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     protected void onPause() {
         resumed = false;
         ui.removeCallbacks(poll);
+        stopDemos();   // (a demo runs only while it is seen)
         super.onPause();
     }
 
@@ -329,21 +334,41 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
     }
 
-    /** This activity's window: the state and the results, plus (on one screen) the steps and settings in tabs. */
+    /**
+     * This activity's window: the state, then tabs. With both screens: the results and the two live demos (the steps and settings are on the
+     * lower screen). On one screen all of it in one row of tabs: the steps with the results, the two demos, the settings.
+     */
     private void upperPage() {
         header = new HeaderView(this, v -> readStatus());
         results = new ResultsView(this);
+        fgPage = new DemoPage(this, DemoLink.FG, this);
+        upPage = new DemoPage(this, DemoLink.UP, this);
         shownTest = -1;
         LinearLayout root = Ui.column(this);
         int p = Ui.dp(this, 16);
         root.setPadding(p, p, p, 0);
         root.addView(header);
         if (dual) {
-            root.addView(scroll(this, results), fill());
+            upperViews = new View[] {scroll(this, results), fgPage, upPage};
+            root.addView(tabbed(this, new String[] {"Results", "Frame generation", "Upscaling"}, upperViews, page, k -> {
+                page = k;
+                showTabs();
+            }), fill());
         } else {
-            root.addView(tabbed(this, new String[] {"NPU", "Settings"}, results), fill());
+            LinearLayout first = Ui.column(this);
+            first.addView(stepsCard(this));
+            first.addView(results);
+            settings = new SettingsView(this, this);
+            upperViews = new View[] {scroll(this, first), fgPage, upPage, scroll(this, settings)};
+            root.addView(tabbed(this, new String[] {"NPU", "Frame generation", "Upscaling", "Settings"}, upperViews, onSettings ? 3 : page, k -> {
+                onSettings = k == 3;
+                page = onSettings ? 0 : k;
+                showTabs();
+            }), fill());
+            lowerViews = null;
         }
         setContentView(root);
+        showTabs();
     }
 
     /** The lower screen's window: the steps and settings in tabs, built with that window's own context (its density and theme). */
@@ -352,38 +377,102 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         root.setBackgroundColor(Ui.BACKGROUND);
         int p = Ui.dp(c, 12);
         root.setPadding(p, p, p, 0);
-        root.addView(tabbed(c, new String[] {"Steps", "Settings"}, null), fill());
-        return root;
-    }
-
-    private View tabbed(Context c, String[] names, View under) {
-        LinearLayout root = Ui.column(c);
-        LinearLayout first = Ui.column(c);
-        first.addView(stepsCard(c));
-        if (under != null) {
-            first.addView(under);
-        }
         settings = new SettingsView(c, this);
-        stepsPage = scroll(c, first);
-        settingsPage = scroll(c, settings);
-        FrameLayout pages = new FrameLayout(c);
-        pages.addView(stepsPage);
-        pages.addView(settingsPage);
-        Ui.Tabs tabs = new Ui.Tabs(c, names, k -> {
+        lowerViews = new View[] {scroll(c, stepsCard(c)), scroll(c, settings)};
+        root.addView(tabbed(c, new String[] {"Steps", "Settings"}, lowerViews, onSettings ? 1 : 0, k -> {
             onSettings = k == 1;
-            showTab();
-        });
-        tabs.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
-        root.addView(tabs);
-        root.addView(pages, fill());
-        tabs.select(onSettings ? 1 : 0, false);
-        showTab();
+            showTabs();
+        }), fill());
         return root;
     }
 
-    private void showTab() {
-        stepsPage.setVisibility(onSettings ? View.GONE : View.VISIBLE);
-        settingsPage.setVisibility(onSettings ? View.VISIBLE : View.GONE);
+    /** A row of tabs over its pages, one shown at a time; the row scrolls sideways if the window is too narrow for it. */
+    private static View tabbed(Context c, String[] names, View[] views, int selected, java.util.function.IntConsumer chosen) {
+        LinearLayout root = Ui.column(c);
+        FrameLayout pages = new FrameLayout(c);
+        for (View v : views) {
+            pages.addView(v);
+        }
+        Ui.Tabs tabs = new Ui.Tabs(c, names, chosen);
+        tabs.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
+        tabs.select(selected, false);
+        HorizontalScrollView strip = new HorizontalScrollView(c);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.addView(tabs);
+        root.addView(strip);
+        root.addView(pages, fill());
+        return root;
+    }
+
+    /** Shows the chosen page of each window; a demo whose page is not shown stops. */
+    private void showTabs() {
+        int up = dual ? page : onSettings ? 3 : page;
+        if (upperViews != null) {
+            for (int i = 0; i < upperViews.length; i++) {
+                upperViews[i].setVisibility(i == up ? View.VISIBLE : View.GONE);
+            }
+        }
+        if (dual && lowerViews != null) {
+            for (int i = 0; i < lowerViews.length; i++) {
+                lowerViews[i].setVisibility(i == (onSettings ? 1 : 0) ? View.VISIBLE : View.GONE);
+            }
+        }
+        if (fgPage != null && up != 1) {
+            fgPage.stop();
+        }
+        if (upPage != null && up != 2) {
+            upPage.stop();
+        }
+    }
+
+    private void stopDemos() {
+        if (fgPage != null) {
+            fgPage.stop();
+        }
+        if (upPage != null) {
+            upPage.stop();
+        }
+    }
+
+    // ---- the live demos (DemoPage.Host)
+
+    @Override
+    public Work work() {
+        return work;
+    }
+
+    @Override
+    public String blocked(int kind) {
+        if (!statusRead) {
+            return "Reading the Thor's state...";
+        }
+        if (!rootOk()) {
+            return "The demo needs the root service.";
+        }
+        if (!npuOn()) {
+            return "Switch the NPU on first (" + (dual ? "Steps, on the lower screen" : "the NPU tab") + ").";
+        }
+        if (running != null || status.containsKey("busy_on") || status.containsKey("busy_test")) {
+            return "A step is at work. The demo waits for it.";
+        }
+        if (kind == DemoLink.FG && !work.dll().isFile()) {
+            return "Frame generation needs your Lossless.dll (from Lossless Scaling): choose it under Self-test" + (dual ? ", on the lower screen." : ", in the NPU tab.");
+        }
+        DemoPage other = kind == DemoLink.FG ? upPage : fgPage;
+        if (other != null && other.running()) {
+            return "The other demo is running.";
+        }
+        return null;
+    }
+
+    @Override
+    public void demoRunning(boolean on) {
+        ui.post(() -> {
+            demoOn = (fgPage != null && fgPage.running()) || (upPage != null && upPage.running());
+            if (header != null) {
+                render();
+            }
+        });
     }
 
     private View stepsCard(Context c) {
@@ -495,6 +584,10 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         renderSteps();
         renderResults();
         renderSettings();
+        if (fgPage != null) {
+            fgPage.render();
+            upPage.render();
+        }
     }
 
     private void renderHeader() {
@@ -575,7 +668,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         }
         fallback.setVisibility(statusRead && !rootOk() ? View.VISIBLE : View.GONE);
         fallbackNote.setText(saveNote == null ? "" : saveNote);
-        boolean ok = rootOk() && running == null;
+        boolean ok = rootOk() && running == null && !demoOn;
         for (String step : Work.STEPS) {
             renderStep(step, steps.get(step));
         }
@@ -588,6 +681,11 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         check.setNote(statusRead && !rootOk() ? "Needs the root service." : null);
         on.setNote(npuOn() ? "The NPU is on." : !ok ? null : !permissive ? "Needs Force SELinux off." : !checked ? "Run Check first (once after every restart)." : null);
         test.setNote(rootOk() && !npuOn() ? "Switch the NPU on first." : null);
+        if (demoOn && running == null) {
+            for (StepView v : steps.values()) {
+                v.setNote("A live demo is running" + (dual ? " on the upper screen" : "") + ". Stop it first.");
+            }
+        }
         for (StepView v : steps.values()) {
             if (!v.button.isEnabled() && v.confirming()) {
                 v.hideConfirm();
@@ -751,7 +849,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     }
 
     private void start(String step) {
-        if (running != null) {
+        if (running != null || demoOn) {
             return;
         }
         running = step;

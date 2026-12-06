@@ -75,7 +75,7 @@ final class Work {
     }
 
     /** Reads the Thor's state (status.sh, read only). */
-    Map<String, String> status() throws IOException, Root.RootException {
+    synchronized Map<String, String> status() throws IOException, Root.RootException {
         install();
         verify("status.sh");
         File out = new File(dir, "status.txt");
@@ -101,7 +101,7 @@ final class Work {
      * Starts a step, unless its lock says it is at work already (or was killed: then a restart clears the lock). Its old log, report and picture go
      * only once that is known, just before the start.
      */
-    void start(String step) throws IOException, Root.RootException {
+    synchronized void start(String step) throws IOException, Root.RootException {
         Map<String, String> now = status();
         if (now.containsKey("busy_" + step)) {
             throw new IOException("This step is at work already. If none is, it was stopped hard: a restart of the Thor clears that.");
@@ -118,12 +118,60 @@ final class Work {
         }
         fresh(new File(dir, step + ".log"));
         write(new File(dir, step + ".start"), boot + " " + System.currentTimeMillis());
-        String reply = Root.run("sh " + path() + "/go.sh " + step);
+        String reply = runWaiting("sh " + path() + "/go.sh " + step);
         if (!reply.equals("started " + step)) {
             new File(dir, step + ".start").delete();
-            throw new IOException(reply.startsWith("busy ") ? "This step is at work already."
+            throw new IOException(reply.equals("busy demo") ? "A live demo is running. Stop it first."
+                    : reply.startsWith("busy ") ? "This step is at work already."
                     : "the step did not start (" + (reply.isEmpty() ? "no answer from the root service" : reply) + ")");
         }
+    }
+
+    /**
+     * Starts the live demos' helper (demo.sh), which then waits 15 seconds for the app on demo.sock. A helper that is still ending (the last demo
+     * was just stopped) is waited for, up to 5 seconds. Its old log goes first; what it prints lands in demo.log.
+     */
+    synchronized void startDemo() throws IOException, Root.RootException {
+        Map<String, String> now = status();
+        if (now.containsKey("busy_on") || now.containsKey("busy_test")) {
+            throw new IOException("A step is at work. The demo waits for it.");
+        }
+        verify("demo.sh");
+        verify("thor-npu-demo");
+        verify("libthorflow_skel.so");
+        for (String[] a : BuildInfo.ASSETS) {
+            if (a[0].endsWith(".net")) {
+                verify(a[0]);
+            }
+        }
+        new File(dir, "demo.sock").delete();
+        fresh(new File(dir, "demo.log"));
+        String reply = runWaiting("sh " + path() + "/demo.sh " + android.os.Process.myUid());
+        if (!reply.equals("started demo")) {
+            throw new IOException(reply.equals("busy demo") ? "The last demo's helper is still running. Try again in a few seconds."
+                    : reply.startsWith("busy ") ? "A step is at work. The demo waits for it."
+                    : "the demo's helper did not start (" + (reply.isEmpty() ? "no answer from the root service" : reply) + ")");
+        }
+    }
+
+    /** A root command that may meet a demo's helper still ending (it answers "busy demo"): tried again for up to 5 seconds. */
+    private static String runWaiting(String command) throws IOException, Root.RootException {
+        for (long end = System.currentTimeMillis() + 5000; ; ) {
+            String reply = Root.run(command);
+            if (!reply.equals("busy demo") || System.currentTimeMillis() > end) {
+                return reply;
+            }
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("interrupted");
+            }
+        }
+    }
+
+    File demoLog() {
+        return new File(dir, "demo.log");
     }
 
     String log(String step) {
@@ -172,7 +220,7 @@ final class Work {
         return new File(dir, "Lossless.dll");
     }
 
-    void putDll(InputStream in) throws IOException {
+    synchronized void putDll(InputStream in) throws IOException {
         install();
         File tmp = new File(dir, "Lossless.dll.new");
         copy(in, tmp);
