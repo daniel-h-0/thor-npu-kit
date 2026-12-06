@@ -126,7 +126,9 @@ static int take(int sock, demo_msg *m, int *fd, int timeout_ms)
 
 // ---- the connection: a socket in the app's folder that only the app can open, and a peer that is the app
 // The folder is held open and everything after the check is done relative to it: the app owns the folder's path and could swap a name in
-// it for a link between a check by name and a use by name, and this runs as root.
+// it for a link between a check by name and a use by name, and this runs as root. For the same reason nothing in the folder is chowned or
+// chmodded by name: the socket stays root's, mode 0666, inside the app's private folder (which no other app can enter), and only a peer
+// with the app's uid is served (SO_PEERCRED).
 static int await_app(uid_t uid, const char *folder)
 {
     struct stat st;
@@ -136,10 +138,10 @@ static int await_app(uid_t uid, const char *folder)
     snprintf(a.sun_path, sizeof a.sun_path, "/proc/self/fd/%d/demo.sock", dir);   // (the folder itself, whatever its name now leads to)
     unlinkat(dir, "demo.sock", 0);
     int l = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
-    const mode_t old = umask(0177);
+    const mode_t old = umask(0111);
     int ok = l >= 0 && !bind(l, (struct sockaddr *)&a, sizeof a);
     umask(old);
-    ok = ok && !fchownat(dir, "demo.sock", uid, uid, AT_SYMLINK_NOFOLLOW) && !listen(l, 1);
+    ok = ok && !listen(l, 1);
     if (!ok) { say("no socket (%s)", strerror(errno)); if (l >= 0) close(l); unlinkat(dir, "demo.sock", 0); close(dir); return -1; }
     int s = -1;
     for (double end = now_ms() + WAIT_APP_MS; s < 0 && now_ms() < end;) {

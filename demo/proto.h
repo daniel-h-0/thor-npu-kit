@@ -2,7 +2,7 @@
 // The app <-> helper protocol of the live demos (the app's side: app/java/thornpu/app/DemoLink.java, the same numbers).
 //
 // demo.sh (run by AYN's root service) starts "thor-npu-demo serve <app uid> <app folder>". The helper listens on <folder>/demo.sock (a
-// SOCK_SEQPACKET socket owned by the app, mode 0600) for 15 seconds, takes the first connection whose peer is the app's uid, and serves it
+// SOCK_SEQPACKET socket, root's, mode 0666, in the app's private folder) for 15 seconds, takes the first connection whose peer is the app's uid, and serves it
 // alone: it ends when the app closes the connection, after 30 seconds without a message, on BYE, or after any FAIL but NET's. Every message
 // is one demo_msg (little-endian). One block of shared memory, made by the app (a memfd sealed against shrinking) and sent with HELLO, carries
 // the pictures; nothing else crosses: no paths, no sizes but the fixed ones below. Its input and output have two banks each, so that the app
