@@ -98,6 +98,10 @@ public final class ReportTest {
         check(Report.currentCheck(c4) && "running".equals(Report.checkResult(c4)), "check 4 result: " + Report.checkResult(c4));
         check("this Thor's NPU is on already.".equals(Report.checkAnswer(c4)), "check 4 answer: " + Report.checkAnswer(c4));
         check(!Report.canActivate(c4, "1234abcd", "1234abcd", 0), "a running NPU is not switched on again");
+        // the app's check on the factory-state boot of 2026-12-06 (NPU entry "no", no processor), before its switch-on
+        String e4 = read(dir, "check-report-4-eligible.txt");
+        check("eligible".equals(Report.checkResult(e4)), "factory check result: " + Report.checkResult(e4));
+        check(Report.canActivate(e4, "9c42260a", "9c42260a", 0) && !Report.canActivate(e4, "9c42260a", "deb5db7b", 0), "factory check allows this boot only");
         Report.Test t4 = Report.test(read(dir, "test-report-4.txt"));
         check(t4.frameWorks() && t4.vector.size() == 3 && t4.timings.size() == 3 && t4.same == 25 && t4.picture, "test 4 frame generation");
         check(t4.timings.get(2).multiplier == 4 && t4.timings.get(2).ms == 27.5 && t4.timings.get(2).longestMs == 28.1, "test 4 4x timing");

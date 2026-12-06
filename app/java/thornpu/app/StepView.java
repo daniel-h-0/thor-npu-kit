@@ -1,6 +1,7 @@
 package thornpu.app;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -118,6 +119,8 @@ final class StepView extends LinearLayout {
         });
         confirm.setVisibility(VISIBLE);
         button.setVisibility(GONE);
+        // (the last step's confirmation opens below the lower screen's edge: scroll it into view once it is laid out)
+        confirm.post(() -> confirm.requestRectangleOnScreen(new Rect(0, 0, confirm.getWidth(), confirm.getHeight()), false));
     }
 
     void hideConfirm() {

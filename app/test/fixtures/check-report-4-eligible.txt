@@ -1,0 +1,22 @@
+Thor NPU check 4
+model: AYN Thor (AYN), Android 13
+firmware: Thor_V1.0.0.377_20260206_165408_user
+vendor: qti/kalama/kalama:13/TKQ1.231222.001/Thor02061722:user/release-keys
+kernel: 5.15.123-android13-8-gafd857749d1f
+started as: 0, u:r:pservice:s0; SELinux Permissive
+bootloader: unlocked, orange; slot _a
+chip: QCS_KALAMAP, id 603, revision 2.0, QCS_KALAMAP-3-AC
+chip's partly good blocks: nsp 0x1, subset_parts 8000
+NPU entry: remoteproc-cdsp@32300000, qcom,kalama-cdsp-pas, status no
+processor: 188101c.remoteproc-spss is attached, firmware unknown
+processor: 3000000.remoteproc-adsp is running, firmware adsp.mdt
+processor: 4080000.remoteproc-mss is offline, firmware modem.mdt
+cDSP state: absent
+NPU firmware: /vendor/firmware_mnt/image/cdsp.mdt
+NPU temperature sensors: 4
+kernel functions the unlock calls: all there
+the unlock's module fits this kernel: yes
+NPU loader: not attached, start switch absent
+modules may be loaded: yes
+RESULT: eligible
+ANSWER: this Thor has a switched-off NPU, and the unlock is made for exactly this.

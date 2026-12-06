@@ -700,7 +700,8 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                     a = "It started, but the NPU isn't running now.";
                 }
                 v.setState(on ? "On" : said ? "Stopped" : "Not on", on ? Ui.GOOD : said ? Ui.WARN : Ui.BAD);
-                v.setAnswer(a == null ? "No answer in the report." : a, on ? Ui.GOOD : said ? Ui.WARN : Ui.BAD);
+                // (the state beside the name already says on or not on: the answer is the script's sentence without its "ON:" or "NOT ON:")
+                v.setAnswer(a == null ? "No answer in the report." : sentence(a.replaceFirst("^(NOT )?ON: ", "")), on ? Ui.GOOD : said ? Ui.WARN : Ui.BAD);
                 break;
             }
             default: {
