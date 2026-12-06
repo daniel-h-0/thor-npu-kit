@@ -207,7 +207,12 @@ frame-generation service running and no game.
   already has a service on the NPU need not stop it for the self-test, at least while no game runs.
 - **Nothing disturbed**: pservice kept its pid (1456 at the install and afterwards), so the `/data/adb` audit was not needed. No adb socket was left.
 
-Not seen from the PC: how the screens looked (cards, flip-book, silicon grid). That is the owner's report.
+The owner's report: the silicon grid looked right, but the flip-book did not appear. The self-test's picture was in the app's folder (912,229
+bytes, readable by the app). It ends with an IEND chunk whose checksum is `00 00 00 00` instead of `ae 42 60 82`, read from the file on the
+Thor. `frame.c` computed each chunk's checksum as `crc32(crc32(0, type), data, n)`, and zlib's `crc32()` returns 0 when it is handed no data,
+which is the case for IEND. Desktop viewers ignore that, but Android's decoder can refuse the file. The log held no decoder line to prove it.
+App 0.1.1 (installed 01:19Z) puts only IEND's fixed checksum right before decoding, and says why when a picture still cannot be shown.
+`frame.c` is fixed for the next self-test build; test 3's packed file still writes the zero.
 
 ## Test plan
 
