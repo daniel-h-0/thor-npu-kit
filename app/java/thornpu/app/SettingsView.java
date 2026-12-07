@@ -7,10 +7,12 @@ import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** Settings: both screens or one, the scripts for Thor settings' own menu, and what the app is. */
+/** Settings: both screens or one, the scripts for Thor settings' own menu, and what the app is, with its Licences screen in place of the rest. */
 final class SettingsView extends LinearLayout {
     static final String GITHUB = "https://github.com/daniel-h-0/thor-npu-kit";
     private final Switch both;
+    private final LinearLayout main;
+    private LicencesView licences;
     private final TextView bothNote, saveNote, linkNote;
     private boolean quiet;
 
@@ -26,6 +28,8 @@ final class SettingsView extends LinearLayout {
     SettingsView(Context c, Actions a, boolean thor) {
         super(c);
         setOrientation(VERTICAL);
+        main = Ui.column(c);
+        addView(main);
 
         LinearLayout screens = Ui.card(c, "Screens");
         both = new Switch(c);
@@ -43,7 +47,7 @@ final class SettingsView extends LinearLayout {
         screens.addView(both, Ui.wide());
         bothNote = Ui.text(c, "", 13, Ui.DIM, false);
         screens.addView(bothNote);
-        addView(screens);
+        main.addView(screens);
 
         LinearLayout scripts = Ui.card(c, "Without the app");
         saveNote = Ui.text(c, "", 13, Ui.DIM, false);
@@ -59,7 +63,7 @@ final class SettingsView extends LinearLayout {
             scripts.addView(Ui.text(c, "The kit's scripts are for the AYN Thor's own settings menu, so they aren't offered on this device.", 13,
                     Ui.DIM, false));
         }
-        addView(scripts);
+        main.addView(scripts);
 
         LinearLayout about = Ui.card(c, "About");
         about.addView(Ui.text(c, "Thor NPU Kit " + BuildInfo.VERSION, 15, Ui.TEXT, true));
@@ -71,7 +75,13 @@ final class SettingsView extends LinearLayout {
         linkNote = Ui.text(c, "", 12, Ui.DIM, false);
         linkNote.setPadding(0, 0, 0, Ui.dp(c, 8));
         about.addView(linkNote);
-        about.addView(Ui.text(c, "GPL-3.0-or-later. Frame generation engine: github.com/daniel-h-0/lsfg-hexagon.", 13, Ui.DIM, false));
+        about.addView(Ui.text(c, "The app is GPL-3.0-or-later; its other parts have their own licences. Frame generation engine: "
+                + "github.com/daniel-h-0/lsfg-hexagon.", 13, Ui.DIM, false));
+        LinearLayout licenceRow = Ui.row(c);
+        licenceRow.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 4));
+        licenceRow.addView(Ui.secondary(c, "Licences", v -> openLicences()), Ui.gapRight(c, 12));
+        licenceRow.addView(Ui.text(c, "Every part of the app, its licence and where its source is. Offline.", 13, Ui.DIM, false), Ui.weight(1));
+        about.addView(licenceRow);
         StringBuilder sums = new StringBuilder("sha256, first 16 digits\n");
         for (String[] f : BuildInfo.ASSETS) {
             if (f[0].startsWith("thor-npu-")) {
@@ -83,7 +93,24 @@ final class SettingsView extends LinearLayout {
         TextView s = Ui.mono(c, sums.toString().trim());
         s.setPadding(0, Ui.dp(c, 8), 0, 0);
         about.addView(s);
-        addView(about);
+        main.addView(about);
+    }
+
+    /** The Licences screen in place of the settings (made the first time: it reads the APK's list then). */
+    private void openLicences() {
+        if (licences == null) {
+            licences = new LicencesView(getContext(), this::closeLicences);
+            addView(licences);
+        }
+        licences.reset();
+        main.setVisibility(GONE);
+        licences.setVisibility(VISIBLE);
+    }
+
+    private void closeLicences() {
+        licences.reset();
+        licences.setVisibility(GONE);
+        main.setVisibility(VISIBLE);
     }
 
     /** The switch's state (without telling anyone) and the line under it. */

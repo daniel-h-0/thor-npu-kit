@@ -2,7 +2,9 @@
 # Offline development build. Always rebuild the native inputs before hashing or signing.
 # -Qairt <folder of Qualcomm's QAIRT 2.52.0.261104 SDK>: the app carries QNN's runtime, which the Upscaling demo runs on (without it the tab says
 # so). Its AI Stack License (section 1) allows distributing it in object code as part of an application, with its copyright and notice files
-# intact (section 2b): they go into the APK beside it. Nothing of it is in this repository.
+# intact (section 2b): they go into the APK beside it (assets\licenses). Nothing of it is in this repository.
+# Every file of the APK is a part of app\licenses\index: tools\licences.py writes the APK's NOTICE.txt and licence texts from it, and checks
+# the signed APK against it.
 param([string]$Python = 'python', [string]$Ndk = '', [string]$Qairt = '')
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -29,7 +31,7 @@ function J([string[]]$p) { @(ConvertTo-JdkPath $jdk $p) }
 
 $out = Join-Path $PSScriptRoot 'out'
 $assets = Join-Path $out 'assets'; $gen = Join-Path $out 'gen'; $classes = Join-Path $out 'classes'; $tests = Join-Path $out 'test-classes'; $dex = Join-Path $out 'dex'
-$lib = Join-Path $out 'lib'
+$lib = Join-Path $out 'lib'; $licences = Join-Path $out 'licenses'
 foreach ($d in $assets, $gen, $classes, $tests, $dex, $lib) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path $d | Out-Null }
 
 # ---- This device's capability query (native\dspinfo.c): the app's own native library, loaded only in ProbeService's process
@@ -86,8 +88,6 @@ if ($Qairt) {
         if ((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower() -ne $qnn[$rel]) { throw "$rel is not QAIRT 2.52.0.261104's" }
         if ($rel -like 'lib\aarch64-android\*') { $native += $f } else { $binary += $f }
     }
-    Copy-Item -LiteralPath (Join-Path $root 'LICENSE.pdf') -Destination (Join-Path $assets 'QAIRT-LICENSE.pdf')
-    Copy-Item -LiteralPath (Join-Path $root 'QNN_NOTICE.txt') -Destination (Join-Path $assets 'QAIRT-NOTICE.txt')
 }
 $rows = foreach ($f in @($files) + $binary) {
     if ($f -notin $binary -and (Get-Content -LiteralPath $f.FullName -Raw) -match "`r") { throw "$($f.Name) has Windows line ends" }
@@ -103,7 +103,7 @@ $nativeRows = foreach ($f in $native) {
 }
 $version = ([xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'AndroidManifest.xml') -Raw)).manifest.versionName
 $commit = (git -C $repo rev-parse --short=12 HEAD).Trim()
-if ((git -C $repo status --porcelain -- app demo scripts module selftest tools | Out-String).Trim()) { $commit += ' (with changes not yet committed)' }
+if ((git -C $repo status --porcelain -- app demo scripts module selftest tools LICENSES | Out-String).Trim()) { $commit += ' (with changes not yet committed)' }
 New-Item -ItemType Directory -Force -Path (Join-Path $gen 'thornpu\app') | Out-Null
 @"
 package thornpu.app;
@@ -128,13 +128,23 @@ $($nativeRows -join "`n")
 }
 "@ | Set-Content -LiteralPath (Join-Path $gen 'thornpu\app\BuildInfo.java') -Encoding utf8NoBOM
 
+# ---- the licence notices: NOTICE.txt, this build's copy of app\licenses\index and every licence text its parts name (QAIRT's from the SDK),
+# into out\licenses, which goes into the APK as assets/licenses/ (added below, not by aapt2: aapt2 on Windows names the files of an assets
+# subfolder with a backslash, which Android's asset manager does not find). Not files the app runs, so not in BuildInfo.ASSETS.
+Remove-Item -LiteralPath $licences -Recurse -Force -ErrorAction SilentlyContinue
+$licArgs = @('build', $out, '--version', $version, '--commit', $commit)
+if ($Qairt) { $licArgs += @('--qairt', $root) }
+& $Python -X utf8 "$repo\tools\licences.py" @licArgs
+if ($LASTEXITCODE) { throw 'the licence notices failed' }
+
 # ---- the report parser's tests (plain Java, on this PC)
 $src = Join-Path $PSScriptRoot 'java\thornpu\app'
-Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $src 'QnnCheck.java'), (Join-Path $src 'Nets.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\QnnCheckTest.java')))) 'test compilation failed'
+Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $src 'QnnCheck.java'), (Join-Path $src 'Nets.java'), (Join-Path $src 'Licences.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\QnnCheckTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\LicencesTest.java')))) 'test compilation failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.ReportTest', (J (Join-Path $PSScriptRoot 'test\fixtures'))) 'the report parser tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DeviceTest') 'the identity tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DspInfoTest') 'the DSP answer tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.QnnCheckTest') 'the QNN check tests failed'
+Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.LicencesTest', (J $licences), (J (Join-Path $PSScriptRoot 'licenses\index'))) 'the licence list tests failed'
 
 # ---- the APK
 $res = Join-Path $out 'res.zip'
@@ -160,6 +170,9 @@ try {
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $probe, 'lib/arm64-v8a/libthornpu_probe.so') | Out-Null
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $qnnCheck, 'lib/arm64-v8a/libthornpu_qnn.so') | Out-Null
     foreach ($f in $native) { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, "lib/arm64-v8a/$($f.Name)") | Out-Null }
+    foreach ($f in Get-ChildItem -LiteralPath $licences -File) {
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, "assets/licenses/$($f.Name)") | Out-Null
+    }
 } finally { $zip.Dispose() }
 & $zipalign -P 16 -f 4 $unaligned $aligned
 if ($LASTEXITCODE -ne 0) { throw "zipalign failed: $LASTEXITCODE" }
@@ -173,6 +186,8 @@ if (-not (Test-Path -LiteralPath $key)) {
 Invoke-AndroidApkSigner $jdk $buildTools.FullName @('sign', '--ks', (J $key), '--ks-key-alias', 'thornpu', '--ks-pass', 'pass:android',
     '--key-pass', 'pass:android', '--out', (J $signed), (J $aligned))
 Invoke-AndroidApkSigner $jdk $buildTools.FullName @('verify', (J $signed))
+& $Python -X utf8 "$repo\tools\licences.py" check $signed --qnn $(if ($Qairt) { 'yes' } else { 'no' })
+if ($LASTEXITCODE) { throw 'the licence check failed: a file of the APK, or a licence text, is not as app\licenses\index says' }
 
 if ($Qairt) { "build: with QNN (QAIRT 2.52.0.261104's runtime and its licence files inside)" }
 else { "build: without QNN (no -Qairt): Check QNN and the Upscaling demo say the runtime is missing" }

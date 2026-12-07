@@ -1,0 +1,153 @@
+# Every file of the Thor NPU Kit's APK: what it is, its licence, who holds its copyright, where its source is, and what was changed.
+# tools/licences.py reads this one file: app/build.ps1 makes the APK's NOTICE.txt and its own copy of this list from it (assets/licenses/, which
+# the app's Licences screen shows), then checks the signed APK against it; tests/test_licences.py checks it in CI.
+#
+# Blocks are separated by blank lines; each line is "key: value", and a line that starts with two spaces goes on with the value before it.
+#   kit:   the header. source and note are printed at the top of NOTICE.txt.
+#   text:  a licence text the APK carries in assets/licenses/, its sha256, and where the build takes it from (a file of this repository, or
+#          qairt:<file> of the QAIRT SDK the build is given).
+#   name:  one part of the app. files: the APK's entries it is in (* within a name, ** across folders; a file may hold several parts).
+#          texts: its licence texts. when: always (the default), or qairt: only in a build with -Qairt, and never in one without.
+# @VERSION@ and @COMMIT@ become the build's version and commit.
+
+kit: Thor NPU Kit
+source: The corresponding source of this app's GPL and LGPL parts, with everything that builds the APK, is the Thor NPU Kit's public
+  repository at this release's tag: https://github.com/daniel-h-0/thor-npu-kit/tree/v@VERSION@ (this build: commit @COMMIT@). The LSFG
+  engine's source is https://github.com/daniel-h-0/lsfg-hexagon/tree/d6e28e43ddacc2d0dcfa675f2ec8d534f4fbde26 (its release v0.1.0). The
+  FSRCNNX network's original is igv's https://github.com/igv/FSRCNN-TensorFlow (release 1.1).
+note: The app's native code (its two libraries, the demos' helper thor-npu-demo and the self-test inside thor-npu-test.sh) was built with
+  the Android NDK 28.2.13676358 (clang 19.0.1). It uses Android's own libc, libm, libdl and libz when it runs and carries no copy of them.
+  The NDK builds into each of those files its small start-up code (crtbegin and crtend, from Android's bionic C library, Copyright (C) The
+  Android Open Source Project, under a BSD licence) and parts of LLVM's compiler-rt (Apache-2.0 WITH LLVM-exception, which asks for no
+  notice in object form).
+
+text: GPL-3.0.txt
+sha256: 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
+from: LICENSES/GPL-3.0.txt
+
+text: GPL-2.0.txt
+sha256: 8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643
+from: LICENSES/GPL-2.0.txt
+
+text: LGPL-3.0.txt
+sha256: e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118
+from: LICENSES/LGPL-3.0.txt
+
+text: ArtCNN-MIT.txt
+sha256: e784369731c39a00c9696952f7cbbfd7fc815b34a41298c254cbae20fdeb4912
+from: LICENSES/ArtCNN-MIT.txt
+
+text: aimet-model-zoo-BSD-3-Clause.txt
+sha256: 3d7f7841688ba4c69892be4df5dd7a2c114d3ac8b2113953a6e3a35d7f86c657
+from: LICENSES/aimet-model-zoo-BSD-3-Clause.txt
+
+text: QAIRT-LICENSE.pdf
+sha256: ec1dccfdcba5c6e64126e84199b8362bf4999107bfa567ebe831dbb4c461692b
+from: qairt:LICENSE.pdf
+
+text: QAIRT-NOTICE.txt
+sha256: 0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924
+from: qairt:QNN_NOTICE.txt
+
+name: The app
+files: AndroidManifest.xml resources.arsc res/** classes.dex assets/demo.sh assets/go.sh assets/status.sh
+  lib/arm64-v8a/libthornpu_probe.so lib/arm64-v8a/libthornpu_qnn.so
+licence: GPL-3.0-or-later
+texts: GPL-3.0.txt
+holder: the Thor NPU Kit contributors
+source: the repository's app folder; libthornpu_qnn.so also demo/check.c and demo/net.c
+changes: none: the kit's own work
+
+name: The menu scripts
+files: assets/thor-npu-check.sh assets/thor-npu-on.sh assets/thor-npu-test.sh assets/demo.sh
+licence: not yet declared
+texts:
+holder: the Thor NPU Kit contributors
+source: the repository's scripts folder, packed by tools/menu_safe.py, module/pack.py and selftest/pack.py; demo.sh carries the identity
+  check of scripts/identity.sh
+changes: none: the kit's own work
+
+name: The kernel module thor_npu.ko, inside thor-npu-on.sh
+files: assets/thor-npu-on.sh
+licence: GPL-2.0-only
+texts: GPL-2.0.txt
+holder: the Thor NPU Kit contributors
+source: module/thor_npu.c, built by module/build.ps1 with the NDK's clang alone (no kernel source)
+changes: none: the kit's own work
+
+name: The self-test, inside thor-npu-test.sh
+files: assets/thor-npu-test.sh
+licence: GPL-3.0-or-later
+texts: GPL-3.0.txt
+holder: the Thor NPU Kit contributors
+source: the repository's selftest folder
+changes: none: the kit's own work
+
+name: The demos' helper thor-npu-demo
+files: assets/thor-npu-demo
+licence: GPL-3.0-or-later
+texts: GPL-3.0.txt
+holder: the Thor NPU Kit contributors
+source: the repository's demo folder
+changes: none: the kit's own work
+
+name: The LSFG engine's host code, inside thor-npu-demo and thor-npu-test.sh
+files: assets/thor-npu-demo assets/thor-npu-test.sh
+licence: GPL-3.0-or-later
+texts: GPL-3.0.txt
+holder: the lsfg-hexagon contributors
+source: lsfg-hexagon's host folder at revision d6e28e43ddacc2d0dcfa675f2ec8d534f4fbde26
+changes: none: built unchanged into the helper and the self-test
+
+name: The LSFG engine's NPU library libthorflow_skel.so, also inside thor-npu-test.sh
+files: assets/libthorflow_skel.so assets/thor-npu-test.sh
+licence: GPL-3.0-or-later
+texts: GPL-3.0.txt
+holder: the lsfg-hexagon contributors
+source: lsfg-hexagon at revision d6e28e43ddacc2d0dcfa675f2ec8d534f4fbde26, built by its build_dsp.sh with Clang 18 and LLD 18 (no vendor
+  SDK)
+changes: none: its release v0.1.0's file byte for byte (sha256 3c8bbbba9f7b45f1ff5fc7bca86ac357f147e01666c40c478062b329b76d5162)
+
+name: Qualcomm's QNN runtime (QAIRT 2.52.0.261104)
+files: lib/arm64-v8a/libQnnHtp.so lib/arm64-v8a/libQnnHtpPrepare.so lib/arm64-v8a/libQnnHtpV73Stub.so assets/libQnnHtpV73Skel.so
+when: qairt
+licence: Qualcomm AI Stack License (object code, distributed as part of this app under its section 1), with Qualcomm's notice file
+texts: QAIRT-LICENSE.pdf QAIRT-NOTICE.txt
+holder: Qualcomm Technologies, Inc.
+source: none: object code of Qualcomm's QAIRT SDK 2.52.0.261104, which is not in the kit's repository
+changes: none: the SDK's files byte for byte (app/build.ps1 checks each one's sha256)
+
+name: FSRCNNX 16-0-4-1 (network)
+files: assets/fsrcnnx-16-0-4-1.net
+licence: LGPL-3.0-or-later
+texts: LGPL-3.0.txt GPL-3.0.txt
+holder: Copyright (C) 2017-2021 igv
+source: the original: https://github.com/igv/FSRCNN-TensorFlow, release 1.1, FSRCNNX_x2_16-0-4-1.glsl; this file: the repository's
+  demo/nets folder
+changes: its weights and PReLU slopes converted to 8 bits for the NPU (2026-12-05), with two sets of activation ranges calibrated on 540p
+  and on 720p pictures; its last layer gives the four pixels of each 2x2 block
+
+name: ArtCNN C4F16 (network)
+files: assets/artcnn-c4f16.net
+licence: MIT
+texts: ArtCNN-MIT.txt
+holder: Copyright (c) 2024 Joao Chrisostomo, Kacper Michajłow
+source: the original: https://github.com/Artoriuz/ArtCNN, v1.6.2, GLSL/ArtCNN_C4F16.glsl; this file: the repository's demo/nets folder
+changes: its weights converted to 8 bits for the NPU (2026-12-05), with two sets of activation ranges calibrated on 540p and on 720p
+  pictures
+
+name: SESR M5, M7 and M11 and QuickSRNet Small, Medium and Large (networks, from Qualcomm's AIMET model zoo)
+files: assets/sesr-*.net assets/quicksrnet-*.net
+licence: BSD-3-Clause
+texts: aimet-model-zoo-BSD-3-Clause.txt
+holder: Copyright (c) 2022 Qualcomm Innovation Center, Inc.
+source: the originals: https://github.com/quic/aimet-model-zoo, its published 8-bit checkpoints (releases phase_2_february_artifacts for
+  SESR and quicksrnet-checkpoint-pytorch for QuickSRNet); these files: the repository's demo/nets folder
+changes: each network's colour input folded to brightness and its colour outputs (and anchor) to the four pixels of each 2x2 block; its
+  weights requantised to 8 bits, on the checkpoint's own grid wherever they fit, with two sets of activation ranges calibrated on 540p and
+  on 720p pictures (2026-12-07); the two guarded files lay QuickSRNet Small and Medium over 36 channel slots with slots 7, 15, 23 and 31
+  idle, for the same answer
+note: These checkpoints were published in 2022 and 2023 under Qualcomm Innovation Center's revocable "Terms and Conditions of Use" (the
+  zoo's LICENSE.pdf then). The zoo's repository has been under the BSD 3-Clause licence since 2026-02-12 (LICENSE.md, commit 7a6edb8), and
+  Qualcomm's model cards for these networks name BSD-3-Clause. The holder above is the one the zoo's model code names; the licence file's
+  own copyright line names "the respective contributors".

@@ -18,7 +18,7 @@ Use the app to check compatibility, start the processor for this boot and inspec
 | Upper screen | Lower screen |
 |---|---|
 | Current processor state, firmware, time since restart and **Refresh** | **Steps** with Check, Switch on and Self-test |
-| **Results**: live log during a step, then results or a selected report | **Settings** with Use both screens, Save to Download and About |
+| **Results**: live log during a step, then results or a selected report | **Settings** with Use both screens, Save to Download, About and Licences |
 | **Frame generation** and **Upscaling**: the [live demos](#live-demos) | |
 | **This device**: the chip and its compute DSP, [read without root](#this-device) | |
 
@@ -88,6 +88,8 @@ The answers are read in the order of Qualcomm's open-source FastRPC header. If t
 | Unexpected restart | Save the report and stop testing until the cause is understood. The next activation attempt may warn about the previous boot. |
 | A step appears stuck | Refresh and inspect the log. A timeout ends app monitoring, while a detached process may still run. A stale lock clears on restart. |
 | No picture | Read the report for a skipped or failed frame test. Check the selected DLL. The vector and tensor tests run independently. |
+
+**Settings → Licences** lists every part of the app with its licence, copyright holder, source and changes, and opens each licence text and the NOTICE from the app itself, offline (Qualcomm's licence, a PDF, a page at a time).
 
 **Settings → Save to Download** exports all three packed scripts for manual use. Menu runs write reports to Download. They do not import into the app. A menu self-test reads a DLL beside the script, independently of the app’s copy. Use only trusted files and check timestamps before reading a report or PNG.
 
