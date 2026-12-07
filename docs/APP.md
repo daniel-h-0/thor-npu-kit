@@ -37,7 +37,7 @@ The upper screen's **Frame generation** and **Upscaling** tabs are [DemoPage](..
 | Before that | The first versions took 19.8 to 40.3 ms a frame, longer than a game frame, and would have fallen behind. Their CPU work ran on whatever core they landed on. The helper now runs on the faster cores with a clock floor, and uses NEON for the halving and the conversion (checked byte for byte against the plain code at every start). Making the six levels and copying them to the engine went from 4.6 to 0.33 ms |
 | Generated frames, the generate step on the CPU from the helper's motion | 33.8 to 34.9 dB against the scene drawn at each timestamp, at every k/m of 2×, 3× and 4×; showing the frame before again: 18.1 to 23.0 dB |
 | Upscaling on QAIRT 2.52 as the app carries it, beside the DroidDeck work's upscaler (nnupd) on the same 540p picture | The same answer byte for byte, both networks, in both orders (4 of 4) |
-| QNN's execute for one 540p picture, mean of 49 after the first | FSRCNNX 16-0-4-1 2.25 ms (nnupd in the same minutes 2.30), ArtCNN C4F16 1.68 ms (1.73). The helper's whole run with its two copies: 2.40 and 1.83 ms |
+| QNN's execute alone for one 540p picture, mean of 49 after the first | FSRCNNX 16-0-4-1 2.25 ms, ArtCNN C4F16 1.68 ms. nnupd's own self-test, which times the same call, in the same minutes: 2.30 and 1.73 ms (mean of 50 with the first; about 2.30 and 1.72 without it). The helper's whole run with its two copies: 2.40 and 1.83 ms |
 | The networks on the NPU against their own reference | Every layer within one level; 41.40 and 45.43 dB against the 1080p truth (the reference 41.39 and 45.38; bilinear 39.95) |
 | The helper through its socket, upscale only (`serve-check`) | Both networks ready in 0.8 s; 2.25 and 1.70 ms a picture |
 | The Thor's own QNN 2.0 (v2.0.1, 2022), which the upscaler does not use (the self-test's tensor test still does) | Refuses the networks' own numbers (error 1000 at the first convolution). With the bias given one scale it takes them but computes the first convolution up to 38 levels off. With one scale a layer (requantized) it runs them at 38.8 and 43.9 dB, in 7.3 and 3.9 ms |
@@ -45,7 +45,7 @@ The upper screen's **Frame generation** and **Upscaling** tabs are [DemoPage](..
 Not yet tried on hardware:
 - **The demo pages:** the Java link, the GPU shaders and the vsync schedule. The shaders compile and link under WebGL 2's GLSL ES 3.00 checker.
 - **The app's way of starting the helper,** through AYN's root service, and the runtime libraries copied by demo.sh from the APK.
-- **Frame generation through the helper as built now.** The upscale rows above ran this build (its cores from its cpuset's list, its socket bound relative to the folder it holds open); the frame generation rows ran the build before it, which differed only in those two ways.
+- **Frame generation through the helper as built now.** The upscale rows above ran this build (its cores from its cpuset's list, its socket bound relative to the folder it holds open). The frame generation rows ran an earlier build, before those two changes, the socket's ownership change and the move to QAIRT 2.52, which also touched the helper's session setup and cleanup. Frame generation has not run through this build.
 - **The helper next to a running LSFG service** of another app. The measurements stopped that service first.
 
 ## Evidence
