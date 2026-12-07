@@ -2,8 +2,9 @@
 // What a device's compute DSP says about itself, asked the way any app may ask it: FastRPC's capability query (remote_handle_control with
 // DSPRPC_GET_DSP_INFO) through the vendor's libcdsprpc.so. It reads only: it opens no session, loads nothing onto the DSP and changes nothing.
 // The request and attribute numbers are those of Qualcomm's open-source FastRPC (github.com/quic/fastrpc, inc/remote.h, BSD-3-Clause):
-// request 2, attributes 0 to 11 and 14. Nothing of Qualcomm's is in this file. On the AYN Thor an ordinary app's process got every answer
-// but index 11 and up, with SELinux enforcing as well as permissive (2026-12-03; the library itself answers DOMAIN_SUPPORT 0 there).
+// request 2, attributes 0 to 11 and 14. Nothing of Qualcomm's is in this file. On the AYN Thor an ordinary app's process asked indexes 0 to
+// 10 and got every answer, with SELinux enforcing as well as permissive (2026-12-03; the library itself answers DOMAIN_SUPPORT 0 there). A
+// root probe there saw index 11 refused (AEE_EBADPARM, 14). Index 14 has not been asked on the Thor yet.
 //
 // The app runs it in a process of its own (ProbeService, ":probe"), so that a vendor library that misbehaves takes only that process down.
 // Built two ways: as the app's libthornpu_probe.so (JNI, app/build.ps1), and with -DDSPINFO_MAIN as a command-line tool for the offline tests

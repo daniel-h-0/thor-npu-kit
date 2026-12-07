@@ -11,7 +11,7 @@ import java.util.TreeMap;
  * tests read the Thor's own answers and made-up ones.
  *
  * The attribute order is that of Qualcomm's open-source FastRPC header. It is trusted only when the architecture answer (index 6) looks like
- * a Hexagon version (0x..68 to 0x..99, two decimal digits in hexadecimal, as the Thor's 0x1008c73 for V73): a firmware that numbers them
+ * a Hexagon version (low byte 0x60 to 0x99, two decimal digits in hexadecimal, as the Thor's 0x1008c73 for V73): a firmware that numbers them
  * otherwise gets its raw answers shown and nothing read into them. DOMAIN_SUPPORT is the library's own answer, not the DSP's: the Thor's
  * says 0 and its DSP answers everything else, so it is shown and never taken to mean "no DSP".
  */

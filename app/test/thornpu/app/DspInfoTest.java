@@ -3,8 +3,10 @@ package thornpu.app;
 import java.util.List;
 
 /**
- * The DSP's answers read into words (DspInfo). The Thor's case is its own cDSP's answers from an ordinary app's process (2026-12-03, SELinux
- * enforcing and permissive alike), in the probe's line format; the others are made up. java thornpu.app.DspInfoTest
+ * The DSP's answers read into words (DspInfo). The Thor's case uses its cDSP's values for indexes 0 to 10 as an ordinary app's process got
+ * them (2026-12-03, SELinux enforcing and permissive alike), written in the probe's line format. Index 11's refusal (rc 14) is from a root
+ * probe on the Thor. Index 14's refusal and every time (us) are made up: index 14 has not been asked on the Thor yet. The other cases are
+ * made up. java thornpu.app.DspInfoTest
  */
 public final class DspInfoTest {
     static int failed;

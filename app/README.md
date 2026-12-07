@@ -2,7 +2,7 @@
 
 Use the app to check compatibility, start the processor for this boot and inspect saved test results. The app runs the same packed scripts as Thor settings.
 
-**Development build 0.5.0.** On one rooted Thor 0.3.2 ran all three steps from the factory NPU state: Check, Switch on and Self-test (2026-12-06). 0.4.0 adds two live demos, frame generation and neural upscaling. Both ran in the app on that Thor (0.4.0, 2026-12-07), beside the resident NPU service: frame generation kept up at 2x, 3x and 4x, and both networks ran on the NPU. 0.4.1 fixes the frame generation readout after a change of multiplier, which it showed on that Thor too. 0.4.2 is harmless off the Thor: on any device whose maker and model are not AYN's "AYN Thor" it asks for no root access, its steps and demos stay off, and it says so. 0.5.0 adds [This device](#this-device): what any app may read about the chip and its compute DSP, on any device, without root. For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
+**Development build 0.5.0.** On one rooted Thor 0.3.2 ran all three steps from the factory NPU state: Check, Switch on and Self-test (2026-12-06). 0.4.0 adds two live demos, frame generation and neural upscaling. Both ran in the app on that Thor (0.4.0, 2026-12-07), beside the resident NPU service: frame generation kept up at 2x, 3x and 4x, and both networks ran on the NPU. 0.4.1 fixes the frame generation readout after a change of multiplier, which it showed on that Thor too. 0.4.2 is harmless off the Thor: on any device whose maker and model are not AYN's "AYN Thor" it asks for no root access, its steps and demos stay off, and it says so. 0.5.0 adds [This device](#this-device): what any app may read about the chip and its compute DSP, on any arm64 device with Android 12 or later, without root. For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
 
 ## Installation
 
@@ -67,14 +67,15 @@ The networks run only with their own numbers: 8-bit weights with a scale for eac
 
 ## This device
 
-What any app may read about this device's chip and compute DSP, without root and without changing anything. It works on any Android device, the Thor included. Off the Thor the app opens on this tab.
+What any app may read about this device's chip and compute DSP, without root and without changing anything. It works on any arm64 device with Android 12 or later, the Thor included. Off the Thor the app opens on this tab.
 
 - **This device** lists the maker and model, the chip (`Build.SOC_MODEL`), board and Android version. It also lists the chip's own id from `/sys/devices/soc0` where apps may read it, which FastRPC device nodes this app can see, and whether the vendor offers `libcdsprpc.so` to apps.
 - **Ask the DSP** puts FastRPC's capability query to the compute DSP through the vendor's library. The answer covers its Hexagon architecture, whether apps may run code on it, its vector units (HVX), its fast memory (VTCM) and its matrix unit (HMX) as the firmware reports it. It reads only and sends no code to the DSP. It runs in a process of its own, which ends after each answer or after 10 seconds without one, so a vendor library that fails can't take the app down. On the Thor it asks only while the NPU is on, and never while a step or demo is at work.
+- **The probe's own lines** follow the answers in words: every index's rc and value as the DSP gave them.
 - **QNN in this app** says whether this build carries the QNN runtime for that DSP's generation. This build carries V73, the Thor's.
 - **Share** sends the facts, the answers and the probe's own lines through Android's chooser. Nothing is sent automatically.
 
-The answers are read in the order of Qualcomm's open-source FastRPC header. If the architecture answer does not look like a Hexagon version, the answers are shown raw. **Domain support** is the library's own answer: the Thor's says 0 although its DSP answers everything else. The query has run from an ordinary app on the Thor only (2026-12-03, SELinux enforcing as well as permissive). Other devices are untried.
+The answers are read in the order of Qualcomm's open-source FastRPC header. If the architecture answer does not look like a Hexagon version, the answers are shown raw. **Domain support** is the library's own answer: the Thor's says 0 although its DSP answers everything else. An ordinary test app on the Thor asked indexes 0 to 10 and got every answer (2026-12-03, SELinux enforcing as well as permissive). This tab and other devices are untried.
 
 ## Troubleshooting and removal
 

@@ -28,7 +28,7 @@ If the report is missing, check the folder, extension, file hash and modificatio
 
 ## On another device
 
-The check is for the Thor: on any other device it changes nothing and answers `not-thor`. For other Qualcomm devices, the app's [This device](../app/README.md#this-device) tab reads the chip and asks the compute DSP what it is, without root. It runs on any device, so a report can come from a phone or another handheld as well. Tap **Ask the DSP**, then **Share**. The text holds the maker and model, the chip, the Android version and the DSP's answers. It holds no serial, account or network information.
+The check is for the Thor: on any other device it changes nothing and answers `not-thor`. For other Qualcomm devices, the app's [This device](../app/README.md#this-device) tab reads the chip and asks the compute DSP what it is, without root. It runs on any arm64 device with Android 12 or later, so a report can come from a phone or another handheld as well. Tap **Ask the DSP**, then **Share**. The text holds the maker and model, the chip, the Android version and the DSP's answers. It holds no serial, account or network information.
 
 ## Privacy and sharing
 

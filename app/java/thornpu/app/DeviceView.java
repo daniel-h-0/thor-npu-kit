@@ -112,6 +112,15 @@ final class DeviceView extends LinearLayout {
             rows.add(new String[] {"QNN in this app", qnn});
         }
         dspRows.addView(table(c, rows));
+        // the probe's own lines, whole: every index's rc and value as the DSP gave them
+        dspRows.addView(Ui.text(c, "The probe's own lines", 13, Ui.DIM, true), Ui.wide(c, 10));
+        TextView raw = Ui.mono(c, info.text.trim());
+        raw.setTextColor(Ui.TEXT);
+        raw.setTextIsSelectable(true);
+        int p = Ui.dp(c, 8);
+        raw.setPadding(p, p, p, p);
+        raw.setBackgroundColor(Ui.LOG);
+        dspRows.addView(raw, Ui.wide(c, 4));
     }
 
     /** What this build of the app carries for the DSP's generation (its Upscaling demo runs on it on the Thor). */
