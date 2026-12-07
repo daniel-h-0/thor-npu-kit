@@ -3,10 +3,13 @@
 // Thor. Built three times: -DFAKE_HTP as libQnnHtp.so, -DFAKE_SYSTEM as libQnnSystem.so, -DFAKE_RPC as libcdsprpc.so. It is written
 // against the Kit's own declarations (qnn_htp.h), so it tests net.c's logic, not QNN's layouts (tests/qnn_htp_check.c does those).
 // Its "binary form" records the graph's name, its input and answer (names, ids, sizes, encodings) and the build id; a graph made from it
-// computes answer = input ^ 0x5a, and only for the tensor ids it was made with. Environment, read at each call:
+// computes answer = input ^ 0x5a, only for the tensor ids it was made with, and only when each tensor is described as the memory it points to
+// was registered (shape and type, as QNN requires). Environment, read at each call:
 //   FAKE_QNN_BUILD          the build id (default "fake 2.52")
 //   FAKE_QNN_REFUSE         1: contextCreateFromBinary refuses
 //   FAKE_QNN_INFO           the System library's description version, 1 to 3 (default 3); 9: one unknown here
+//   FAKE_QNN_DESCRIBE       plain: the input listed as plain 8 bits with another scale; rename: the answer listed under another name;
+//                           small: the answer listed half as wide; flat: the input listed in 3 dimensions (1 x h*w x 4), the same bytes
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdint.h>
@@ -35,7 +38,7 @@ void *fake_rpcmem_at(int fd) { return fd >= 100 && fd < 100 + MOST ? block[fd - 
 
 #ifdef FAKE_HTP
 typedef struct { int finalized; uint32_t next_id; char graph[32]; fake_tensor in, out; int has_in, has_out; } fake_context;
-typedef struct { int fd; uint64_t offset; } fake_mem;
+typedef struct { int fd; uint64_t offset; uint32_t ndim, dims[8], data_type; } fake_mem;
 static const char *build_id(void) { const char *b = getenv("FAKE_QNN_BUILD"); return b ? b : "fake 2.52"; }
 static int on(const char *name) { const char *v = getenv(name); return v && !strcmp(v, "1"); }
 
@@ -112,9 +115,11 @@ static qnn_rc mem_register(qnn_handle c, const void *descriptors, uint32_t n, qn
     const qnn_mem_descriptor *d = descriptors;
     for (uint32_t i = 0; i < n; i++) {
         const qnn_htp_mem *m = d[i].u.custom;
-        if (d[i].mem_type != QNN_MEM_CUSTOM || !m || m->type != QNN_HTP_SHARED_BUFFER) return 5004;
-        fake_mem *h = malloc(sizeof *h);
+        if (d[i].mem_type != QNN_MEM_CUSTOM || !m || m->type != QNN_HTP_SHARED_BUFFER || !d[i].dims || d[i].ndim > 8) return 5004;
+        fake_mem *h = calloc(1, sizeof *h);
         h->fd = m->fd; h->offset = m->offset;
+        h->ndim = d[i].ndim; h->data_type = d[i].data_type;
+        memcpy(h->dims, d[i].dims, d[i].ndim * sizeof *h->dims);
         handles[i] = h;
     }
     return 0;
@@ -125,7 +130,10 @@ static uint8_t *at(const qnn_tensor *t)
     static void *(*block_at)(int);
     if (!block_at) block_at = (void *(*)(int))dlsym(dlopen("libcdsprpc.so", RTLD_NOW), "fake_rpcmem_at");
     const fake_mem *m = t->data;
-    uint8_t *base = t->mem_type == QNN_TENSOR_MEM_HANDLE && m && block_at ? block_at(m->fd) : NULL;
+    if (t->mem_type != QNN_TENSOR_MEM_HANDLE || !m || t->rank != m->ndim || t->data_type != m->data_type || !t->dims ||
+        memcmp(t->dims, m->dims, t->rank * sizeof *t->dims))
+        return NULL;   // a tensor described otherwise than its registered memory
+    uint8_t *base = block_at ? block_at(m->fd) : NULL;
     return base ? base + m->offset : NULL;
 }
 static qnn_rc graph_execute(qnn_handle g, const void *in, uint32_t nin, void *out, uint32_t nout, qnn_handle prof, qnn_handle sig)
@@ -183,6 +191,11 @@ static qnn_rc sys_info(qnn_handle s, void *buf, uint64_t size, const void **info
     if (memcmp(x->b.magic, FAKE_MAGIC, 8)) return 7002;
     tensor_of(&x->t[0], x->dims[0], &x->b.in);
     tensor_of(&x->t[1], x->dims[1], &x->b.out);
+    const char *describe = getenv("FAKE_QNN_DESCRIBE");
+    if (describe && !strcmp(describe, "plain")) { x->t[0].data_type = QNN_U8; x->t[0].q.u.so.scale *= 2; }   // described otherwise, same bytes
+    if (describe && !strcmp(describe, "rename")) x->t[1].name = "other";
+    if (describe && !strcmp(describe, "small")) x->dims[1][2] /= 2;
+    if (describe && !strcmp(describe, "flat")) { x->t[0].rank = 3; x->dims[0][1] *= x->dims[0][2]; x->dims[0][2] = 4; }
     x->g.version = 1;
     x->g.u.v1.name = x->b.graph; x->g.u.v1.nin = 1; x->g.u.v1.in = &x->t[0]; x->g.u.v1.nout = 1; x->g.u.v1.out = &x->t[1];
     const char *v = getenv("FAKE_QNN_INFO");

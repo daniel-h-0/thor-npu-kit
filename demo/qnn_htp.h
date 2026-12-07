@@ -62,6 +62,7 @@ typedef qnn_rc (*qnn_context_binary_fn)(qnn_handle context, void *buffer, uint64
 typedef qnn_rc (*qnn_context_from_binary_fn)(qnn_handle backend, qnn_handle device, const void **config, const void *buffer, uint64_t size,
                                              qnn_handle *context, qnn_handle profile);
 typedef qnn_rc (*qnn_graph_retrieve_fn)(qnn_handle context, const char *name, qnn_handle *graph);
+enum { QNN_U8 = 0x0108 };   // plain 8 bits (a kept graph's tensors may be listed so)
 
 // QNN's System library (libQnnSystem.so): what a context's binary form holds, which a context made from it does not tell (its tensors' ids)
 typedef struct { uint32_t major, minor, patch; } qnn_version;

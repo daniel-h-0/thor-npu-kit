@@ -416,6 +416,7 @@ typedef struct {
     qnn_htp_mem shared[2];
     void *payload;           // a kept network: its binary form, and QNN's System context that read it (while the network is in use)
     qnn_handle sys_context;
+    uint32_t kept_dims[2][8];   // and its input's and answer's shapes, as QNN lists them
 } keep_t;
 
 static const char GRAPH[] = "upscale";   // the network's one graph
@@ -452,7 +453,8 @@ static int share(net_graph *g, const net_def *d, char *why, size_t n)
         hm->type = QNN_HTP_SHARED_BUFFER; hm->size = g->mem_size; hm->fd = g->fd; hm->offset = j ? g->out_off : 0;
         qnn_mem_descriptor md;
         memset(&md, 0, sizeof md);
-        md.ndim = 4; md.dims = j ? k->dims[d->out] : k->in_dims; md.data_type = QNN_U8Q; md.mem_type = QNN_MEM_CUSTOM; md.u.custom = hm;
+        const qnn_tensor *t = j ? &g->res[d->out] : &g->in;   // registered as the tensor is described (a kept one: as QNN lists it, as nnupd does)
+        md.ndim = t->rank; md.dims = t->dims; md.data_type = t->data_type; md.mem_type = QNN_MEM_CUSTOM; md.u.custom = hm;
         const qnn_rc rc = rt->m->mem_register(g->context, &md, 1, j ? &g->hout : &g->hin);
         if (rc) { snprintf(why, n, "QNN error %d registering the %s", (int)(rc & 0xffff), j ? "answer" : "input"); if (j) g->hout = NULL; else g->hin = NULL; return -1; }
     }
@@ -739,23 +741,27 @@ static int open_system(net_runtime *rt)
     return 0;
 }
 
-// The tensor a kept graph lists, as this network's input or answer must be
-static int kept_tensor(const qnn_tensor *t, const char *name, qnn_scale_offset enc, int h, int w, char *why, size_t n)
+// The tensor a kept graph lists, as this network's input or answer must be: its name, and h x w x 4 bytes of 8 bits (nnupd's two checks;
+// the header's hash already ties the file to these numbers). Anything else that differs from what net.c made goes into remark only.
+static int kept_tensor(const qnn_tensor *t, const char *name, qnn_scale_offset enc, int h, int w, char *why, size_t n, char *remark, size_t rn)
 {
     if (!t->name || strcmp(t->name, name)) { put(why, n, "it names a tensor %s where %s belongs", t->name ? t->name : "(none)", name); return -1; }
-    if (t->data_type != QNN_U8Q || t->rank != 4 || !t->dims || t->dims[0] != 1 || t->dims[1] != (uint32_t)h || t->dims[2] != (uint32_t)w || t->dims[3] != 4) {
-        put(why, n, "its %s is not %dx%dx4 bytes", name, h, w); return -1;
-    }
-    if (t->q.encoding != QNN_SCALE_OFFSET || t->q.u.so.scale != enc.scale || t->q.u.so.offset != enc.offset) {
-        put(why, n, "its %s is encoded otherwise (%g, %d; this network: %g, %d)", name, t->q.u.so.scale, t->q.u.so.offset, enc.scale, enc.offset);
-        return -1;
-    }
+    uint64_t bytes = t->data_type == QNN_U8Q || t->data_type == QNN_U8 ? 1 : 0;
+    for (uint32_t i = 0; i < t->rank && t->rank <= 8 && t->dims; i++) bytes *= t->dims[i];
+    if (!t->dims || t->rank > 8 || bytes != (uint64_t)h * w * 4) { put(why, n, "its %s is not %dx%dx4 bytes of 8 bits", name, h, w); return -1; }
+    const size_t used = strlen(remark);
+    if (t->rank != 4 || t->dims[0] != 1 || t->dims[1] != (uint32_t)h || t->dims[2] != (uint32_t)w || t->dims[3] != 4)
+        put(remark + used, rn - used, "; QNN lists its %s otherwise than 1x%dx%dx4 (%u dimensions; used as listed)", name, h, w, t->rank);
+    else if (t->data_type != QNN_U8Q || t->q.encoding != QNN_SCALE_OFFSET || t->q.u.so.scale != enc.scale || t->q.u.so.offset != enc.offset)
+        put(remark + used, rn - used, "; its %s is described otherwise (type 0x%x, encoding %u, %g, %d; made with %g, %d; used as listed)", name,
+            t->data_type, t->q.encoding, t->q.u.so.scale, t->q.u.so.offset, enc.scale, enc.offset);
     return 0;
 }
 
 // The network made from its kept binary form (which it owns from here, freed with it): QNN's System library lists the graph's tensors and
 // their ids, QNN makes the context, and the input and answer share their memory with the DSP as a prepared network's do. 0: ready
-static int load_kept(net_graph *g, const net_runtime *rt, const net_def *d, int h, int w, void *payload, size_t size, char *why, size_t n)
+static int load_kept(net_graph *g, const net_runtime *rt, const net_def *d, int h, int w, void *payload, size_t size, char *why, size_t n,
+                     char *remark, size_t rn)
 {
     memset(g, 0, sizeof *g);
     g->rt = rt; g->h = h; g->w = w; g->fd = -1;
@@ -785,15 +791,18 @@ static int load_kept(net_graph *g, const net_runtime *rt, const net_def *d, int 
     if (!gi->name || strcmp(gi->name, GRAPH) || gi->nin != 1 || gi->nout != 1 || !gi->in || !gi->out) {
         put(why, n, "its graph is not the network's (%s, %u inputs, %u outputs)", gi->name ? gi->name : "unnamed", gi->nin, gi->nout); goto fail;
     }
-    if (kept_tensor(gi->in, "in8", d->in[s], h, w, why, n) || kept_tensor(gi->out, d->node[d->out].name, d->node[d->out].enc[s], h, w, why, n)) goto fail;
+    if (kept_tensor(gi->in, "in8", d->in[s], h, w, why, n, remark, rn) ||
+        kept_tensor(gi->out, d->node[d->out].name, d->node[d->out].enc[s], h, w, why, n, remark, rn)) goto fail;
     if ((rc = from(rt->backend, rt->device, NULL, payload, size, &g->context, NULL))) { g->context = NULL; put(why, n, "QNN refused it (error %d)", (int)(rc & 0xffff)); goto fail; }
     if ((rc = retrieve(g->context, GRAPH, &g->graph))) { g->graph = NULL; put(why, n, "QNN found no graph %s in it (error %d)", GRAPH, (int)(rc & 0xffff)); goto fail; }
-    // its input and answer as QNN made them (their ids), pointing to this network's own names and dimensions
-    for (int j = 0; j < 4; j++) k->in_dims[j] = k->dims[d->out][j] = j == 0 ? 1u : j == 1 ? (uint32_t)h : j == 2 ? (uint32_t)w : 4u;
+    // its input and answer as QNN lists them (ids, shapes, types and encodings, which nnupd uses as they are), with this network's own names
+    // and the shapes copied here (kept_tensor checked both: at most 8 dimensions)
     memcpy(&g->in, gi->in, QNN_TENSOR_SIZE_2);
     memcpy(&g->res[d->out], gi->out, QNN_TENSOR_SIZE_2);
-    g->in.name = "in8"; g->in.dims = k->in_dims;
-    g->res[d->out].name = d->node[d->out].name; g->res[d->out].dims = k->dims[d->out];
+    memcpy(k->kept_dims[0], gi->in->dims, gi->in->rank * sizeof(uint32_t));
+    memcpy(k->kept_dims[1], gi->out->dims, gi->out->rank * sizeof(uint32_t));
+    g->in.name = "in8"; g->in.dims = k->kept_dims[0];
+    g->res[d->out].name = d->node[d->out].name; g->res[d->out].dims = k->kept_dims[1];
     g->read[d->out] = 1;
     if (share(g, d, why, n)) goto fail;
     return 0;
@@ -853,12 +862,12 @@ int net_graph_load(net_graph *g, net_runtime *rt, const net_def *d, int h, int w
         size_t size = 0;
         kept = net_kept_read(path, rt->build, hash, h, w, net_encoding, &payload, &size, note, sizeof note);
         if (kept == NET_KEPT_LOADED) {
-            char lwhy[300] = "";
-            if (!load_kept(g, rt, d, h, w, payload, size, lwhy, sizeof lwhy)) {
+            char lwhy[300] = "", remark[300] = "";
+            if (!load_kept(g, rt, d, h, w, payload, size, lwhy, sizeof lwhy, remark, sizeof remark)) {
                 utimensat(AT_FDCWD, path, NULL, 0);
                 g->kept = NET_KEPT_LOADED;
                 g->prepare_ms = now_ms() - t0;
-                put(g->kept_note, sizeof g->kept_note, "loaded the network kept as %s (%zu bytes) in %.0f ms", path, size, g->prepare_ms);
+                put(g->kept_note, sizeof g->kept_note, "loaded the network kept as %s (%zu bytes) in %.0f ms%s", path, size, g->prepare_ms, remark);
                 return 0;
             }
             kept = NET_KEPT_REFUSED;

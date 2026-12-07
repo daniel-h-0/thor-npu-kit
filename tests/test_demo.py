@@ -248,6 +248,18 @@ class Kept(unittest.TestCase):
         self.assertEqual(self.load(FAKE_QNN_INFO="9")[0], "refused")
         for version in ("1", "2", "3"):
             self.assertEqual(self.load(FAKE_QNN_INFO=version)[0], "loaded", version)
+        # nnupd's checks only: the tensors' names and byte counts; another description of the same bytes is only remarked on
+        # (and the memory is registered as QNN lists each tensor: the fake runs nothing else)
+        word, _, _, _, note = self.load(FAKE_QNN_DESCRIBE="plain")
+        self.assertEqual(word, "loaded", note)
+        self.assertIn("in8 is described otherwise", note)
+        word, _, _, _, note = self.load(FAKE_QNN_DESCRIBE="flat")
+        self.assertEqual(word, "loaded", note)
+        self.assertIn("QNN lists its in8 otherwise than 1x540x960x4 (3 dimensions; used as listed)", note)
+        for describe, due in (("rename", "names a tensor other"), ("small", "is not 540x960x4 bytes")):
+            word, saved, _, _, note = self.load(FAKE_QNN_DESCRIBE=describe)
+            self.assertEqual((word, saved), ("refused", 1), note)
+            self.assertIn(due, note)
 
     def test_720p_takes_its_own_set(self):
         for h, w, due in ((720, 1280, "q720"), (600, 64, "q540"), (601, 64, "q720")):

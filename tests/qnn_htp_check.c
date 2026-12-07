@@ -103,6 +103,7 @@ AT(kit_table, a.context_binary, QNN_INTERFACE_VER_TYPE, contextGetBinary);
 AT(kit_table, a.context_from_binary, QNN_INTERFACE_VER_TYPE, contextCreateFromBinary);
 AT(kit_table, a.graph_retrieve, QNN_INTERFACE_VER_TYPE, graphRetrieve);
 _Static_assert(sizeof(uint64_t) == sizeof(Qnn_ContextBinarySize_t), "a binary form's size");
+_Static_assert(QNN_U8 == QNN_DATATYPE_UINT_8, "plain 8 bits");
 // QNN's System library: its provider (the version, then the table) and the table's first four entries
 _Static_assert(QNN_SYSTEM_API_VERSION_MAJOR == QNN_SYSTEM_MAJOR, "the SDK's System interface is not 1.x");
 SAME(qnn_version, Qnn_Version_t);
