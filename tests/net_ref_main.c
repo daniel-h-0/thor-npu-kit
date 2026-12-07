@@ -1,5 +1,7 @@
-// For tests/test_demo_net.py: demo/net.c's reference on a PC.
+// For tests/test_demo.py: demo/net.c's reference on a PC.
 //   net_ref <network file> <h> <w> <in8 file, h x w x 4> <answer file> [plain]     prints the network's id, operations and set for h
+//   net_ref <network file> parsed      what the parser made of the file: id, operations, answer, the sets (name:rows), and each set's
+//                                      numbers as net_kept_hash hashes them (every operation, encoding, weight, bias and slope)
 // plain: every PReLU on its rounded 8-bit input (an ordinary 8-bit network); else a PReLU right after a convolution on that convolution's real
 // result, as the NPU computes it (net_ref_all).
 #include <stdio.h>
@@ -23,11 +25,22 @@ char *demo_read_text(const char *path, size_t limit)
 
 int main(int n, char **a)
 {
-    if (n < 6) return 2;
+    if (n != 3 && n < 6) return 2;
     char why[256];
     net_def d;
     char *text = demo_read_text(a[1], 1 << 20);
     if (!text || !net_parse(text, &d, why, sizeof why)) { fprintf(stderr, "%s\n", text ? why : "no file"); return 1; }
+    free(text);
+    if (n == 3) {
+        if (strcmp(a[2], "parsed")) return 2;
+        printf("%s %d %s", d.id, d.n, d.node[d.out].name);
+        for (int s = 0; s < d.sets; s++) printf(" %s:%d", d.set_name[s][0] ? d.set_name[s] : "-", d.set_rows[s]);
+        for (int s = 0; s < d.sets; s++)
+            for (int e = 0; e < 2; e++) printf(" %016llx", (unsigned long long)net_kept_hash(&d, d.set_rows[s] ? d.set_rows[s] : 1, 8, e));
+        printf("\n");
+        net_free(&d);
+        return 0;
+    }
     const int h = atoi(a[2]), w = atoi(a[3]);
     const size_t m = (size_t)h * w;
     uint8_t *in8 = malloc(m * 4), *answer = malloc(m * 4);

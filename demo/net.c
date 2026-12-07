@@ -36,6 +36,26 @@ static int find(const net_def *d, const char *name)   // -1: the input; -2: none
     return -2;
 }
 static int channels(const net_def *d, int i) { return i < 0 ? NET_IN_CH : d->node[i].ch; }
+// A number that is the whole of its word, in lo..hi (a word that is not refuses its line: nothing is read in part)
+static int whole_l(const char *s, long lo, long hi, long *v)
+{
+    char *e = NULL;
+    if (!s) return 0;
+    errno = 0;
+    const long x = strtol(s, &e, 10);
+    if (e == s || *e || errno || x < lo || x > hi) return 0;
+    *v = x;
+    return 1;
+}
+static int whole_f(const char *s, float *v)
+{
+    char *e = NULL;
+    if (!s) return 0;
+    const float x = strtof(s, &e);
+    if (e == s || *e || !isfinite(x)) return 0;
+    *v = x;
+    return 1;
+}
 
 #define BAD(...) do { snprintf(why, n, __VA_ARGS__); ok = 0; goto next; } while (0)
 int net_parse(const char *text, net_def *d, char *why, size_t n)
@@ -58,8 +78,8 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
             const char *name = strtok_r(NULL, " \t\r", &save);
             if (!name || strlen(name) >= (strcmp(op, "id") ? NET_NAME : sizeof d->id)) BAD("line %d: no name, or a name too long", line);
             if (pass == 0) {
-                if (!strcmp(op, "id")) { snprintf(d->id, sizeof d->id, "%s", name); goto next; }
-                if (!strcmp(op, "out")) { if ((d->out = find(d, name)) < 0) BAD("line %d: out %s: no such result", line, name); goto next; }
+                if (!strcmp(op, "id")) { snprintf(d->id, sizeof d->id, "%s", name); goto whole; }
+                if (!strcmp(op, "out")) { if ((d->out = find(d, name)) < 0) BAD("line %d: out %s: no such result", line, name); goto whole; }
                 if (strcmp(op, "conv") && strcmp(op, "prelu") && strcmp(op, "add")) goto next;   // (the numbers: the second pass)
                 if (d->n == NET_NODES) BAD("line %d: more than %d operations", line, NET_NODES);
                 if (find(d, name) != -2) BAD("line %d: %s twice", line, name);
@@ -72,9 +92,11 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
                 x->cin = channels(d, x->src);
                 if (!strcmp(op, "conv")) {
                     const char *k = strtok_r(NULL, " \t\r", &save), *s = strtok_r(NULL, " \t\r", &save), *c = strtok_r(NULL, " \t\r", &save);
-                    x->kind = 'c'; x->k = k ? atoi(k) : 0; x->ch = c ? atoi(c) : 0;
-                    if (!s || strcmp(s, "1") || (x->k != 1 && x->k != 3 && x->k != 5) || x->ch < 1 || x->ch > 64)
+                    long kv = 0, cv = 0;
+                    x->kind = 'c';
+                    if (!whole_l(k, 1, 5, &kv) || (kv != 1 && kv != 3 && kv != 5) || !s || strcmp(s, "1") || !whole_l(c, 1, 64, &cv))
                         BAD("line %d: conv %s: kernel 1, 3 or 5, stride 1 and 1 to 64 channels only", line, name);
+                    x->k = (int)kv; x->ch = (int)cv;
                 } else if (!strcmp(op, "prelu")) {
                     x->kind = 'p'; x->ch = x->cin;
                 } else {
@@ -83,7 +105,7 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
                     if (!b || (x->src2 = find(d, b)) == -2 || channels(d, x->src2) != x->ch) BAD("line %d: add %s: two results of the same channels", line, name);
                 }
                 d->n++;
-                goto next;
+                goto whole;
             }
             // the numbers
             if (!strcmp(op, "ranges")) {
@@ -105,10 +127,12 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
                 if (i == -2 || !s || !o) BAD("line %d: act %s: no such tensor, or no scale and offset", line, name);
                 qnn_scale_offset *enc = i < 0 ? &d->in[cur] : &d->node[i].enc[cur];
                 if (enc->scale > 0) BAD("line %d: act %s twice in a set", line, name);
-                enc->scale = strtof(s, NULL); enc->offset = (int32_t)strtol(o, NULL, 10);
-                if (!(enc->scale > 0) || enc->offset > 0 || enc->offset < -255) BAD("line %d: act %s: a scale above 0 and an offset of 0 to -255", line, name);
+                float sv = 0;
+                long ov = 0;
+                if (!whole_f(s, &sv) || !(sv > 0) || !whole_l(o, -255, 0, &ov)) BAD("line %d: act %s: a scale above 0 and an offset of 0 to -255", line, name);
+                enc->scale = sv; enc->offset = (int32_t)ov;
                 numbers0 |= cur == 0;
-                goto next;
+                goto whole;
             }
             if (strcmp(op, "w") && strcmp(op, "v") && strcmp(op, "b") && strcmp(op, "alpha")) {
                 if (strcmp(op, "id") && strcmp(op, "out") && strcmp(op, "conv") && strcmp(op, "prelu") && strcmp(op, "add")) BAD("line %d: unknown item %s", line, op);
@@ -120,46 +144,44 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
             if (op[0] == 'a') {
                 if (x->kind != 'p' || x->alpha) BAD("line %d: alpha %s: not a PReLU, or twice", line, name);
                 const char *s = strtok_r(NULL, " \t\r", &save), *o = strtok_r(NULL, " \t\r", &save);
-                if (!s || !o) BAD("line %d: alpha %s: no scale and offset", line, name);
-                x->slope.scale = strtof(s, NULL); x->slope.offset = (int32_t)strtol(o, NULL, 10);
+                float sv = 0;
+                long ov = 0;
+                if (!whole_f(s, &sv) || !(sv > 0) || !whole_l(o, INT32_MIN, INT32_MAX, &ov)) BAD("line %d: alpha %s: a scale above 0 and an offset", line, name);
+                x->slope.scale = sv; x->slope.offset = (int32_t)ov;
                 x->alpha = malloc((size_t)x->ch);
                 for (int c = 0; c < x->ch; c++) {
-                    const char *v = strtok_r(NULL, " \t\r", &save);
-                    long b = v ? strtol(v, NULL, 10) : -1;
-                    if (b < 0 || b > 255) BAD("line %d: alpha %s: %d bytes of 0..255", line, name, x->ch);
+                    long b = 0;
+                    if (!whole_l(strtok_r(NULL, " \t\r", &save), 0, 255, &b)) BAD("line %d: alpha %s: %d bytes of 0..255", line, name, x->ch);
                     x->alpha[c] = (uint8_t)b;
                 }
-                if (!(x->slope.scale > 0)) BAD("line %d: alpha %s: a scale above 0", line, name);
-                goto next;
+                goto whole;
             }
             if (x->kind != 'c') BAD("line %d: %s %s: not a convolution", line, op, name);
             if (op[0] == 'w') {
                 if (x->wscale) BAD("line %d: w %s twice", line, name);
                 x->wscale = malloc(sizeof(float) * (size_t)x->ch);
-                for (int c = 0; c < x->ch; c++) {
-                    const char *v = strtok_r(NULL, " \t\r", &save);
-                    if (!v || !((x->wscale[c] = strtof(v, NULL)) > 0)) BAD("line %d: w %s: %d scales above 0", line, name, x->ch);
-                }
+                for (int c = 0; c < x->ch; c++)
+                    if (!whole_f(strtok_r(NULL, " \t\r", &save), &x->wscale[c]) || !(x->wscale[c] > 0)) BAD("line %d: w %s: %d scales above 0", line, name, x->ch);
             } else if (op[0] == 'v') {
                 if (x->v) BAD("line %d: v %s twice", line, name);
                 size_t m = (size_t)x->k * x->k * x->cin * x->ch;
                 x->v = malloc(m);
                 for (size_t c = 0; c < m; c++) {
-                    const char *v = strtok_r(NULL, " \t\r", &save);
-                    long b = v ? strtol(v, NULL, 10) : 999;
-                    if (b < -128 || b > 127) BAD("line %d: v %s: %zu weights of -128..127", line, name, m);
+                    long b = 0;
+                    if (!whole_l(strtok_r(NULL, " \t\r", &save), -128, 127, &b)) BAD("line %d: v %s: %zu weights of -128..127", line, name, m);
                     x->v[c] = (int8_t)b;
                 }
             } else {
                 if (x->bias[cur]) BAD("line %d: b %s twice in a set", line, name);
                 int32_t *b = x->bias[cur] = malloc(sizeof(int32_t) * (size_t)x->ch);
                 for (int c = 0; c < x->ch; c++) {
-                    const char *v = strtok_r(NULL, " \t\r", &save);
-                    if (!v) BAD("line %d: b %s: %d values", line, name, x->ch);
-                    b[c] = (int32_t)strtol(v, NULL, 10);
+                    long v = 0;
+                    if (!whole_l(strtok_r(NULL, " \t\r", &save), INT32_MIN, INT32_MAX, &v)) BAD("line %d: b %s: %d whole values", line, name, x->ch);
+                    b[c] = (int32_t)v;
                 }
                 numbers0 |= cur == 0;
             }
+        whole:   // (every line: nothing after its last word)
             if (strtok_r(NULL, " \t\r", &save)) BAD("line %d: %s %s: too many values", line, op, name);
         next:
             free(l);
@@ -331,7 +353,7 @@ int net_runtime_open(net_runtime *rt, const char *dir, char *why, size_t n)
     qnn_rc rc;
     if ((rc = rt->f.backend_create(rt->log, NULL, &rt->backend))) { snprintf(why, n, "QNN error %d", (int)(rc & 0xffff)); net_runtime_close(rt); return 1; }
     if ((rc = rt->m->device_create(rt->log, NULL, &rt->device))) { snprintf(why, n, "QNN error %d: is the NPU on?", (int)(rc & 0xffff)); net_runtime_close(rt); return 2; }
-    // The performance vote (nnupd's, which the reference times were taken with)
+    // The performance vote (the one the reference times were taken with)
     void *infra = NULL;
     const qnn_htp_infrastructure *hi = NULL;
     if (!rt->m->device_infrastructure(&infra) && infra) hi = infra;
@@ -453,7 +475,7 @@ static int share(net_graph *g, const net_def *d, char *why, size_t n)
         hm->type = QNN_HTP_SHARED_BUFFER; hm->size = g->mem_size; hm->fd = g->fd; hm->offset = j ? g->out_off : 0;
         qnn_mem_descriptor md;
         memset(&md, 0, sizeof md);
-        const qnn_tensor *t = j ? &g->res[d->out] : &g->in;   // registered as the tensor is described (a kept one: as QNN lists it, as nnupd does)
+        const qnn_tensor *t = j ? &g->res[d->out] : &g->in;   // registered as the tensor is described (a kept one: as QNN lists it)
         md.ndim = t->rank; md.dims = t->dims; md.data_type = t->data_type; md.mem_type = QNN_MEM_CUSTOM; md.u.custom = hm;
         const qnn_rc rc = rt->m->mem_register(g->context, &md, 1, j ? &g->hout : &g->hin);
         if (rc) { snprintf(why, n, "QNN error %d registering the %s", (int)(rc & 0xffff), j ? "answer" : "input"); if (j) g->hout = NULL; else g->hin = NULL; return -1; }
@@ -482,7 +504,7 @@ static void keep_binary(const net_graph *g, const char *path, uint64_t hash, int
 }
 
 #define STEP(where_, call) do { if ((rc = (call))) { where = (where_); goto fail; } } while (0)
-// The network built and prepared; keep_path: kept there too, after its finalize and before its memory is shared (nnupd's order)
+// The network built and prepared; keep_path: kept there too, after its finalize and before its memory is shared
 static int build(net_graph *g, const net_runtime *rt, const net_def *d, int h, int w, int read_all, const char *keep_path, uint64_t hash,
                  int *saved, char *keep_note, size_t kn, char *why, size_t n)
 {
@@ -657,8 +679,8 @@ int net_kept_write(const char *path, const char *build_id, uint64_t hash, int h,
     hd.format = KEPT_FORMAT; hd.h = (uint32_t)h; hd.w = (uint32_t)w; hd.encoding = (uint32_t)encoding;
     hd.hash = hash; hd.size = size; hd.sum = fnv(FNV0, payload, size);
     snprintf(hd.build, sizeof hd.build, "%s", build_id);
-    char part[PATH_MAX];
-    if ((size_t)snprintf(part, sizeof part, "%s.part", path) >= sizeof part) { put(note, n, "the path is too long: not kept"); return -1; }
+    char part[PATH_MAX];   // written aside under a name of this process's own (two keeping the same network never share it), then renamed
+    if ((size_t)snprintf(part, sizeof part, "%s.%ld.part", path, (long)getpid()) >= sizeof part) { put(note, n, "the path is too long: not kept"); return -1; }
     const int fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) { put(note, n, "%s cannot be written (%s): not kept", part, strerror(errno)); return -1; }
     int ok = write_all(fd, &hd, sizeof hd) && write_all(fd, payload, size) && !fsync(fd);
@@ -741,7 +763,7 @@ static int open_system(net_runtime *rt)
     return 0;
 }
 
-// The tensor a kept graph lists, as this network's input or answer must be: its name, and h x w x 4 bytes of 8 bits (nnupd's two checks;
+// The tensor a kept graph lists, as this network's input or answer must be: its name, and h x w x 4 bytes of 8 bits (two checks only;
 // the header's hash already ties the file to these numbers). Anything else that differs from what net.c made goes into remark only.
 static int kept_tensor(const qnn_tensor *t, const char *name, qnn_scale_offset enc, int h, int w, char *why, size_t n, char *remark, size_t rn)
 {
@@ -795,7 +817,7 @@ static int load_kept(net_graph *g, const net_runtime *rt, const net_def *d, int 
         kept_tensor(gi->out, d->node[d->out].name, d->node[d->out].enc[s], h, w, why, n, remark, rn)) goto fail;
     if ((rc = from(rt->backend, rt->device, NULL, payload, size, &g->context, NULL))) { g->context = NULL; put(why, n, "QNN refused it (error %d)", (int)(rc & 0xffff)); goto fail; }
     if ((rc = retrieve(g->context, GRAPH, &g->graph))) { g->graph = NULL; put(why, n, "QNN found no graph %s in it (error %d)", GRAPH, (int)(rc & 0xffff)); goto fail; }
-    // its input and answer as QNN lists them (ids, shapes, types and encodings, which nnupd uses as they are), with this network's own names
+    // its input and answer as QNN lists them (ids, shapes, types and encodings, used as they are), with this network's own names
     // and the shapes copied here (kept_tensor checked both: at most 8 dimensions)
     memcpy(&g->in, gi->in, QNN_TENSOR_SIZE_2);
     memcpy(&g->res[d->out], gi->out, QNN_TENSOR_SIZE_2);
@@ -811,18 +833,25 @@ fail:
     return -1;
 }
 
-// At most NET_KEPT_MAX kept networks in the folder: those used longest ago go (a load touches its file's time)
+// At most NET_KEPT_MAX kept networks in the folder: those used longest ago go (a load touches its file's time). A part a process left
+// (<kept file>.<pid>.part, or <kept file>.part of an older build), dying as it wrote, goes once it is a minute old.
 static void trim_kept(const char *folder)
 {
-    enum { MOST = 64 };
+    enum { MOST = 64, PART_S = 60 };
     typedef struct { struct timespec t; char name[256]; } kept_file;
     DIR *dir = opendir(folder);
     if (!dir) return;
     kept_file *f = malloc(MOST * sizeof *f);
     int nf = 0;
+    const time_t now = time(NULL);
     for (struct dirent *e; f && nf < MOST && (e = readdir(dir));) {
         const size_t len = strlen(e->d_name);
         struct stat st;
+        if (len > 5 && !strcmp(e->d_name + len - 5, ".part") && strstr(e->d_name, ".qnnctx.")) {
+            if (!fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW) && S_ISREG(st.st_mode) && now - st.st_mtim.tv_sec > PART_S)
+                unlinkat(dirfd(dir), e->d_name, 0);
+            continue;
+        }
         if (len < 8 || len >= sizeof f->name || strcmp(e->d_name + len - 7, ".qnnctx")) continue;
         if (fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) continue;
         f[nf].t = st.st_mtim;

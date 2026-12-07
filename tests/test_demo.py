@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -131,6 +132,52 @@ class Reference(unittest.TestCase):
         net = ROOT / "demo" / "nets" / (NETS[0] + ".net")
         for h, due in ((600, "q540"), (601, "q720")):
             self.assertEqual(self.ref(net, h, 2)[0].stdout.split()[2], due)
+
+    def test_shipped_networks_parse_as_before(self):
+        # what the parser made of each file before it refused malformed lines (2026-12-07, Kit 6d58954): id, operations, answer, the sets,
+        # and each set's numbers under both encodings as net_kept_hash hashes them. A comment line changed since; no number did.
+        before = {"artcnn-c4f16": "artcnn-c4f16 8 c6 q540:0 q720:601 12ed0cb4a4bff4e0 9de504897386be49 25f01fb5a844bdea 5b9e133281dd05c3",
+                  "fsrcnnx-16-0-4-1": "fsrcnnx-16-0-4-1 13 c9 q540:0 q720:601 beb60d57c8edbd11 9fc251ece8f7560c 52e9ce98ba20d1ec 105d737ed6d70d19"}
+        for net, due in before.items():
+            r = subprocess.run([self.exe, str(ROOT / "demo" / "nets" / (net + ".net")), "parsed"], capture_output=True, text=True, check=True)
+            self.assertEqual(r.stdout.strip(), due, net)
+
+    def test_malformed_lines_are_refused(self):
+        # every word of a line read whole, and nothing after its last: a line that is not refuses the file (it was read in part before)
+        lines = (ROOT / "demo" / "nets" / "fsrcnnx-16-0-4-1.net").read_text(encoding="utf-8").splitlines()
+
+        def first(prefix):
+            return next(i for i, l in enumerate(lines) if l.startswith(prefix))
+        conv, act, alpha, w, v, b = (first(p) for p in ("conv ", "act ", "alpha ", "w ", "v ", "b "))
+        changes = {
+            "an id with a second name": (first("id "), lambda l: l + " other"),
+            "an out with a second name": (first("out "), lambda l: l + " other"),
+            "a conv with a word too many": (conv, lambda l: l + " 7"),
+            "a conv's kernel not a whole number": (conv, lambda l: l.replace(" 1 ", "x 1 ", 1)),
+            "a conv's channels not a whole number": (conv, lambda l: l + "x"),
+            "a prelu with a word too many": (first("prelu "), lambda l: l + " in8"),
+            "an add with a word too many": (first("add "), lambda l: l + " in8") if any(l.startswith("add ") for l in lines) else None,
+            "an act with a value too many": (act, lambda l: l + " 0"),
+            "an act's scale not a number": (act, lambda l: l.replace(l.split()[2], l.split()[2] + "z", 1)),
+            "an act's offset not a whole number": (act, lambda l: l + ".5"),
+            "an alpha with a byte too many": (alpha, lambda l: l + " 1"),
+            "an alpha byte not a whole number": (alpha, lambda l: l + "x"),
+            "a w scale not a number": (w, lambda l: l + "z"),
+            "a v weight not a whole number": (v, lambda l: l + ".0"),
+            "a b value not a whole number": (b, lambda l: l + "e1"),
+            "a b value beyond 32 bits": (b, lambda l: l.rsplit(" ", 1)[0] + " 4294967296"),
+        }
+        for what, change in changes.items():
+            if change is None:
+                continue
+            i, f = change
+            text = lines[:i] + [f(lines[i])] + lines[i + 1:]
+            bad = os.path.join(self.tmp.name, "bad.net")
+            Path(bad).write_text("\n".join(text) + "\n", encoding="utf-8")
+            with self.subTest(what):
+                r, _ = self.ref(bad, 8, 8, check=False)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("line %d:" % (i + 1), r.stderr)
 
     def test_incomplete_or_misplaced_sets_are_refused(self):
         lines = (ROOT / "demo" / "nets" / (NETS[0] + ".net")).read_text(encoding="utf-8").splitlines()
@@ -275,6 +322,20 @@ class Kept(unittest.TestCase):
                            env=dict(os.environ, LD_LIBRARY_PATH=self.rt))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(r.stdout.startswith("kept off saved 0"), r.stdout)
+
+    def test_parts_a_dead_process_left_go(self):
+        # a part a process left as it died goes at the next keep once a minute old, an older build's name too; a younger one, perhaps
+        # another process's at work, stays
+        names = (f"{NETS[0]}_64x100.qnnctx.4242.part", f"{NETS[0]}_64x110.qnnctx.part", f"{NETS[0]}_64x120.qnnctx.4343.part")
+        old, older_build, young = (Path(self.folder) / n for n in names)
+        for p in (old, older_build, young):
+            p.write_bytes(b"part")
+        t = time.time() - 120
+        for p in (old, older_build):
+            os.utime(p, (t, t))
+        word, saved, _, _, note = self.load()
+        self.assertEqual((word, saved), ("missing", 1), note)
+        self.assertEqual(sorted(p.name for p in Path(self.folder).glob("*.part")), [young.name])
 
     def test_at_most_eight_kept(self):
         for h in range(100, 200, 10):

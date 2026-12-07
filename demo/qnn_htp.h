@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The rest of QNN's interface that the upscaler needs from Qualcomm's AI Runtime (QAIRT 2.52, QNN interface 2.41): the device, its power
 // vote, memory the DSP shares and kept networks (a context's binary form, read back with QNN's System library), written out here like
-// selftest/qnn_abi.h (nothing of Qualcomm's is in this repository). The layouts are checked against the SDK's own headers by
-// tests/qnn_htp_check.c (where the SDK is at hand: demo\build.ps1 -Qairt).
+// qnn_abi.h (nothing of Qualcomm's is in this file). The layouts were checked against QAIRT 2.52's own headers.
 #pragma once
 #include <stdint.h>
 

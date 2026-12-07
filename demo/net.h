@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A 2x upscaling network in 8 bits (demo/nets/*.net): its plan and numbers, a plain reference for each operation, and the same network on the
-// NPU's tensor unit through Qualcomm's AI Runtime (QAIRT 2.52's QNN HTP libraries, which the app carries: never the Thor's own 2022 QNN, which
-// cannot run these networks exactly). The interface is written out in selftest/qnn_abi.h and demo/qnn_htp.h; nothing of Qualcomm's is in
-// this repository. This is the same runtime, the same numbers and the same power vote as the Thor workspace's NPU upscaler (nnupd), the
-// reference figures: ArtCNN C4F16 1.73 ms and FSRCNNX 16-0-4-1 2.31 ms a 540p picture.
+// A 2x upscaling network in 8 bits (a .net file): its plan and numbers, a plain reference for each operation, and the same network on the
+// NPU's tensor unit through Qualcomm's AI Runtime (QAIRT 2.52's QNN HTP libraries, from a folder the caller names; a device's own older QNN
+// cannot run these networks exactly). The interface is written out in qnn_abi.h and qnn_htp.h; nothing of Qualcomm's is in these files.
+// With this runtime and its power vote, the reference times on an AYN Thor (Snapdragon 8 Gen 2): ArtCNN C4F16 1.73 ms and FSRCNNX 16-0-4-1
+// 2.31 ms a 540p picture.
 //
 // The file, one item a line ('#' starts a comment):
 //   id <name>                          the network's name (the app shows it; DroidDeck's Neural filter uses the same names)
@@ -22,7 +22,7 @@
 //                                      size up to the next. Each set gives every act and every b once; w, v and alpha are the same for all
 //                                      and come before the second set. At most NET_SETS sets, their rows increasing.
 // The input, "in8", has 4 channels: the brightness in the first, zeros in the other three (faster on this NPU than one channel).
-// The Kit's networks carry the two sets of the workspace's NPU upscaler: q540 up to 600 rows, q720 from 601 (nnupd chooses so).
+// ArtCNN's and FSRCNNX's files carry two sets: q540 for pictures of up to 600 rows, q720 from 601.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -71,6 +71,9 @@ void net_unpack(const uint8_t *answer, int h, int w, uint8_t *y2);
 enum { NET_ENC_FILE = 0, NET_ENC_U8 = 1 };
 extern int net_encoding;      // for the next net_graph_build
 
+// One thread at a time: a runtime, the graphs made on it and net_encoding (read by every build and load) are used by one thread, and every
+// graph is freed (net_graph_free) before its runtime is closed (net_runtime_close frees the device and backend the graphs were made on).
+
 // Qualcomm's runtime, opened once for the process
 typedef struct {
     qnn_functions f;
@@ -88,8 +91,8 @@ typedef struct {
     char sys_why[160];               // why not, if not
 } net_runtime;
 // Opens the runtime in dir: libQnnHtp.so must load from there (LD_LIBRARY_PATH and ADSP_LIBRARY_PATH start with dir), then its device and the
-// performance vote nnupd makes (DCVS off, performance mode, the highest corners, the DSP kept awake, RPC polling 9999 us). 0: ok; else the
-// failing step (demo_step) and the reason in why. Nothing here starts the NPU: without it the device is refused.
+// performance vote the reference times were taken with (DCVS off, performance mode, the highest corners, the DSP kept awake, RPC polling
+// 9999 us). 0: ok; else the failing step (demo_step) and the reason in why. Nothing here starts the NPU: without it the device is refused.
 int net_runtime_open(net_runtime *rt, const char *dir, char *why, size_t n);
 // 0 if every QNN library this process has loaded is a file of the runtime's folder; else the first other one in why
 int net_runtime_own(const net_runtime *rt, char *why, size_t n);
@@ -114,11 +117,11 @@ typedef struct {
     int kept_saved;                  // net_graph_load: 1 if the network it prepared was kept for the next time
     char kept_note[400];             // net_graph_load: the same in words (with the file, and why not if not)
 } net_graph;
-// Builds and prepares the network for h x w. read_all: every result is read back through the app's own memory (for the check); else only the
-// answer, through the shared block (as the demo runs it). 0: ok; else the failing step (demo_step) and QNN's error in why.
+// Builds and prepares the network for h x w. read_all: every result is read back through the process's own memory (for a check); else only
+// the answer, through the shared block (as an upscaler runs it). 0: ok; else the failing step (demo_step) and QNN's error in why.
 int net_graph_build(net_graph *g, const net_runtime *rt, const net_def *d, int h, int w, int read_all, char *why, size_t n);
 
-// Kept networks (the workspace's NPU upscaler's way): a network prepared once is kept as QNN's binary form of it in a folder the caller
+// Kept networks: a network prepared once is kept as QNN's binary form of it in a folder the caller
 // names, and made from that the next time (tens of milliseconds instead of most of a second, and libQnnHtpPrepare.so is not needed).
 enum {
     NET_KEPT_OFF,           // no folder given: prepared, nothing kept
@@ -133,7 +136,8 @@ enum {
 const char *net_kept_word(int kept);   // "loaded", "missing", ...
 // As net_graph_build for the answer alone (read_all 0), with the network kept in folder (made if missing; the caller's own, such as an
 // app's files folder): <folder>/<id>_<w>x<h>.qnnctx is used when it was kept by this runtime's QNN build for these numbers (the set
-// for h), this size and net_encoding, and is whole; else the network is prepared, then kept there (written aside, then renamed in place).
+// for h), this size and net_encoding, and is whole; else the network is prepared, then kept there (written aside as <file>.<pid>.part,
+// then renamed in place; a part a process left goes at a later keep, once a minute old).
 // g->kept, g->kept_saved and g->kept_note say which happened; g->prepare_ms is the time to ready either way. A kept network that fails
 // is never an error: it is prepared. The folder keeps at most NET_KEPT_MAX kept networks (files ending .qnnctx): those used longest ago
 // go. folder NULL: net_graph_build. rt: its System library is opened here, at the first call.

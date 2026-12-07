@@ -1,6 +1,7 @@
 # FSRCNNX x2 16-0-4-1, a 2x network on the brightness. Copyright (C) 2017-2021 igv. LGPL-3.0-or-later: LICENSES/LGPL-3.0.txt (with LICENSES/GPL-3.0.txt).
-# Its weights and PReLU slopes in 8 bits for the Thor's NPU, two sets of activation ranges, calibrated on 540p and on 720p pictures (the Thor workspace's cnn_npu.py write,
-# 2026-12-05; q540 for pictures of up to 600 rows, q720 for larger ones, as the workspace's NPU upscaler (nnupd) chooses). The network's last layer gives the four pixels of each 2x2 block; the shader version's sub-pixel step is done by whoever shows it.
+# Its weights and PReLU slopes in 8 bits for the NPU (quantized 2026-12-05), with two sets of activation ranges calibrated on 540p and on 720p pictures:
+# q540 for pictures of up to 600 rows, q720 for larger ones. Its last layer gives the four pixels of each 2x2 block; the shader version's
+# sub-pixel step is done by whoever shows it.
 id fsrcnnx-16-0-4-1
 conv c1 in8 5 1 16
 conv c2 c1 3 1 16

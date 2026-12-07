@@ -1,7 +1,6 @@
 # ArtCNN C4F16, a 2x network on the brightness. Copyright (c) 2024 Joao Chrisostomo, Kacper Michajlow. MIT License: LICENSES/ArtCNN-MIT.txt.
-# Its weights in 8 bits for the Thor's NPU, two sets of activation ranges, calibrated on 540p and on 720p pictures (the Thor workspace's artcnn_npu.py write, 2026-12-05):
-# q540 for pictures of up to 600 rows, q720 for larger ones, as the workspace's NPU upscaler (nnupd) chooses.
-# A ReLU is an activation encoded with offset 0.
+# Its weights in 8 bits for the NPU (quantized 2026-12-05), with two sets of activation ranges calibrated on 540p and on 720p pictures:
+# q540 for pictures of up to 600 rows, q720 for larger ones. A ReLU is an activation encoded with offset 0.
 id artcnn-c4f16
 conv c0 in8 3 1 16
 conv c1 c0 3 1 16

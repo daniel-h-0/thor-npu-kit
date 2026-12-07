@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The little of Qualcomm's QNN interface that the tensor-unit check needs, written out here: the check uses the copy of QNN that is part of the Thor's own system
-// (/vendor/lib64/libQnnHtp.so) and brings nothing of Qualcomm's along. Only the fields used have names that matter; the rest keeps the layout.
+// The little of Qualcomm's QNN interface these programs need, written out here (nothing of Qualcomm's is in this file); which QNN library provides
+// it is the caller's choice. Only the fields used have names that matter; the rest keeps the layout.
 // Later versions of QNN made the tensor structure longer, and tensors are passed as arrays. So their distance (qnn_tensor_size) depends on the version found.
 #pragma once
 #include <stdarg.h>

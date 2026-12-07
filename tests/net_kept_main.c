@@ -58,7 +58,7 @@ static int files(const char *folder)
     expect("missing", READ(build, 42, 540, 960, 0), NET_KEPT_MISSING, note);
     if (net_kept_write(path, build, 42, 540, 960, 0, payload, sizeof payload, note, sizeof note)) { printf("write failed: %s\n", note); return 1; }
     char part[600];
-    snprintf(part, sizeof part, "%s.part", path);
+    snprintf(part, sizeof part, "%s.%ld.part", path, (long)getpid());   // (written aside under this process's own name, then renamed)
     if (access(part, F_OK) == 0) { printf("the .part file stayed\n"); bad = 1; }
     struct stat st;
     if (stat(path, &st) || (st.st_mode & 0777) != 0600) { printf("not mode 0600\n"); bad = 1; }
