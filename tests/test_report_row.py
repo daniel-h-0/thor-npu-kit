@@ -59,8 +59,16 @@ class ReportRow(unittest.TestCase):
     def test_current_result_and_untrusted_content(self):
         modern = ON_ALREADY_CHECK_2.replace("check 2", "check 4").replace("ANSWER:", "cDSP state: offline\nRESULT: offline\nANSWER:")
         self.assertIn("| offline | yes | Permissive | offline |", report_row.row(modern))
-        # a check that ran on another device (since 2026-12-07) is a row too: it says what was found there
-        self.assertIn("| not-thor |", report_row.row(modern.replace("RESULT: offline", "RESULT: not-thor")))
+        # a check 4 report from another device (2026-12-07, before app 0.6.1) is a row too, naming the device its ANSWER names
+        other = modern.replace("RESULT: offline", "RESULT: not-thor").replace(
+            "ANSWER: this Thor's NPU is switched on already.", "ANSWER: this is not an AYN Thor (samsung, SM-S911B): the kit changes nothing here.")
+        self.assertIn("| not-thor: samsung, SM-S911B |", report_row.row(other))
+        # since 0.6.1 the check's whole answer off a Thor is one line, and that line is a row of its own
+        line = "RESULT: not-thor: this is not an AYN Thor (AYN, AYN Odin2): nothing was written or changed"
+        self.assertTrue(report_row.row("\n" + line + "\n\n").endswith("| not-thor: AYN, AYN Odin2 |"), report_row.row(line))
+        self.assertTrue(report_row.row(line.replace("AYN, AYN Odin2", ", ")).endswith("| not-thor: unnamed device |"))
+        with self.assertRaises(ValueError):
+            report_row.row(line + "\nmore")
         self.assertNotIn("[", report_row.clean("![img](https://example.org/)"))
         self.assertNotIn("<", report_row.clean("<img src=test>"))
         for text in (modern.split("ANSWER:")[0], modern + "\nRESULT: eligible"):

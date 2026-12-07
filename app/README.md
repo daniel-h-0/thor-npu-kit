@@ -89,6 +89,6 @@ The answers are read in the order of Qualcomm's open-source FastRPC header. If t
 
 **Settings → Save to Download** exports all three packed scripts for manual use. Menu runs write reports to Download. They do not import into the app. A menu self-test reads a DLL beside the script, independently of the app’s copy. Use only trusted files and check timestamps before reading a report or PNG.
 
-Uninstalling removes private reports, logs and the imported DLL. Exported files in Download and the module and markers under `/data/local/thor-npu` remain. A restart resets the running kernel. The kit never flashes boot partitions.
+Uninstalling removes private reports, logs and the imported DLL. Exported files in Download and the module and markers under `/data/local/thor-npu` remain. A self-test or demo stopped hard can leave its private copy (`/data/local/thor-npu-test.*`, `/data/local/thor-npu-demo.*`), removed at the next one's start. A restart resets the running kernel. The kit never flashes boot partitions.
 
 [Implementation](../docs/APP.md) · [Build guide](../docs/BUILD.md) · [Project overview](../README.md)

@@ -131,6 +131,22 @@ insmod() {{ echo loaded > insmod-called; }}
         self.assertIn("ANSWER: the NPU is off.", r.stdout)
         self.assertEqual(left, ["thor-npu-test.txt"])
 
+    def test_self_test_sweeps_a_killed_tests_copy_once_its_lock_is_held(self):
+        for maker, model, swept in [("AYN", "AYN Thor", True), ("samsung", "SM-S911B", False)]:
+            with self.subTest(maker=maker):
+                self.setUp()
+                left = self.d / "data" / "local" / "thor-npu-test.AbC12345"
+                left.mkdir(parents=True)
+                (left / "Lossless.dll").write_bytes(b"x")
+                self.packed_run("thor-npu-test", maker, model)
+                self.assertEqual(left.exists(), not swept)
+                if swept:   # (a second run while the first holds the lock refuses at the lock, before any sweep)
+                    left.mkdir(parents=True)
+                    (self.d / "dev" / "thor-npu-test").mkdir()
+                    r, _ = self.packed_run("thor-npu-test", maker, model)
+                    self.assertEqual(r.returncode, 1)
+                    self.assertTrue(left.exists())
+
     def test_reports_never_follow_a_planted_link(self):
         # a link at the report's name (as the shell user could put in /data/local/tmp) is removed, never written through; an old report
         # is replaced; the new one is a plain file holding what the script said

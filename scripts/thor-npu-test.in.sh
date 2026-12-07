@@ -13,6 +13,7 @@
 is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || { echo "ANSWER: not tested: this is not an AYN Thor: nothing was done"; exit 1; }
 mkdir /dev/thor-npu-test 2>/dev/null || exit 1   # (a second tap while the first one is still at work; /dev is empty again after a restart)
 trap 'rmdir /dev/thor-npu-test' EXIT
+rm -rf /data/local/thor-npu-test.*   # (a private copy a test left when it was killed: the lock is this run's, so none is in use)
 @FRESH@
 here=$(cd "$(dirname "$0")" && pwd); to=""
 for d in "$here" /data/media/0/Download /sdcard/Download; do

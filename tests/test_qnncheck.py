@@ -62,12 +62,17 @@ class HelperPath(unittest.TestCase):
             self.skipTest("no POSIX shell here")
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
+            # demo.sh as app/build.ps1 packs it (the identity check pasted in), on a Thor (getprop faked)
+            built = DEMO_SH.replace("@IDENTITY@", (ROOT / "scripts" / "identity.sh").read_text(encoding="utf-8").rstrip("\n"))
             for f in ("demo.sh", "thor-npu-demo", "libthorflow_skel.so", "demo.log"):
-                (work / f).write_text(DEMO_SH if f == "demo.sh" else "", encoding="utf-8")
+                (work / f).write_text(built if f == "demo.sh" else "", encoding="utf-8")
             bin_dir = work / "bin"
             bin_dir.mkdir()
             (bin_dir / "pidof").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-            (bin_dir / "pidof").chmod(0o755)
+            (bin_dir / "getprop").write_text('#!/bin/sh\ncase "$1" in ro.product.manufacturer) echo AYN ;; ro.product.model) echo "AYN Thor" ;; esac\n',
+                                             encoding="utf-8")
+            for f in ("pidof", "getprop"):
+                (bin_dir / f).chmod(0o755)
             env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
             for named, due in (("/data/local/tmp/lib/arm64", "names no app library folder"),
                                ("/data/app/../../data/x/lib/arm64", "names no app library folder"),

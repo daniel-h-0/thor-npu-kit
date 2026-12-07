@@ -44,6 +44,7 @@ umask 077; mkdir -p $H || stop "no room for its notes"
 # The last start was in another boot, and nobody asked for the restart in between: the Thor may have crashed with the NPU on. Say so once; a second run goes on
 last=$(cat $H/started 2>/dev/null)
 if [ -n "$last" ] && [ "$last" != "$boot" ]; then
+  # (on the Thor tested, the power menu's restart reads reboot,userrequested and adb reboot reads reboot,shell; every crash read plain reboot)
   case "$(getprop sys.boot.reason)" in
   *userrequested*|*,shell*) rm -f $H/started ;;
   *) if [ "$(cat $H/warned 2>/dev/null)" != "$boot" ]; then

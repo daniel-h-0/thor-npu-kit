@@ -162,7 +162,7 @@ static int motion(lsfg_npu *n, image4 m[3], uint32_t *sum)
     static const char *NAME[3] = {"g0m", "d0o1", "d0_o2"};
     const lsfg_npu_msg *lay = lsfg_npu_layout(n);
     int found = 0;
-    for (uint32_t k = 0; k < lay->nmotion; k++)
+    for (uint32_t k = 0; k < lay->nmotion && k < LSFG_NPU_MOTIONS; k++)
         for (int i = 0; i < 3; i++) {
             const lsfg_npu_region *r = &lay->motion[k];
             if (strcmp(r->name, NAME[i]) || r->ch != 4) continue;

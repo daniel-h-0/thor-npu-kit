@@ -32,18 +32,22 @@ final class Report {
         return l.size() > 1 && l.get(0).equals("Thor NPU check 4");
     }
 
-    // A legacy prose-only answer is useful history but never authorizes a new activation.
+    // A legacy prose-only answer is useful history but never authorizes a new activation, nor does a report with more than one RESULT line
+    // (the check prints one; a second could only come from text in a property it quotes).
     static String checkResult(String text) {
-        String result = "unknown";
+        String result = null;
         if (!currentCheck(text) || checkAnswer(text) == null) {
-            return result;
+            return "unknown";
         }
         for (String line : lines(text)) {
             if (line.startsWith("RESULT: ")) {
+                if (result != null) {
+                    return "unknown";
+                }
                 result = line.substring(8).trim();
             }
         }
-        return result;
+        return result == null ? "unknown" : result;
     }
 
     static boolean canActivate(String report, String checkedBoot, String currentBoot, int exit) {

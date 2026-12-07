@@ -1,4 +1,5 @@
-"""One row of docs/REPORTS.md from an owner's thor-npu-check.txt (the check's own report, sent back by a volunteer).
+"""One row of docs/REPORTS.md from an owner's thor-npu-check.txt (the check's own report, sent back by a volunteer), or from the one line
+the check prints off a Thor (since app 0.6.1 it writes no report there).
 
     python tools/report_row.py thor-npu-check.txt [more reports ...]
 
@@ -19,10 +20,23 @@ def clean(s: str, n: int = 60) -> str:
     return re.sub(r"[^A-Za-z0-9 .,:/+_()'=-]", "", s.replace("|", "/")).strip()[:n]
 
 
+NOT_THOR = re.compile(r"RESULT: not-thor: this is not an AYN Thor \((.*)\): nothing was written or changed")
+
+
+def device(answer: str) -> str:
+    """The maker and model a not-thor answer names (the one line, or a check 4 report's ANSWER before 0.6.1)."""
+    m = re.search(r"this is not an AYN Thor \((.*)\):", answer)
+    return m.group(1).strip(" ,") if m else ""
+
+
 def parse(text: str) -> dict:
     lines = [l.strip() for l in text.lstrip("﻿").splitlines()]
     while lines and not lines[0]:
         lines.pop(0)   # (pasted text often starts with blank lines, and forum code blocks indent)
+    while lines and not lines[-1]:
+        lines.pop()
+    if len(lines) == 1 and NOT_THOR.fullmatch(lines[0]):
+        return {"check": "4", "entries": [], "RESULT": "not-thor", "device": device(lines[0])}
     m = re.fullmatch(r"Thor NPU check (\d+)", lines[0]) if lines else None
     if not m:
         raise ValueError("not a report of the Thor NPU check")
@@ -49,6 +63,9 @@ def parse(text: str) -> dict:
 
 def row(text: str) -> str:
     r = parse(text)
+    if "device" in r:   # the one line a check prints off a Thor: there is nothing else to read
+        cells = ("pending", "pending", r["check"]) + ("",) * 8 + ("not-thor: " + (r["device"] or "unnamed device"),)
+        return "| " + " | ".join(clean(c) for c in cells) + " |"
     fw = r.get("firmware", "")
     m = re.match(r"Thor_V([\d.]+)_(\d{4})(\d\d)(\d\d)", fw)
     firmware = f"{m.group(1)} ({m.group(2)}-{m.group(3)}-{m.group(4)})" if m else fw
@@ -60,7 +77,10 @@ def row(text: str) -> str:
     selinux = r.get("started as", "").rpartition("SELinux ")[2]
     fits = r.get("the unlock's module fits this kernel", "not checked (check 1)")
     answer = next((short for words, short in ANSWERS if words in r.get("ANSWER", "")), r.get("ANSWER", ""))
-    cells = ("pending", "pending", r["check"], firmware, kernel, chip, f"{nsp.group(1)}, {nsp.group(2)}" if nsp else "", entries, r.get("cDSP state", "unrecorded"), fits, selinux, r.get("RESULT", answer))
+    result = r.get("RESULT", answer)
+    if result == "not-thor":   # (a check 4 report from before 0.6.1: its ANSWER names the device)
+        result = "not-thor: " + (device(r.get("ANSWER", "")) or "unnamed device")
+    cells = ("pending", "pending", r["check"], firmware, kernel, chip, f"{nsp.group(1)}, {nsp.group(2)}" if nsp else "", entries, r.get("cDSP state", "unrecorded"), fits, selinux, result)
     return "| " + " | ".join(clean(c) for c in cells) + " |"
 
 

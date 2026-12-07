@@ -55,7 +55,17 @@ foreach ($n in 'thor-npu-check.sh', 'thor-npu-on.sh', 'thor-npu-test.sh') {
     if (-not (Test-Path -LiteralPath $f)) { throw "dist\$n is missing: build it first (module\pack.py, selftest\pack.py)" }
     $files += Get-Item -LiteralPath $f
 }
-$files += Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -Filter '*.sh'
+# The asset scripts as they are, except demo.sh (the one that changes anything): the scripts' identity check pasted in, as the packed ones carry it
+$identity = [IO.File]::ReadAllText((Join-Path $repo 'scripts\identity.sh')).TrimEnd("`n")
+foreach ($f in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -Filter '*.sh') {
+    $t = [IO.File]::ReadAllText($f.FullName)
+    $n = ([regex]::Matches($t, '@IDENTITY@')).Count
+    if ($n -ne [int]($f.Name -eq 'demo.sh')) { throw "$($f.Name): @IDENTITY@ $n times (demo.sh once, the others never)" }
+    if ($n -eq 0) { $files += $f; continue }
+    $g = Join-Path $gen $f.Name
+    [IO.File]::WriteAllText($g, $t.Replace('@IDENTITY@', $identity), [Text.UTF8Encoding]::new($false))
+    $files += Get-Item -LiteralPath $g
+}
 $files += Get-ChildItem -LiteralPath (Join-Path $repo 'demo\nets') -Filter '*.net'
 # The live demos' helper and the engine's DSP library: binary, so not checked for line ends
 $binary = @((Get-Item -LiteralPath (Join-Path $repo 'demo\out\thor-npu-demo')), (Get-Item -LiteralPath $Dsp))

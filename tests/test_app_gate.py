@@ -1,8 +1,12 @@
 """The app off the Thor (the owner's direction of 2026-12-07): it asks the root service for nothing and starts nothing unless AYN's maker and model
 say this is an AYN Thor. These read the source: the app's own behaviour on a phone needs a phone. Never contacts a device."""
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+
+from test_menu_safe import sh
 
 R = Path(__file__).resolve().parents[1]
 APP = R / "app" / "java" / "thornpu" / "app"
@@ -22,6 +26,36 @@ def body(text, signature):
 
 def first_statement(text, signature):
     return body(text, signature).strip().split("\n", 1)[0].strip()
+
+
+@unittest.skipUnless(sh(), "POSIX shell required")
+class DemoScript(unittest.TestCase):
+    """app/assets/demo.sh as app/build.ps1 packs it (scripts/identity.sh pasted in for @IDENTITY@): off the Thor its one line, before it
+    deletes, copies or starts anything."""
+
+    def run_demo(self, maker, model):
+        text = (R / "app" / "assets" / "demo.sh").read_text(encoding="utf-8")
+        self.assertEqual(text.count("@IDENTITY@"), 1)
+        text = text.replace("@IDENTITY@", (R / "scripts" / "identity.sh").read_text(encoding="utf-8").rstrip("\n"))
+        fakes = f"""getprop() {{ case "$1" in ro.product.manufacturer) echo '{maker}' ;; ro.product.model) echo '{model}' ;; esac; }}
+for c in pidof rm mktemp cp chmod setsid head; do eval "$c() {{ echo $c >> called; }}"; done
+"""
+        with tempfile.TemporaryDirectory() as d:
+            # ($0 a demo.sh in a folder that does not exist, so that on a Thor it stops at its first step)
+            r = subprocess.run([sh(), "-c", fakes + text, d + "/gone/demo.sh", "1000"], cwd=d, text=True, capture_output=True, timeout=15)
+            return r, sorted(p.name for p in Path(d).iterdir())
+
+    def test_demo_does_nothing_off_the_thor(self):
+        for maker, model in [("samsung", "SM-S911B"), ("AYN", "AYN Odin2"), ("", ""), ("ayn", "AYN Thor")]:
+            with self.subTest(maker=maker, model=model):
+                r, left = self.run_demo(maker, model)
+                self.assertEqual((r.returncode, r.stdout), (1, "demo.sh: not an AYN Thor: nothing was done\n"), r)
+                self.assertEqual(left, [], "something ran before the identity check")
+
+    def test_demo_passes_the_identity_on_a_thor(self):
+        # the control: on a Thor it goes on to its own first stop
+        r, _ = self.run_demo("AYN", "AYN Thor")
+        self.assertEqual((r.returncode, r.stdout), (1, "demo.sh: no folder\n"), r)
 
 
 class AppGate(unittest.TestCase):

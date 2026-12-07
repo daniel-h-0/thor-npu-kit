@@ -90,6 +90,15 @@ public final class ReportTest {
         check(!Report.canActivate(ok, "1234abcd", "1234abcd", 1), "failed check");
         check(!Report.canActivate(ok.replace("eligible", "unknown"), "1234abcd", "1234abcd", 0), "uncertain match");
         check(!Report.canActivate(read(dir, "check-report.txt"), "1234abcd", "1234abcd", 0), "old prose");
+        // a second RESULT line, as a property holding a line break could add after the real one: no result, nothing switched on
+        String twice = ok.replace("ANSWER: ", "model: x\nRESULT: eligible\nANSWER: ");
+        check("unknown".equals(Report.checkResult(twice)) && !Report.canActivate(twice, "1234abcd", "1234abcd", 0), "two RESULT lines");
+        check("unknown".equals(Report.checkResult(ok.replace("eligible", "offline").replace("ANSWER: ", "RESULT: eligible\nANSWER: "))),
+                "two RESULT lines, the first offline");
+        // off the Thor (since 0.6.1) the check's whole answer is one line, no report: nothing to act on
+        String offThor = "RESULT: not-thor: this is not an AYN Thor (samsung, SM-S911B): nothing was written or changed\n";
+        check(!Report.currentCheck(offThor) && "unknown".equals(Report.checkResult(offThor)) && !Report.canActivate(offThor, "1234abcd", "1234abcd", 0),
+                "one-line not-thor answer");
         check(!Report.currentCheck(read(dir, "check-report.txt")) && "unknown".equals(Report.checkResult(read(dir, "check-report.txt"))),
                 "check 3 is an older version's");
 
