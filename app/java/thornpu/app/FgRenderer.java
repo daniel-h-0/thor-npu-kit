@@ -137,6 +137,7 @@ final class FgRenderer implements GLSurfaceView.Renderer {
             rendered = -1;
             framesBase += 1000;
             jobOf[0] = jobOf[1] = null;
+            seenJob = -1;   // (the jobs are numbered from 0 again: answers left unread until they passed the last number, 2026-12-07)
         }
         takeAnswers();
         final long rel = s - segStart, n = rel / m;

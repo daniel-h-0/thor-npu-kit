@@ -1,6 +1,6 @@
 # App architecture
 
-For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.4.0 source.
+For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.4.1 source.
 
 ## From a tap to a report
 
@@ -49,13 +49,24 @@ The upper screen's **Frame generation** and **Upscaling** tabs are [DemoPage](..
 - **Answers:** kept answers were byte for byte the freshly prepared ones at both sizes. The 540p ones matched the test bed and the root helper. The 720p ones matched nnupd's, the 720p set's first run on the NPU.
 - **Times:** QNN's execute on a kept network took 1.684 / 2.680 ms for ArtCNN C4F16 and 2.255 / 4.234 ms for FSRCNNX 16-0-4-1, at 540p / 720p. That is within 0.2 % of a freshly prepared one.
 
+**The demos in the app (0.4.0 as built at 78a9cb3, 2026-12-07 09:08-09:24Z).** The app was installed over 0.3.3 on the same Thor and both tabs were run from the upper screen, each for about 20 s, the screen on. The resident LSFG service of another app (the workspace's NPU play mode) stayed running throughout. It had no client during the run (its engine closed, its power vote dropped).
+- **The start:** each Start had demo.sh start the helper through AYN's root service with the runtime libraries copied from the APK. The helper pinned itself to cores 3-7 with its clock floor, checked its NEON paths, and ended with exit 0 at each Stop. Its private folder was removed. The root service and the other service kept their processes.
+
+| What | Result |
+|---|---|
+| Frame generation, 1080p, full flow, 120.0 Hz, each multiplier from its own start | Keeps up at all three: every refresh shown (120 a second; 60, 80 and 91 of them generated at 2×, 3× and 4×), no game frame shown again, none not sent, no late refresh |
+| NPU per game frame | 11.21 ms at 2× (longest 11.49, 16.7 ms budget), 19.50 at 3× (19.82, 25), 27.72 at 4× (29.52, 33.3). The helper's own time a frame 12.20, 20.73 and 29.22 ms |
+| An answer after its frame | 12.5, 21.1 and 29.5 ms on average (longest 13.0, 21.9 and 31.6), due after 25, 33.3 and 41.7 ms. The root-shell figures above: 12.3, 20.9 and 28.9 |
+| Upscaling, QNN's execute for one 540p picture | ArtCNN C4F16 1.90 ms (longest 1.97), FSRCNNX 16-0-4-1 2.47 to 2.48 ms (longest 2.57). That is 10 to 13 % above the root-shell figures (1.68 and 2.25), with the app drawing and reading back on the GPU at the same time (7.3 to 7.6 ms a picture). DroidDeck's Neural filter measured 1.91 and 2.48 ms in a game |
+| The helper's whole upscale run, and the pace | 2.60 and 3.10 to 3.21 ms a picture with its copies; 59 pictures a second. The networks were prepared in 831 and 754 ms |
+| Brightness against the scene drawn at 1080p (the scene moves, so each second differs) | ArtCNN 43.98 dB, bilinear 40.37. FSRCNNX 41.56 against 40.54 in one second, 42.27 against 43.36 in another |
+
+One fault, in the readout only: after a change of multiplier while running, the NPU lines said "Waiting for the NPU's first motion" while generated frames kept coming (80 a second at 3×, none shown again). The renderer numbers its jobs from 0 again at each change and kept the last number it had read. 0.4.1 resets it.
+
 Not yet tried on hardware:
-- **The demo pages:** the Java link, the GPU shaders and the vsync schedule. The shaders compile and link under WebGL 2's GLSL ES 3.00 checker.
-- **The app's way of starting the helper,** through AYN's root service, and the runtime libraries copied by demo.sh from the APK.
-- **Frame generation through the helper as built now.** The upscale rows above ran the helper as built at commit 4bce16e (its cores from its cpuset's list, its socket bound relative to the folder it holds open). The frame generation rows ran an earlier build, before those two changes, the socket's ownership change and the move to QAIRT 2.52, which also touched the helper's session setup and cleanup. Frame generation has not run through the helper as built at 4bce16e or since.
-- **The helper as built since 4bce16e.** net.c then gained the two sets of numbers and kept networks. On a PC, the 540p set gives 4bce16e's reference answers byte for byte, both networks, and the helper's own path is otherwise unchanged. net.c as of 78a9cb3 has run on the Thor in an ordinary app (above), but the helper built from it has not.
-- **Kept networks under enforcing SELinux.** The run above was permissive only.
-- **The helper next to a running LSFG service** of another app. The measurements stopped that service first.
+- **0.4.1's readout fix.** It is one line in the renderer.
+- **Kept networks under enforcing SELinux.** The run above was permissive only. The Kit's own helper keeps nothing.
+- **The helper beside the other service while that service serves a game.** In the run above it had no client.
 
 ## Evidence
 

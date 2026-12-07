@@ -2,8 +2,8 @@
 <!-- Thor NPU Kit: the kit's own scripts from buttons. No permissions. The package id is a placeholder until the owner picks one (with the signing key). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="thornpu.app"
-    android:versionCode="10"
-    android:versionName="0.4.0">
+    android:versionCode="11"
+    android:versionName="0.4.1">
 
     <uses-sdk
         android:minSdkVersion="31"
