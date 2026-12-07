@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // thor-npu-demo serve <app uid> <app folder>: the live demos' helper, as root (the protocol: proto.h). demo.sh starts it in a private copy of
-// the app's files (its working directory: this program, libthorflow_skel.so, the networks, the user's Lossless.dll if chosen); the app's folder
-// only receives the socket. One app, one connection, one demo; it ends with the connection.
+// the app's files (its working directory: this program, libthorflow_skel.so, the networks, Qualcomm's QNN runtime when the app carries it, the
+// user's Lossless.dll if chosen); the app's folder only receives the socket. One app, one connection, one demo; it ends with the connection.
+// The two demos never share a process: frame generation's engine holds the DSP's fast memory (VTCM) from its start to its end, and QNN must
+// not run while it does.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -72,8 +74,7 @@ typedef struct {
     void (*to_halves)(const uint16_t *, size_t, int32_t, float, uint8_t *);
     // upscale
     int qnn, have;
-    qnn_functions f;
-    size_t T;
+    net_runtime rt;
     net_def d;
     net_graph g;
     uint8_t *y, *y2, *b2;    // 960x540 brightness, the NPU's and bilinear's 1920x1080
@@ -429,24 +430,21 @@ static int up_net(demo_state *s, const demo_msg *m)
     int ok = net_parse(text, &s->d, why, sizeof why);
     free(text);
     if (!ok) return fail(s, m->seq, 21, "%s: %s", m->text, why);
+    // The network's own numbers, as the file gives them or as unsigned 8 bits with offset -128: the same numbers either way, never requantized
     alarm(PREPARE_S);
-    // The network's own numbers, as the file gives them or as unsigned 8 bits with offset -128: the same numbers either way, never
-    // requantized. And the tensor structure's size, as check.c finds it. (The Thor's 2022 QNN refuses both. It takes the weights a scale a
-    // channel only with the bias given one scale, and then computes the very first convolution up to 38 levels off the reference, whichever
-    // scale the bias gets: kit demo round 3, 2026-12-06. So that form is not used under the network's name.)
     static const int ENC[] = {NET_ENC_FILE, NET_ENC_U8};
     int where = 1;
     for (size_t e = 0; e < sizeof ENC / sizeof *ENC && where; e++) {
         net_encoding = ENC[e];
-        where = net_graph_build(&s->g, &s->f, s->T, &s->d, UH, UW, 0, why, sizeof why);
-        if (where && where != 99) {
-            const size_t other = s->T == QNN_TENSOR_SIZE_1 ? QNN_TENSOR_SIZE_2 : QNN_TENSOR_SIZE_1;
-            char why2[256];
-            if (!net_graph_build(&s->g, &s->f, other, &s->d, UH, UW, 0, why2, sizeof why2)) { s->T = other; where = 0; }
-        }
+        where = net_graph_build(&s->g, &s->rt, &s->d, UH, UW, 0, why, sizeof why);
+        if (where == 99 || where == 12) break;   // (memory: no other encoding helps)
     }
     alarm(0);
-    if (where) { net_free(&s->d); return fail(s, m->seq, 22, "The system's QNN refused %s: %s failed (%s).", m->text, demo_step(where), why); }
+    if (where) { net_free(&s->d); return fail(s, m->seq, 22, "QNN refused %s: %s failed (%s).", m->text, demo_step(where), why); }
+    if (net_runtime_own(&s->rt, why, sizeof why)) {   // (QNN loads its preparer and the DSP's stub as it builds: they must be the app's too)
+        net_graph_free(&s->g); net_free(&s->d);
+        return fail(s, m->seq, 27, "A QNN library came from elsewhere: %s.", why);
+    }
     s->have = 1;
     demo_msg r = {0};
     r.a = 1u << 2;
@@ -454,20 +452,19 @@ static int up_net(demo_state *s, const demo_msg *m)
     r.d = (uint32_t)net_encoding;
     r.f[0] = (float)s->g.prepare_ms;
     snprintf(r.text, sizeof r.text, "%s", s->d.id);
-    say("network %s ready in %.0f ms", s->d.id, s->g.prepare_ms);
+    say("network %s ready in %.0f ms (encoding %d)", s->d.id, s->g.prepare_ms, net_encoding);
     return put(s, &r, DEMO_READY, m->seq);
 }
 
 static int up_hello(demo_state *s, const demo_msg *m)
 {
     char why[256] = "";
-    uint32_t minor = 0;
-    const char *build = "?";
-    if (demo_soc_view(s->dir)) say("the chip could not be named for the system's QNN (%s)", strerror(errno));
-    if (net_qnn_load(&s->f, &minor, &build, why, sizeof why)) return fail(s, m->seq, 23, "%s", why);
+    alarm(PREPARE_S);
+    const int where = net_runtime_open(&s->rt, s->dir, why, sizeof why);
+    alarm(0);
+    if (where) return fail(s, m->seq, 23, "%s: %s.", demo_step(where), why);
     s->qnn = 1;
-    s->T = minor < 14 ? QNN_TENSOR_SIZE_1 : QNN_TENSOR_SIZE_2;
-    say("the system's QNN: interface 2.%u, %s", minor, build);
+    say("Qualcomm's QNN: interface 2.%u, %s, from %s; performance vote in place", s->rt.minor, s->rt.build, s->rt.dir);
     s->y = malloc((size_t)UW * UH); s->y2 = malloc((size_t)DEMO_W * DEMO_H); s->b2 = malloc((size_t)DEMO_W * DEMO_H);
     if (!s->y || !s->y2 || !s->b2) return fail(s, m->seq, 24, "out of memory");
     return up_net(s, m);
@@ -477,16 +474,18 @@ static int up_frame(demo_state *s, const demo_msg *m)
 {
     if (!s->have) return fail(s, m->seq, 25, "No network is prepared.");
     if (m->c > 1) return fail(s, m->seq, 25, "No bank %u.", m->c);
+    const double t_in = now_ms();
     const uint8_t *in8 = s->mem + DEMO_IN + (size_t)m->c * DEMO_INB;
     uint8_t *const answer = s->mem + DEMO_OUT + (size_t)m->c * DEMO_OUTB, *outs[NET_NODES] = {0};
     outs[s->d.out] = answer;
     demo_msg r = {0};
-    const double t = now_ms();
     alarm(CALL_S);
     const int rc = net_graph_run(&s->g, &s->d, in8, outs);
     alarm(0);
-    r.f[0] = (float)(now_ms() - t);
     if (rc) return fail(s, m->seq, 26, "The NPU's run failed (QNN error %d).", rc);
+    r.f[0] = (float)s->g.exec_ms;
+    r.f[3] = (float)s->g.copy_in_ms;
+    r.f[4] = (float)s->g.copy_out_ms;
     if (m->a == 1) {   // the scores against the picture drawn at full size
         const uint8_t *truth = s->mem + DEMO_TRUTH;
         for (size_t i = 0; i < (size_t)UW * UH; i++) s->y[i] = in8[4 * i];
@@ -496,6 +495,7 @@ static int up_frame(demo_state *s, const demo_msg *m)
         r.f[1] = (float)demo_psnr(s->y2, truth, (size_t)DEMO_W * DEMO_H);
         r.f[2] = (float)demo_psnr(s->b2, truth, (size_t)DEMO_W * DEMO_H);
     }
+    r.f[5] = (float)(now_ms() - t_in);
     return put(s, &r, DEMO_DONE, m->seq);
 }
 
@@ -625,6 +625,7 @@ int demo_serve(const char *uid_text, const char *folder)
     }
     if (s.eng) lsfg_npu_close(s.eng);
     if (s.have) { net_graph_free(&s.g); net_free(&s.d); }
+    if (s.qnn) net_runtime_close(&s.rt);
     if (s.mem) munmap(s.mem, DEMO_SIZE);
     close(s.sock);
     say("ended (%d)", rc);

@@ -27,6 +27,8 @@ Install SDK platform 35, build tools 35.0.0 and NDK 28.2.13676358, then run in P
 python -X utf8 -m unittest discover -s tests -v
 ```
 
+The Upscaling demo runs on Qualcomm's QNN runtime, which is not in this repository. To build an app that carries it, give the folder of a locally installed QAIRT 2.52.0.261104 SDK: `./app/build.ps1 -Qairt <SDK folder>`. The build checks four of its libraries byte for byte (`libQnnHtp.so`, `libQnnHtpPrepare.so`, `libQnnHtpV73Stub.so` and the unsigned `libQnnHtpV73Skel.so`), and puts them into the APK with the SDK's `LICENSE.pdf` and `QNN_NOTICE.txt`. Without `-Qairt` (as in CI) the app builds the same way, and its Upscaling tab says that it carries no runtime.
+
 The build checks the [engine revision and DSP checksum](../tools/engine.ps1), rebuilds both modules, the native self-test and the live demos' helper, packs all three scripts, runs the Java report and PNG tests, and signs and verifies `app/out/thor-npu-0.4.0.apk`. See the console for the script and APK hashes. The first build generates a local development key in `app/.signing/`. Keep it private and retain it for upgrades. Different keys produce different APKs.
 
 The engine checkout and [v0.1.0 DSP library](https://github.com/daniel-h-0/lsfg-hexagon/releases/tag/v0.1.0) live under `.deps/`. Preparation leaves existing files alone. If verification fails, inspect and move aside the mismatched input before rerunning it. Neither local builds nor [CI](../.github/workflows/build.yml) assume another workspace or a previous CI artifact.
@@ -41,19 +43,19 @@ $ndk = Join-Path $env:ANDROID_HOME 'ndk/28.2.13676358'
 python module/pack.py
 ./selftest/build.ps1 -Ndk $ndk -Engine $Engine
 python selftest/pack.py $Dsp
-./demo/build.ps1 -Ndk $ndk -Engine $Engine
+./demo/build.ps1 -Ndk $ndk -Engine $Engine [-Qairt <SDK folder>]
 ```
 
 The module build uses NDK Clang and the Android 13 kernel interface described in [the module](../module/thor_npu.c). The native programs link the host code from the pinned engine. Its DSP counterpart is packaged separately. No build needs a copy of Lossless.dll.
 
-The demos' helper (`demo/out/thor-npu-demo`) also has a root-shell check without the app: `thor-npu-demo serve-check <unused app uid> [network ...]`, run in a folder holding the helper, the engine's DSP library, the networks and (for frame generation) a `Lossless.dll`. It sends frames at the app's pace and prints the times and the pictures' scores. Its last line starts `SERVE-CHECK`. The simulator-generated reference data is tracked. Regenerating it with [make.py](../selftest/exact/make.py) needs the engine developer’s private simulator workspace.
+The demos' helper (`demo/out/thor-npu-demo`) also has two root-shell checks without the app. Run each in a folder holding the helper, the engine's DSP library, the networks, QNN's four runtime libraries (for upscaling) and a `Lossless.dll` (for frame generation), with `LD_LIBRARY_PATH` and `ADSP_LIBRARY_PATH` starting with that folder, as [demo.sh](../app/assets/demo.sh) sets them. `thor-npu-demo upscale-check <folder> <network file> [runs] [encoding] [answer file]` checks every layer of a network against the reference and times QNN's execute alone; with an answer file it also writes the answer and, beside it, the input. `thor-npu-demo serve-check <unused app uid> [network ...]` It sends frames at the app's pace and prints the times and the pictures' scores. Its last line starts `SERVE-CHECK`. The simulator-generated reference data is tracked. Regenerating it with [make.py](../selftest/exact/make.py) needs the engine developer’s private simulator workspace.
 
 ## Additional tests
 
 - **Shell and native results** — In Linux or WSL, run `bash tests/verdicts.sh` with a C compiler. Python discovery exercises packing, shell guards, report parsing and module layouts. The module tests skip until both modules exist. Shell tests need a POSIX shell, available through Git for Windows or Linux.
 - **Kernel behavior** — In Linux or WSL with QEMU, dtc and a static AArch64 GCC toolchain, run `python3 tests/emulator/run.py /path/to/Image` after building both modules. Supply your own matching Thor kernel. The suite checks device creation and refusal cases on two virtual CPUs. It lacks the Qualcomm driver.
 - **Demo networks** — With a C compiler (Linux or WSL), [test_demo.py](../tests/test_demo.py) also runs both networks through the helper's own reference arithmetic. Without one, that test skips.
-- **QNN layout** — With Qualcomm’s SDK installed locally, follow [qnn_abi_check.c](../tests/qnn_abi_check.c) to compare offsets against your headers. This optional compile-time check cannot establish compatibility with every vendor library.
+- **QNN layout** — With Qualcomm’s SDK installed locally, `-Qairt` compiles [qnn_abi_check.c](../tests/qnn_abi_check.c) and [qnn_htp_check.c](../tests/qnn_htp_check.c) against its headers before the helper is built: the kit's own declarations of QNN's interface must have the SDK's layouts. This compile-time check covers the declarations, not the behaviour of a vendor library.
 - **Root-service probe** — The separate [developer probe](../app/probe/README.md) is optional. It is never included in the main APK.
 
 [Back to the kit](../README.md)

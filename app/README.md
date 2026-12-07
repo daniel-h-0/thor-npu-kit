@@ -60,9 +60,9 @@ The readout, once a second, gives the screen's rate, the frames shown and genera
 
 ### Upscaling
 
-The scene is drawn at 960 × 540, as a game drawn smaller with its own antialiasing. A network on the NPU doubles it to 1920 × 1080 through the Thor's own Qualcomm library (no SDK is shipped). **Network** picks FSRCNNX 16-0-4-1 or ArtCNN C4F16. **Show** offers a split view (network left, bilinear right), each alone, or the scene drawn at 1080p. **Pixels** is 1:1 or 2:1, and you drag to pan. **Pause the scene** freezes it. The network makes the brightness; the colour comes from the bilinear picture. The readout gives the NPU time per picture and, every second, both pictures' PSNR against the scene drawn at 1080p.
+The scene is drawn at 960 × 540, as a game drawn smaller with its own antialiasing. A network on the NPU doubles it to 1920 × 1080 through Qualcomm's QNN runtime (QAIRT 2.52), which the app carries when it is built with `-Qairt`. A build without it says so on this tab. **Network** picks FSRCNNX 16-0-4-1 or ArtCNN C4F16. **Show** offers a split view (network left, bilinear right), each alone, or the scene drawn at 1080p. **Pixels** is 1:1 or 2:1, and you drag to pan. **Pause the scene** freezes it. The network makes the brightness; the colour comes from the bilinear picture. The readout gives the NPU time per picture (QNN's execute alone), the helper's whole time with its copies, and, every second, both pictures' PSNR against the scene drawn at 1080p.
 
-The networks run only with their own numbers. The Thor's 2022 Qualcomm library refuses both networks in that form: it takes their per-channel weights only alongside a single-scale bias, and then computes wrong values. The tab then shows that refusal. The measurements are in the [app design](../docs/APP.md#live-demos).
+The networks run only with their own numbers: 8-bit weights with a scale for each output channel. That is the runtime, the numbers and the performance vote of the NPU upscaler used for the DroidDeck work. The Thor's own 2022 Qualcomm library cannot run them that way, so the app never uses it here. The measurements are in the [app design](../docs/APP.md#live-demos).
 
 ## Troubleshooting and removal
 

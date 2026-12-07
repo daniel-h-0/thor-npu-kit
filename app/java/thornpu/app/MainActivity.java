@@ -455,6 +455,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         if (running != null || status.containsKey("busy_on") || status.containsKey("busy_test")) {
             return "A step is at work. The demo waits for it.";
         }
+        if (kind == DemoLink.UP && !BuildInfo.QNN) {
+            return "This build of the app carries no Qualcomm QNN runtime, which the upscaler runs on (built without app\\build.ps1 -Qairt).";
+        }
         if (kind == DemoLink.FG && !work.dll().isFile()) {
             return "Frame generation needs your Lossless.dll (from Lossless Scaling): choose it under Self-test" + (dual ? ", on the lower screen." : ", in the NPU tab.");
         }

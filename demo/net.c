@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// net.h: a 2x upscaling network in 8 bits, its reference, and the same network on the NPU through the system's own QNN.
+// net.h: a 2x upscaling network in 8 bits, its reference, and the same network on the NPU through Qualcomm's AI Runtime (QAIRT 2.52).
 #define _GNU_SOURCE
 #include "net.h"
 
 #include <dlfcn.h>
+#include <link.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -236,32 +238,127 @@ void net_unpack(const uint8_t *answer, int h, int w, uint8_t *y2)
 
 // ---- on the NPU
 
-int net_qnn_load(qnn_functions *f, uint32_t *minor, const char **build, char *why, size_t n)
+static void on_qnn_log(const char *fmt, uint32_t level, uint64_t time, va_list args)
 {
-    void *h = dlopen("libQnnHtp.so", RTLD_NOW);
-    qnn_get_providers get = h ? (qnn_get_providers)dlsym(h, "QnnInterface_getProviders") : NULL;
-    const qnn_provider **list = NULL;
-    uint32_t count = 0;
-    if (!get || get(&list, &count) || !count) { snprintf(why, n, "this firmware has no usable QNN (%s)", h ? "no interface" : dlerror()); return -1; }
-    if (list[0]->core[0] != 2) { snprintf(why, n, "unknown QNN interface %u", list[0]->core[0]); return -1; }
-    *f = qnn_functions_of(list[0]);
-    *minor = list[0]->core[1];
-    *build = "?";
-    if (f->backend_build_id) f->backend_build_id(build);
+    (void)time;
+    if (level > 2) return;   // errors and warnings
+    char line[300];
+    vsnprintf(line, sizeof line, fmt, args);
+    for (char *c = line; *c; c++) if (*c == '\n' || *c == '\r') *c = ' ';
+    printf("  qnn[%u] %s\n", level, line);
+}
+
+// The folder of a loaded file: its real path's directory
+static int folder_of(const char *file, char *dir, size_t n)
+{
+    char real[PATH_MAX];
+    if (!file || !realpath(file, real)) return -1;
+    char *slash = strrchr(real, '/');
+    if (!slash) return -1;
+    *slash = 0;
+    snprintf(dir, n, "%s", real);
     return 0;
 }
 
+int net_runtime_open(net_runtime *rt, const char *dir, char *why, size_t n)
+{
+    memset(rt, 0, sizeof *rt);
+    if (!realpath(dir, rt->dir)) { snprintf(why, n, "no folder %s", dir); return 10; }
+    void *h = dlopen("libQnnHtp.so", RTLD_NOW | RTLD_GLOBAL);
+    qnn_get_providers get = h ? (qnn_get_providers)dlsym(h, "QnnInterface_getProviders") : NULL;
+    const qnn_provider **list = NULL;
+    uint32_t count = 0;
+    if (!get || get(&list, &count) || !count) { snprintf(why, n, "Qualcomm's QNN runtime is not with the app (%s)", h ? "no interface" : dlerror()); return 10; }
+    Dl_info di;
+    char from[PATH_MAX] = "?";
+    if (!dladdr((void *)get, &di) || folder_of(di.dli_fname, from, sizeof from) || strcmp(from, rt->dir)) {
+        snprintf(why, n, "QNN came from %s, not from the app's runtime in %s", from, rt->dir);
+        return 10;
+    }
+    rt->m = qnn_more_of(list[0]);
+    rt->minor = list[0]->core[1];
+    if (!rt->m) { snprintf(why, n, "QNN interface %u.%u: the app needs 2.%d or later (QAIRT 2.52)", list[0]->core[0], rt->minor, QNN_MORE_MINOR); return 10; }
+    rt->f = qnn_functions_of(list[0]);
+    const char *build = "?";
+    if (rt->f.backend_build_id) rt->f.backend_build_id(&build);
+    snprintf(rt->build, sizeof rt->build, "%s", build ? build : "?");
+    if (rt->f.log_create && rt->f.log_create(on_qnn_log, 2, &rt->log)) rt->log = NULL;
+    qnn_rc rc;
+    if ((rc = rt->f.backend_create(rt->log, NULL, &rt->backend))) { snprintf(why, n, "QNN error %d", (int)(rc & 0xffff)); net_runtime_close(rt); return 1; }
+    if ((rc = rt->m->device_create(rt->log, NULL, &rt->device))) { snprintf(why, n, "QNN error %d: is the NPU on?", (int)(rc & 0xffff)); net_runtime_close(rt); return 2; }
+    // The performance vote (nnupd's, which the reference times were taken with)
+    void *infra = NULL;
+    const qnn_htp_infrastructure *hi = NULL;
+    if (!rt->m->device_infrastructure(&infra) && infra) hi = infra;
+    if (hi && hi->type == 0 && hi->perf.create_id && hi->perf.set_power && !hi->perf.create_id(0, 0, &rt->power_id)) {
+        qnn_power dcvs, lat, poll;
+        memset(&dcvs, 0, sizeof dcvs); memset(&lat, 0, sizeof lat); memset(&poll, 0, sizeof poll);
+        dcvs.option = QNN_POWER_DCVS_V3;
+        qnn_dcvs_v3 *v = &dcvs.u.dcvs;
+        v->context = rt->power_id;
+        v->set_dcvs = 1; v->dcvs = 0;
+        v->mode = QNN_POWER_MODE_PERFORMANCE;
+        v->set_sleep_latency = 1; v->sleep_latency = 40;
+        v->set_sleep_disable = 1; v->sleep_disable = 1;
+        v->set_bus = 1; v->bus_min = v->bus_target = v->bus_max = QNN_VCORNER_MAX;
+        v->set_core = 1; v->core_min = v->core_target = v->core_max = QNN_VCORNER_MAX;
+        lat.option = QNN_POWER_RPC_LATENCY; lat.u.value = 100;
+        poll.option = QNN_POWER_RPC_POLLING; poll.u.value = 9999;
+        const void *cfg[] = {&dcvs, &lat, &poll, NULL};
+        rt->power = !hi->perf.set_power(rt->power_id, cfg);
+        if (!rt->power) hi->perf.destroy_id(rt->power_id);
+    }
+    if (!rt->power) { snprintf(why, n, "the NPU refused the performance vote"); net_runtime_close(rt); return 11; }
+    void *rpc = dlopen("libcdsprpc.so", RTLD_NOW);
+    if (rpc) {
+        rt->rpc_alloc = (void *(*)(int, uint32_t, int))dlsym(rpc, "rpcmem_alloc");
+        rt->rpc_free = (void (*)(void *))dlsym(rpc, "rpcmem_free");
+        rt->rpc_to_fd = (int (*)(void *))dlsym(rpc, "rpcmem_to_fd");
+    }
+    if (!rt->rpc_alloc || !rt->rpc_free || !rt->rpc_to_fd) { snprintf(why, n, "no rpcmem in libcdsprpc.so"); net_runtime_close(rt); return 12; }
+    return 0;
+}
+
+typedef struct { const char *dir; char *why; size_t n; int bad; } own_walk;
+static int own_one(struct dl_phdr_info *info, size_t size, void *data)
+{
+    (void)size;
+    own_walk *w = data;
+    const char *base = info->dlpi_name ? strrchr(info->dlpi_name, '/') : NULL;
+    if (!base || strncmp(base + 1, "libQnn", 6)) return 0;
+    char from[PATH_MAX];
+    if (folder_of(info->dlpi_name, from, sizeof from) || strcmp(from, w->dir)) { snprintf(w->why, w->n, "%s", info->dlpi_name); w->bad = 1; return 1; }
+    return 0;
+}
+int net_runtime_own(const net_runtime *rt, char *why, size_t n)
+{
+    own_walk w = {rt->dir, why, n, 0};
+    dl_iterate_phdr(own_one, &w);
+    return w.bad;
+}
+
+void net_runtime_close(net_runtime *rt)
+{
+    const qnn_htp_infrastructure *hi = NULL;
+    void *infra = NULL;
+    if (rt->power && rt->m && !rt->m->device_infrastructure(&infra) && infra) hi = infra;
+    if (hi && hi->perf.destroy_id) hi->perf.destroy_id(rt->power_id);
+    if (rt->device && rt->m) rt->m->device_free(rt->device);
+    if (rt->backend && rt->f.backend_free) rt->f.backend_free(rt->backend);
+    if (rt->log && rt->f.log_free) rt->f.log_free(rt->log);
+    rt->power = 0; rt->device = rt->backend = rt->log = NULL;
+}
+
 int net_encoding = NET_ENC_FILE;
-qnn_handle net_log;
 
 // The dimensions and encodings a tensor points to stay here until the network is freed
 typedef struct {
     uint8_t *wu[NET_NODES];   // the weights as given to QNN, when not the file's own bytes
-    int32_t *bq[NET_NODES];   // the bias, when given with one scale
     uint32_t dims[NET_NODES][4], wdims[NET_NODES][4], bdims[NET_NODES][1], adims[NET_NODES][4];
     qnn_scale_offset wso[NET_NODES][64], bso[NET_NODES][64];
     uint32_t in_dims[4], two[1], pads[2], ones[2], pad[NET_NODES][4];
     char names[NET_NODES][5][NET_NAME + 8];
+    qnn_htp_mem shared[2];
 } keep_t;
 
 static qnn_tensor tensor(const char *name, uint32_t type, uint32_t data_type, uint32_t rank, uint32_t *dims, void *data, uint32_t bytes)
@@ -278,18 +375,44 @@ static void per_axis(qnn_tensor *t, int32_t axis, uint32_t count, const qnn_scal
     t->q.u.axis.axis = axis; t->q.u.axis.n = count; t->q.u.axis.so = so;
 }
 
-#define STEP(where_, call) do { if ((rc = (call))) { where = (where_); goto fail; } } while (0)
-int net_graph_build(net_graph *g, const qnn_functions *f, size_t T, const net_def *d, int h, int w, int read_all, char *why, size_t n)
+// The answer-only network's input and answer: windows of one rpcmem block, registered so that the DSP reads and writes it in place
+static int share(net_graph *g, const net_def *d, char *why, size_t n)
 {
+    const net_runtime *rt = g->rt;
+    keep_t *k = g->keep;
+    const size_t bytes = (size_t)g->h * g->w * NET_IN_CH;
+    g->out_off = (bytes + 4095) & ~(size_t)4095;
+    g->mem_size = (g->out_off + bytes + 4095) & ~(size_t)4095;
+    g->mem = rt->rpc_alloc(25 /* the system heap */, 1 /* the default flags */, (int)g->mem_size);
+    g->fd = g->mem ? rt->rpc_to_fd(g->mem) : -1;
+    if (!g->mem || g->fd < 0) { snprintf(why, n, "rpcmem refused %zu bytes", g->mem_size); return -1; }
+    memset(g->mem, 0, g->mem_size);
+    for (int j = 0; j < 2; j++) {
+        qnn_htp_mem *hm = &k->shared[j];
+        memset(hm, 0, sizeof *hm);
+        hm->type = QNN_HTP_SHARED_BUFFER; hm->size = g->mem_size; hm->fd = g->fd; hm->offset = j ? g->out_off : 0;
+        qnn_mem_descriptor md;
+        memset(&md, 0, sizeof md);
+        md.ndim = 4; md.dims = j ? k->dims[d->out] : k->in_dims; md.data_type = QNN_U8Q; md.mem_type = QNN_MEM_CUSTOM; md.u.custom = hm;
+        const qnn_rc rc = rt->m->mem_register(g->context, &md, 1, j ? &g->hout : &g->hin);
+        if (rc) { snprintf(why, n, "QNN error %d registering the %s", (int)(rc & 0xffff), j ? "answer" : "input"); if (j) g->hout = NULL; else g->hin = NULL; return -1; }
+    }
+    return 0;
+}
+
+#define STEP(where_, call) do { if ((rc = (call))) { where = (where_); goto fail; } } while (0)
+int net_graph_build(net_graph *g, const net_runtime *rt, const net_def *d, int h, int w, int read_all, char *why, size_t n)
+{
+    enum { T = QNN_TENSOR_SIZE_2 };   // (interface 2.41: tensors of version 2's size)
     memset(g, 0, sizeof *g);
-    g->f = *f; g->T = T; g->h = h; g->w = w;
+    g->rt = rt; g->h = h; g->w = w; g->fd = -1;
     keep_t *k = g->keep = calloc(1, sizeof *k);
     if (!k) { snprintf(why, n, "out of memory"); return 99; }
+    const qnn_functions *f = &rt->f;
     qnn_rc rc = 0;
     int where = 0;
     const double t0 = now_ms();
-    STEP(1, f->backend_create(net_log, NULL, &g->backend));
-    STEP(2, f->context_create(g->backend, NULL, NULL, &g->context));
+    STEP(3, f->context_create(rt->backend, rt->device, NULL, &g->context));
     STEP(3, f->graph_create(g->context, "upscale", NULL, &g->graph));
     k->in_dims[0] = 1; k->in_dims[1] = (uint32_t)h; k->in_dims[2] = (uint32_t)w; k->in_dims[3] = NET_IN_CH;
     k->two[0] = 2; k->pads[0] = 2; k->pads[1] = 2; k->ones[0] = k->ones[1] = 1;
@@ -309,32 +432,13 @@ int net_graph_build(net_graph *g, const qnn_functions *f, size_t T, const net_de
         qnn_op op = {.version = 1, .name = nm[4], .package = "qti.aisw", .nin = 1, .in = ins, .nout = 1, .out = outs};
         if (x->kind == 'c') {
             const qnn_scale_offset ein = x->src < 0 ? d->in : d->node[x->src].enc;
-            const int enc = net_encoding, one_w = enc & NET_ENC_W1, one_b = enc & (NET_ENC_W1 | NET_ENC_BIAS1), unsig = enc & (NET_ENC_U8 | NET_ENC_W1);
+            const int unsig = net_encoding & NET_ENC_U8;
             const uint32_t nw = (uint32_t)(x->k * x->k * x->cin * x->ch);
-            float wmax = 0, wmin = 0;
-            for (int o = 0; o < x->ch; o++) {
-                if (x->wscale[o] > wmax) wmax = x->wscale[o];
-                if (x->wscale[o] > 0 && (wmin == 0 || x->wscale[o] < wmin)) wmin = x->wscale[o];
-            }
-            // A bias with one scale: the weights' own scale when they have one (W1), else the finest of theirs, so that its rounding stays
-            // under half a step of the file's own bias in every channel (32 bits leave room; the coarsest if the finest would overflow)
-            float bscale = one_w || wmin == 0 ? wmax : wmin;
-            for (int o = 0; o < x->ch && !one_w; o++)
-                if (fabs((double)x->bias[o] * x->wscale[o] / wmin) > 2147483000.0) bscale = wmax;
-            void *wdata = x->v, *bdata = x->bias;
-            if (unsig || one_w) {   // ([ky][kx][cin][cout]: the output channel varies fastest)
+            void *wdata = x->v;
+            if (unsig) {   // the same numbers, offset by 128
                 if (!(k->wu[i] = malloc(nw))) { snprintf(why, n, "out of memory"); net_graph_free(g); return 99; }
-                for (uint32_t j = 0; j < nw; j++) {
-                    long q = x->v[j];
-                    if (one_w) { q = lrintf((float)q * x->wscale[j % (uint32_t)x->ch] / wmax); q = q < -127 ? -127 : q > 127 ? 127 : q; }
-                    k->wu[i][j] = unsig ? (uint8_t)(q + 128) : (uint8_t)(int8_t)q;
-                }
+                for (uint32_t j = 0; j < nw; j++) k->wu[i][j] = (uint8_t)(x->v[j] + 128);
                 wdata = k->wu[i];
-            }
-            if (one_b) {
-                if (!(k->bq[i] = malloc(4u * (uint32_t)x->ch))) { snprintf(why, n, "out of memory"); net_graph_free(g); return 99; }
-                for (int o = 0; o < x->ch; o++) k->bq[i][o] = (int32_t)llrint((double)x->bias[o] * x->wscale[o] / bscale);
-                bdata = k->bq[i];
             }
             for (int o = 0; o < x->ch; o++) {
                 k->wso[i][o].scale = x->wscale[o]; k->wso[i][o].offset = unsig ? -128 : 0;
@@ -345,16 +449,14 @@ int net_graph_build(net_graph *g, const qnn_functions *f, size_t T, const net_de
             const uint32_t r = (uint32_t)(x->k - 1) / 2;
             for (int j = 0; j < 4; j++) k->pad[i][j] = r;
             qnn_tensor t[4] = {tensor(nm[0], QNN_STATIC, unsig ? QNN_U8Q : QNN_S8Q, 4, k->wdims[i], wdata, nw),
-                               tensor(nm[1], QNN_STATIC, QNN_S32Q, 1, k->bdims[i], bdata, 4u * (uint32_t)x->ch),
+                               tensor(nm[1], QNN_STATIC, QNN_S32Q, 1, k->bdims[i], x->bias, 4u * (uint32_t)x->ch),
                                tensor(nm[2], QNN_STATIC, QNN_U32, 1, k->two, k->ones, 8),
                                tensor(nm[3], QNN_STATIC, QNN_U32, 2, k->pads, k->pad[i], 16)};
-            if (one_w) { t[0].q.u.so.scale = wmax; t[0].q.u.so.offset = unsig ? -128 : 0; }
-            else per_axis(&t[0], 3, (uint32_t)x->ch, k->wso[i]);
-            if (one_b) t[1].q.u.so.scale = ein.scale * bscale;
-            else per_axis(&t[1], 0, (uint32_t)x->ch, k->bso[i]);
+            per_axis(&t[0], 3, (uint32_t)x->ch, k->wso[i]);
+            per_axis(&t[1], 0, (uint32_t)x->ch, k->bso[i]);
             for (int j = 0; j < 4; j++) STEP(5, f->tensor_create_graph(g->graph, &t[j]));
             memcpy(ins + T, &t[0], T); memcpy(ins + 2 * T, &t[1], T);
-            static const char *PNAME[2] = {"stride", "pad_amount"};   // (the 2022 QNN cannot build the layer when dilation and group are given too)
+            static const char *PNAME[2] = {"stride", "pad_amount"};
             for (int j = 0; j < 2; j++) {
                 qnn_param p = {.type = 1, .name = PNAME[j]};
                 memcpy(&p.u.tensor, &t[2 + j], T);
@@ -379,6 +481,7 @@ int net_graph_build(net_graph *g, const qnn_functions *f, size_t T, const net_de
         STEP(7, f->graph_add_node(g->graph, op));
     }
     STEP(8, f->graph_finalize(g->graph, NULL, NULL));
+    if (!read_all && share(g, d, why, n)) { net_graph_free(g); return 12; }
     g->prepare_ms = now_ms() - t0;
     return 0;
 fail:
@@ -390,28 +493,53 @@ fail:
 
 int net_graph_run(net_graph *g, const net_def *d, const uint8_t *in8, uint8_t *const out[NET_NODES])
 {
-    uint8_t ins[sizeof(qnn_tensor)] = {0}, outs[NET_NODES * sizeof(qnn_tensor)] = {0};
-    qnn_tensor t = g->in;
-    t.data = (void *)in8; t.bytes = (uint32_t)((size_t)g->h * g->w * NET_IN_CH);
-    memcpy(ins, &t, g->T);
+    const size_t in_bytes = (size_t)g->h * g->w * NET_IN_CH;
+    qnn_rc rc;
+    if (g->mem) {   // the answer alone, through the shared block
+        if (!out[d->out]) return -1;
+        const size_t out_bytes = (size_t)g->h * g->w * d->node[d->out].ch;
+        const double t0 = now_ms();
+        memcpy(g->mem, in8, in_bytes);
+        const double t1 = now_ms();
+        qnn_tensor ti = g->in, to = g->res[d->out];
+        ti.mem_type = to.mem_type = QNN_TENSOR_MEM_HANDLE;
+        ti.data = g->hin; to.data = g->hout; ti.bytes = to.bytes = 0;
+        rc = g->rt->f.graph_execute(g->graph, &ti, 1, &to, 1, NULL, NULL);
+        const double t2 = now_ms();
+        if (!rc) memcpy(out[d->out], g->mem + g->out_off, out_bytes);
+        const double t3 = now_ms();
+        g->copy_in_ms = t1 - t0; g->exec_ms = t2 - t1; g->copy_out_ms = t3 - t2;
+        return rc ? (int)(rc & 0xffff) ? (int)(rc & 0xffff) : -1 : 0;
+    }
+    qnn_tensor t = g->in, outs[NET_NODES];
+    t.data = (void *)in8; t.bytes = (uint32_t)in_bytes;
     uint32_t no = 0;
     for (int i = 0; i < d->n; i++) {
         if (g->read[i] != 1) continue;
         if (!out[i]) return -1;
-        qnn_tensor r = g->res[i];
-        r.data = out[i]; r.bytes = (uint32_t)((size_t)g->h * g->w * d->node[i].ch);
-        memcpy(outs + (size_t)no++ * g->T, &r, g->T);
+        outs[no] = g->res[i];
+        outs[no].data = out[i]; outs[no].bytes = (uint32_t)((size_t)g->h * g->w * d->node[i].ch);
+        no++;
     }
-    qnn_rc rc = g->f.graph_execute(g->graph, ins, 1, outs, no, NULL, NULL);
+    const double t0 = now_ms();
+    rc = g->rt->f.graph_execute(g->graph, &t, 1, outs, no, NULL, NULL);
+    g->copy_in_ms = g->copy_out_ms = 0; g->exec_ms = now_ms() - t0;
     return rc ? (int)(rc & 0xffff) ? (int)(rc & 0xffff) : -1 : 0;
 }
 
 void net_graph_free(net_graph *g)
 {
-    if (g->context && g->f.context_free) g->f.context_free(g->context, NULL);
-    if (g->backend && g->f.backend_free) g->f.backend_free(g->backend);
+    const net_runtime *rt = g->rt;
+    qnn_handle hs[2];
+    uint32_t nh = 0;
+    if (g->hin) hs[nh++] = g->hin;
+    if (g->hout) hs[nh++] = g->hout;
+    if (rt && nh && rt->m) rt->m->mem_deregister(hs, nh);
+    if (rt && g->context && rt->f.context_free) rt->f.context_free(g->context, NULL);
+    if (rt && g->mem) rt->rpc_free(g->mem);
     keep_t *k = g->keep;
-    for (int i = 0; k && i < NET_NODES; i++) { free(k->wu[i]); free(k->bq[i]); }
+    for (int i = 0; k && i < NET_NODES; i++) free(k->wu[i]);
     free(g->keep);
-    g->keep = g->context = g->backend = g->graph = NULL;
+    g->keep = g->context = g->graph = g->hin = g->hout = NULL;
+    g->mem = NULL; g->fd = -1;
 }

@@ -41,7 +41,7 @@ final class UpRenderer implements GLSurfaceView.Renderer {
 
     // since the last readout
     private int pictures;
-    private double npuMs, npuMax, readMs;
+    private double npuMs, npuMax, readMs, copyMs, helperMs;
     private float psnrNpu = Float.NaN, psnrBilinear = Float.NaN;
 
     UpRenderer(DemoSession session, ByteBuffer mem, String net) {
@@ -132,6 +132,8 @@ final class UpRenderer implements GLSurfaceView.Renderer {
                     pictures++;
                     npuMs += a.f[0];
                     npuMax = Math.max(npuMax, a.f[0]);
+                    copyMs += a.f[3] + a.f[4];
+                    helperMs += a.f[5];
                     if (a.a == 1) {
                         psnrNpu = a.f[1];
                         psnrBilinear = a.f[2];
@@ -229,14 +231,15 @@ final class UpRenderer implements GLSurfaceView.Renderer {
 
     synchronized String readout(double seconds) {
         StringBuilder s = new StringBuilder();
-        s.append(String.format(Locale.ROOT, "%s on the NPU (the Thor's own QNN): %d operations, prepared in %.0f ms%s.%n", title(net), netOps, netPrepareMs,
-                netEncoding == 1 ? ", its 8-bit weights given as unsigned with offset -128 (the same numbers)" : ""));
+        s.append(String.format(Locale.ROOT, "%s on the NPU (Qualcomm's QNN 2.52, carried by the app, performance vote): %d operations, prepared in %.0f ms%s.%n",
+                title(net), netOps, netPrepareMs, netEncoding == 1 ? ", its 8-bit weights given as unsigned with offset -128 (the same numbers)" : ""));
         s.append("960x540 in, 1920x1080 out: the network makes the brightness; the colour is the bilinear picture's.\n");
         if (!netNote.isEmpty()) {
             s.append(netNote).append('\n');
         } else if (pictures > 0) {
-            s.append(String.format(Locale.ROOT, "NPU %.2f ms a picture, longest %.2f; %.0f pictures a second (read-back %.2f ms each).%n",
-                    npuMs / pictures, npuMax, pictures / seconds, readMs / pictures));
+            s.append(String.format(Locale.ROOT, "NPU %.2f ms a picture (QNN's execute), longest %.2f; the helper %.2f ms in all, %.2f of it copying; "
+                    + "%.0f pictures a second (read-back %.2f ms each).%n", npuMs / pictures, npuMax, helperMs / pictures, copyMs / pictures,
+                    pictures / seconds, readMs / pictures));
         } else {
             s.append(netPending ? "Preparing the network.\n" : "Waiting for the NPU.\n");
         }
@@ -244,7 +247,7 @@ final class UpRenderer implements GLSurfaceView.Renderer {
             s.append(String.format(Locale.ROOT, "Brightness against the picture drawn at 1920x1080: the network %.2f dB, bilinear %.2f dB (more is closer).", psnrNpu, psnrBilinear));
         }
         pictures = 0;
-        npuMs = npuMax = readMs = 0;
+        npuMs = npuMax = readMs = copyMs = helperMs = 0;
         return s.toString();
     }
 }

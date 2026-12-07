@@ -260,7 +260,8 @@ final class DemoPage extends LinearLayout {
             placeholder.setText(why != null ? why : kind == DemoLink.FG
                     ? "Start runs the scene and asks the NPU for the motion between its frames. The first start after a new Lossless.dll prepares the "
                             + "engine first (up to a minute)."
-                    : "Start prepares the chosen network on the Thor's own QNN (a few seconds) and runs the scene through it.");
+                    : "Start prepares the chosen network on Qualcomm's QNN runtime, which the app carries (under a second), and runs the scene "
+                            + "through it.");
             placeholder.setVisibility(VISIBLE);
         }
         if (mults != null) {
@@ -313,7 +314,7 @@ final class DemoPage extends LinearLayout {
         host.demoRunning(true);
         setState("Starting", Ui.INFO);
         placeholder.setText(kind == DemoLink.FG ? "Starting the helper and preparing the engine on the NPU..." : "Starting the helper and preparing "
-                + UpRenderer.NETS[net][1] + " on the Thor's QNN...");
+                + UpRenderer.NETS[net][1] + " on Qualcomm's QNN...");
         readout.setVisibility(GONE);
         render();
         session.start();

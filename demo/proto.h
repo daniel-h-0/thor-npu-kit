@@ -8,8 +8,8 @@
 // the pictures; nothing else crosses: no paths, no sizes but the fixed ones below. Its input and output have two banks each, so that the app
 // can fill one while the NPU works on the other: FRAME.c names the bank (0 or 1).
 //   HELLO  a = the demo (1 frame generation, 2 upscale), b = the memory's size; text = the network's id (upscale)
-//          frame generation: the engine of lsfg-hexagon at 1920x1080 with the user's Lossless.dll; upscale: the network <id>.net on the
-//          system's QNN at 960x540. Answer READY (a = the multipliers it can do, as bits 1 << m; c = the network's operations; d = how its
+//          frame generation: the engine of lsfg-hexagon at 1920x1080 with the user's Lossless.dll; upscale: the network <id>.net at 960x540
+//          on Qualcomm's QNN runtime (QAIRT 2.52, carried by the app; never the Thor's own), with nnupd's performance vote. Answer READY (a = the multipliers it can do, as bits 1 << m; c = the network's operations; d = how its
 //          numbers went to QNN, net.h's NET_ENC_*; f[0] = ms to prepare; text = what runs) or FAIL. The app may close the connection or
 //          send BYE while the engine prepares: the helper ends.
 //   NET    text = another network's id (upscale): READY, or FAIL (the helper goes on, with no network until a NET succeeds)
@@ -22,8 +22,9 @@
 //          copying motion out of it (every set but the last), f[6] = the helper's ms from the FRAME to its DONE.
 //          upscale: c = the bank. IN holds the network's input (960x540x4: the brightness, then three zeros); OUT receives its answer
 //          (960x540x4: the four pixels of each 2x2 block, channel = row * 2 + column). a = 1: TRUTH holds the 1920x1080 brightness drawn at
-//          full size, for the scores. DONE: f[0] = ms on the NPU; with a = 1, f[1] and f[2] the brightness PSNR (dB) of the NPU's picture and
-//          of a bilinear doubling against TRUTH.
+//          full size, for the scores. DONE: f[0] = ms of QNN's execute alone (the figure nnupd reports), f[3] = ms copying IN into the
+//          memory the DSP shares, f[4] = ms copying the answer out of it into OUT, f[5] = the helper's ms from the FRAME to its DONE; with
+//          a = 1, f[1] and f[2] the brightness PSNR (dB) of the NPU's picture and of a bilinear doubling against TRUTH.
 //   PING   DONE, nothing else
 //   BYE    the helper ends
 #pragma once

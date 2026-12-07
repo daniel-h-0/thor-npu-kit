@@ -140,7 +140,7 @@ final class Work {
         verify("thor-npu-demo");
         verify("libthorflow_skel.so");
         for (String[] a : BuildInfo.ASSETS) {
-            if (a[0].endsWith(".net")) {
+            if (a[0].endsWith(".net") || a[0].startsWith("libQnn")) {   // (the networks, and Qualcomm's QNN runtime when the app carries it)
                 verify(a[0]);
             }
         }

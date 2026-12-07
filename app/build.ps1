@@ -1,6 +1,9 @@
 #Requires -Version 7.0
 # Offline development build. Always rebuild the native inputs before hashing or signing.
-param([string]$Python = 'python', [string]$Ndk = '')
+# -Qairt <folder of Qualcomm's QAIRT 2.52.0.261104 SDK>: the app carries QNN's runtime, which the Upscaling demo runs on (without it the tab says
+# so). Its AI Stack License (section 1) allows distributing it in object code as part of an application, with its copyright and notice files
+# intact (section 2b): they go into the APK beside it. Nothing of it is in this repository.
+param([string]$Python = 'python', [string]$Ndk = '', [string]$Qairt = '')
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . "$repo\tools\android.ps1"
@@ -15,7 +18,7 @@ if ($LASTEXITCODE) { throw 'Module packing failed' }
 & "$repo\selftest\build.ps1" -Ndk $Ndk -Engine $Engine
 & $Python -X utf8 "$repo\selftest\pack.py" $Dsp
 if ($LASTEXITCODE) { throw 'Self-test packing failed' }
-& "$repo\demo\build.ps1" -Ndk $Ndk -Engine $Engine
+& "$repo\demo\build.ps1" -Ndk $Ndk -Engine $Engine -Qairt $Qairt
 $buildTools = Get-Item -LiteralPath "$sdk\build-tools\35.0.0"
 $platform = Join-Path $sdk 'platforms\android-35\android.jar'
 $aapt2 = Join-Path $buildTools.FullName 'aapt2.exe'
@@ -39,6 +42,23 @@ $files += Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -Filter 
 $files += Get-ChildItem -LiteralPath (Join-Path $repo 'demo\nets') -Filter '*.net'
 # The live demos' helper and the engine's DSP library: binary, so not checked for line ends
 $binary = @((Get-Item -LiteralPath (Join-Path $repo 'demo\out\thor-npu-demo')), (Get-Item -LiteralPath $Dsp))
+# QNN's runtime: the files the Thor workspace's NPU upscaler runs (nnupd, whose times are the reference), checked byte for byte
+$qnn = [ordered]@{
+    'lib\aarch64-android\libQnnHtp.so'              = '1f39073711e87bca212fef7a1d3dc21a5aa18ba4ab60f2750639eff4e6bfbb52'
+    'lib\aarch64-android\libQnnHtpPrepare.so'       = '4687fda3c4aef8793bdcd0d768d06572c6c4184f4b15782be6beec857bfe3cb8'
+    'lib\aarch64-android\libQnnHtpV73Stub.so'       = 'da8cabab7a39987b95f406f91c811a8aeb5bbe7762b34bf2c5194eac3a3a1ea0'
+    'lib\hexagon-v73\unsigned\libQnnHtpV73Skel.so'  = 'e62cfd3e822b8a4ac06350f419912180ac4a3f2d3538e09e62874dfcedb92c44'
+}
+if ($Qairt) {
+    $root = (Resolve-Path -LiteralPath $Qairt).Path
+    foreach ($rel in $qnn.Keys) {
+        $f = Get-Item -LiteralPath (Join-Path $root $rel)
+        if ((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower() -ne $qnn[$rel]) { throw "$rel is not QAIRT 2.52.0.261104's" }
+        $binary += $f
+    }
+    Copy-Item -LiteralPath (Join-Path $root 'LICENSE.pdf') -Destination (Join-Path $assets 'QAIRT-LICENSE.pdf')
+    Copy-Item -LiteralPath (Join-Path $root 'QNN_NOTICE.txt') -Destination (Join-Path $assets 'QAIRT-NOTICE.txt')
+}
 $rows = foreach ($f in @($files) + $binary) {
     if ($f -notin $binary -and (Get-Content -LiteralPath $f.FullName -Raw) -match "`r") { throw "$($f.Name) has Windows line ends" }
     Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $assets $f.Name)
@@ -59,6 +79,8 @@ final class BuildInfo {
     static final String COMMIT = "$commit";
     static final String ENGINE = "$EngineRevision";
     static final String DSP = "$DspSHA256";
+    /** Whether the app carries Qualcomm's QNN runtime (app/build.ps1 -Qairt), which the Upscaling demo runs on. */
+    static final boolean QNN = $(if ($Qairt) { 'true' } else { 'false' });
     static final String[][] ASSETS = {
 $($rows -join "`n")
     };

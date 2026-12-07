@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// thor-npu-demo upscale-check <folder> <network file> [runs]: can this Thor's own QNN run the network, and does it compute it right?
-// As root (the old QNN in the Thor's system needs the view of the chip that selftest/tensor_unit.c gives it). It builds the network for 960x540
-// with every result read back and checks each operation against the reference on the NPU's own inputs (within one level is rounding, more is a
-// fault or a different computation), then the network as the demo uses it (the answer alone): its time, its repeats, and its picture against
-// the 1080p truth, beside a plain bilinear doubling. Prints a report; the last line starts "RESULT".
+// thor-npu-demo upscale-check <runtime folder> <network file> [runs] [encoding]: does Qualcomm's runtime (QAIRT 2.52, in the folder; as root,
+// with LD_LIBRARY_PATH and ADSP_LIBRARY_PATH starting with it, as demo.sh starts the helper) run the network, and compute it right? It builds the
+// network for 960x540 with every result read back and checks each operation against the reference on the NPU's own inputs (within one level is
+// rounding, more is a fault or a different computation), then the network as the demo runs it (the answer alone, through memory the DSP
+// shares): QNN's execute time (the figure the workspace's nnupd reports), the copies around it, its repeats, and its picture against the 1080p
+// truth, beside a plain bilinear doubling. --out <file> writes the answer (960x540x4) for a byte comparison. The last line starts "RESULT".
 #define _GNU_SOURCE
 #include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -40,12 +43,13 @@ void demo_bilinear2x(const uint8_t *y, uint8_t *y2)   // the plain doubling to c
 }
 const char *demo_step(int where)
 {
-    static const char *STEP[] = {"", "starting it", "opening the NPU", "making a network", "describing its input", "describing its numbers",
-                                 "describing a result", "adding an operation", "preparing the network", "running it"};
-    return where > 0 && where < 10 ? STEP[where] : "memory";
+    static const char *STEP[] = {"", "starting QNN", "opening the NPU", "making a network", "describing its input", "describing its numbers",
+                                 "describing a result", "adding an operation", "preparing the network", "running it", "loading Qualcomm's runtime",
+                                 "the performance vote", "sharing memory with the NPU"};
+    return where > 0 && where < 13 ? STEP[where] : "memory";
 }
 
-int upscale_check(const char *folder, const char *file, int runs, int encoding)
+int upscale_check(const char *folder, const char *file, int runs, int encoding, const char *out_file)
 {
     char why[256] = "";
     net_encoding = encoding;
@@ -64,29 +68,22 @@ int upscale_check(const char *folder, const char *file, int runs, int encoding)
     for (size_t i = 0; i < (size_t)W * H; i++) in8[4 * i] = y[i] = scene_luma(small + 3 * i);
     free(big); free(small);
 
-    if (demo_soc_view(folder)) printf("(the chip could not be named for the system's QNN: %s)\n", strerror(errno));
-    qnn_functions f;
-    uint32_t minor = 0;
-    const char *build = "?";
-    if (net_qnn_load(&f, &minor, &build, why, sizeof why)) { printf("RESULT not tested: %s\n", why); return 2; }
-    printf("the system's QNN: interface 2.%u, %s\n", minor, build);
+    net_runtime rt;
+    int where = net_runtime_open(&rt, folder, why, sizeof why);
+    if (where) { printf("RESULT not tested: %s failed (%s)\n", demo_step(where), why); return 2; }
+    printf("Qualcomm's QNN: interface 2.%u, %s, from %s; performance vote in place\n", rt.minor, rt.build, rt.dir);
 
     // 1. every operation, read back, against the reference on the NPU's own inputs
-    size_t T = minor < 14 ? QNN_TENSOR_SIZE_1 : QNN_TENSOR_SIZE_2;
     net_graph g;
-    int where = net_graph_build(&g, &f, T, &d, H, W, 1, why, sizeof why);
-    if (where && where != 99) {
-        size_t other = T == QNN_TENSOR_SIZE_1 ? QNN_TENSOR_SIZE_2 : QNN_TENSOR_SIZE_1;
-        char why2[256];
-        if (!net_graph_build(&g, &f, other, &d, H, W, 1, why2, sizeof why2)) { T = other; where = 0; }
-    }
-    if (where) { printf("RESULT refused: %s failed (%s)\n", demo_step(where), why); return 1; }
+    where = net_graph_build(&g, &rt, &d, H, W, 1, why, sizeof why);
+    if (where) { printf("RESULT refused: %s failed (%s)\n", demo_step(where), why); net_runtime_close(&rt); return 1; }
+    if (net_runtime_own(&rt, why, sizeof why)) { printf("RESULT not tested: a QNN library came from elsewhere: %s\n", why); net_graph_free(&g); net_runtime_close(&rt); return 2; }
     printf("prepared with every result read back in %.0f ms\n", g.prepare_ms);
     uint8_t *got[NET_NODES] = {0};
     for (int i = 0; i < d.n; i++) got[i] = malloc((size_t)W * H * d.node[i].ch);
     int rc = net_graph_run(&g, &d, in8, got);
     net_graph_free(&g);
-    if (rc) { printf("RESULT refused: running it failed (QNN error %d)\n", rc); return 1; }
+    if (rc) { printf("RESULT refused: running it failed (QNN error %d)\n", rc); net_runtime_close(&rt); return 1; }
     int worst = 0, faults = 0;
     float *pre = NULL;
     for (int i = 0; i < d.n; i++) {
@@ -123,26 +120,43 @@ int upscale_check(const char *folder, const char *file, int runs, int encoding)
     free(pre);
 
     // 2. the network as the demo runs it: the answer alone
-    where = net_graph_build(&g, &f, T, &d, H, W, 0, why, sizeof why);
-    if (where) { printf("RESULT refused: the answer-only network: %s failed (%s)\n", demo_step(where), why); return 1; }
+    where = net_graph_build(&g, &rt, &d, H, W, 0, why, sizeof why);
+    if (where) { printf("RESULT refused: the answer-only network: %s failed (%s)\n", demo_step(where), why); net_runtime_close(&rt); return 1; }
     printf("prepared as the demo runs it in %.0f ms\n", g.prepare_ms);
     uint8_t *answer = malloc((size_t)W * H * 4), *first = malloc((size_t)W * H * 4), *outs[NET_NODES] = {0};
     outs[d.out] = answer;
-    double total = 0, longest = 0;
+    double total = 0, longest = 0, whole = 0, copy_in = 0, copy_out = 0;
     int differ = 0;
     if (runs < 2) runs = 2;
     for (int r = 0; r < runs; r++) {
         double t = now_ms();
-        if ((rc = net_graph_run(&g, &d, in8, outs))) { printf("RESULT refused: run %d failed (QNN error %d)\n", r + 1, rc); net_graph_free(&g); return 1; }
+        if ((rc = net_graph_run(&g, &d, in8, outs))) { printf("RESULT refused: run %d failed (QNN error %d)\n", r + 1, rc); net_graph_free(&g); net_runtime_close(&rt); return 1; }
         t = now_ms() - t;
-        if (r) { total += t; if (t > longest) longest = t; }   // (the first run sets the NPU up)
+        if (r) {   // (the first run sets the NPU up)
+            total += g.exec_ms; whole += t; copy_in += g.copy_in_ms; copy_out += g.copy_out_ms;
+            if (g.exec_ms > longest) longest = g.exec_ms;
+        }
         if (!r) memcpy(first, answer, (size_t)W * H * 4);
         else differ += memcmp(first, answer, (size_t)W * H * 4) != 0;
     }
     net_graph_free(&g);
+    net_runtime_close(&rt);
+    if (out_file) {
+        const int fd = open(out_file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        const int ok = fd >= 0 && write(fd, first, (size_t)W * H * 4) == (ssize_t)((size_t)W * H * 4);
+        if (fd >= 0) close(fd);
+        printf("answer %s %s\n", ok ? "written to" : "NOT written to", out_file);
+        char in_file[512];   // the input beside it (<file>.in), for another runner of the same network on the same picture
+        snprintf(in_file, sizeof in_file, "%s.in", out_file);
+        const int fi = open(in_file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        const int ok_in = fi >= 0 && write(fi, in8, (size_t)W * H * 4) == (ssize_t)((size_t)W * H * 4);
+        if (fi >= 0) close(fi);
+        printf("input %s %s\n", ok_in ? "written to" : "NOT written to", in_file);
+    }
     size_t same_as_all = 0;
     for (size_t j = 0; j < (size_t)W * H * 4; j++) same_as_all += abs((int)first[j] - got[d.out][j]) > 1;
-    printf("time: %.2f ms a picture (mean of %d after the first), longest %.2f\n", total / (runs - 1), runs - 1, longest);
+    printf("time: QNN's execute %.2f ms a picture (mean of %d after the first), longest %.2f; copying in %.2f and out %.2f; the whole run %.2f\n",
+           total / (runs - 1), runs - 1, longest, copy_in / (runs - 1), copy_out / (runs - 1), whole / (runs - 1));
     printf("repeats: %s\n", differ ? "SOME ANSWERS DIFFERED" : "every answer the same");
     printf("against the read-back network's answer: %zu values more than one level apart\n", same_as_all);
 
@@ -163,92 +177,4 @@ int upscale_check(const char *folder, const char *file, int runs, int encoding)
     free(answer); free(first); free(ref); free(y2); free(r2); free(b2); free(truth); free(y); free(in8);
     net_free(&d);
     return ok ? 0 : 1;
-}
-
-// ---- thor-npu-demo upscale-probe <folder> <network file>: which way of giving the numbers does this QNN take? Each encoding is built and,
-// if QNN takes it, run once; the answer is compared with the reference (exact encodings only) and with the 1080p truth. QNN's own log is
-// printed for the builds it refuses.
-enum { LOG_LINES = 24, LOG_WIDTH = 220 };
-static char log_ring[LOG_LINES][LOG_WIDTH];
-static int log_count;
-static void on_qnn_log(const char *fmt, uint32_t level, uint64_t time, va_list args)
-{
-    (void)time;
-    char *line = log_ring[log_count++ % LOG_LINES];
-    int k = snprintf(line, LOG_WIDTH, "[%u] ", level);
-    vsnprintf(line + k, (size_t)(LOG_WIDTH - k), fmt, args);
-    for (char *c = line; *c; c++) if (*c == '\n' || *c == '\r') *c = ' ';
-}
-
-int upscale_probe(const char *folder, const char *file)
-{
-    char why[256] = "";
-    net_def d;
-    char *text = demo_read_text(file, 1 << 20);
-    if (!text || !net_parse(text, &d, why, sizeof why)) { printf("PROBE not tested: %s: %s\n", file, text ? why : strerror(errno)); free(text); return 2; }
-    free(text);
-    uint8_t *big = malloc((size_t)SCENE_W * SCENE_H * 3), *small = malloc((size_t)W * H * 3), *truth = malloc((size_t)SCENE_W * SCENE_H);
-    uint8_t *in8 = calloc((size_t)W * H, NET_IN_CH), *ref = malloc((size_t)W * H * 4), *answer = malloc((size_t)W * H * 4), *y2 = malloc((size_t)SCENE_W * SCENE_H);
-    scene_draw(big, 1.5f);
-    scene_half(big, small);
-    for (size_t i = 0; i < (size_t)SCENE_W * SCENE_H; i++) truth[i] = scene_luma(big + 3 * i);
-    for (size_t i = 0; i < (size_t)W * H; i++) in8[4 * i] = scene_luma(small + 3 * i);
-    free(big); free(small);
-    net_ref_all(&d, in8, H, W, ref);
-    net_unpack(ref, H, W, y2);
-    printf("network %s: %d operations; the reference %.2f dB from the 1080p truth\n", d.id, d.n, demo_psnr(y2, truth, (size_t)SCENE_W * SCENE_H));
-
-    if (demo_soc_view(folder)) printf("(the chip could not be named for the system's QNN: %s)\n", strerror(errno));
-    qnn_functions f;
-    uint32_t minor = 0;
-    const char *build = "?";
-    if (net_qnn_load(&f, &minor, &build, why, sizeof why)) { printf("PROBE not tested: %s\n", why); return 2; }
-    printf("the system's QNN: interface 2.%u, %s\n", minor, build);
-    if (!f.log_create || f.log_create(on_qnn_log, 3, &net_log)) { net_log = NULL; printf("(no QNN log)\n"); }
-    static const struct { int enc; const char *what; } V[] = {
-        {NET_ENC_FILE, "signed 8-bit weights, a scale an output channel (the file's own)"},
-        {NET_ENC_U8, "the same numbers as unsigned 8 bits, offset -128 (exact)"},
-        {NET_ENC_BIAS1, "signed weights a scale an output channel (the file's own), the 32-bit bias with one scale, the finest"},
-        {NET_ENC_U8 | NET_ENC_BIAS1, "unsigned weights a scale an output channel, the 32-bit bias with one scale, the finest"},
-        {NET_ENC_W1, "signed weights with one scale, the bias with one scale (requantized)"},
-        {NET_ENC_U8 | NET_ENC_W1, "unsigned weights with one scale, the bias with one scale (requantized: the self-test's form)"},
-    };
-    int taken = 0;
-    for (size_t v = 0; v < sizeof V / sizeof *V; v++) {
-        net_encoding = V[v].enc;
-        log_count = 0;
-        size_t T = minor < 14 ? QNN_TENSOR_SIZE_1 : QNN_TENSOR_SIZE_2;
-        net_graph g;
-        int where = net_graph_build(&g, &f, T, &d, H, W, 0, why, sizeof why);
-        if (where && where != 99) {
-            const size_t other = T == QNN_TENSOR_SIZE_1 ? QNN_TENSOR_SIZE_2 : QNN_TENSOR_SIZE_1;
-            char why2[256];
-            if (!net_graph_build(&g, &f, other, &d, H, W, 0, why2, sizeof why2)) { T = other; where = 0; }
-        }
-        if (where) {
-            printf("encoding %d (%s): REFUSED at %s (%s)\n", V[v].enc, V[v].what, demo_step(where), why);
-            for (int i = log_count > LOG_LINES ? log_count - LOG_LINES : 0; i < log_count; i++) printf("    qnn %s\n", log_ring[i % LOG_LINES]);
-            continue;
-        }
-        uint8_t *outs[NET_NODES] = {0};
-        outs[d.out] = answer;
-        double t = now_ms();
-        int rc = net_graph_run(&g, &d, in8, outs);
-        t = now_ms() - t;
-        double t2 = now_ms();
-        if (!rc) rc = net_graph_run(&g, &d, in8, outs);
-        t2 = now_ms() - t2;
-        net_graph_free(&g);
-        if (rc) { printf("encoding %d (%s): built, but the run failed (QNN error %d)\n", V[v].enc, V[v].what, rc); continue; }
-        taken++;
-        size_t over = 0;
-        for (size_t j = 0; j < (size_t)W * H * 4; j++) over += abs((int)answer[j] - ref[j]) > 1;
-        net_unpack(answer, H, W, y2);
-        printf("encoding %d (%s): TAKEN, prepared in %.0f ms, runs %.2f then %.2f ms, %.2f dB from the truth, %.3f %% of the answer more than one level from the file's reference\n",
-               V[v].enc, V[v].what, g.prepare_ms, t, t2, demo_psnr(y2, truth, (size_t)SCENE_W * SCENE_H), 100. * over / ((double)W * H * 4));
-    }
-    if (net_log && f.log_free) f.log_free(net_log);
-    net_log = NULL;
-    printf("PROBE %s: %d of %zu encodings taken\n", d.id, taken, sizeof V / sizeof *V);
-    return taken ? 0 : 1;
 }
