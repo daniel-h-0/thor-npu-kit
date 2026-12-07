@@ -63,8 +63,9 @@ The upper screen's **Frame generation** and **Upscaling** tabs are [DemoPage](..
 
 One fault, in the readout only: after a change of multiplier while running, the NPU lines said "Waiting for the NPU's first motion" while generated frames kept coming (80 a second at 3×, none shown again). The renderer numbers its jobs from 0 again at each change and kept the last number it had read. 0.4.1 resets it.
 
+**0.4.1's readout fix (as built at 91bf426, 2026-12-07 09:41-09:44Z).** It was installed over 0.4.0 on the same Thor, and the installed APK read back with the built APK's hash. In one frame generation run, started at 3× and switched to 4× while running, the readout showed the NPU lines again at once. At 3×: 120 a second shown, 80 of them generated, none shown again, none not sent, none late; NPU 19.42 ms a game frame (longest 19.74), an answer after 21.0 ms. At 4×: 120 shown, 90 generated, 0, 0 and 0; NPU 27.69 ms (longest 28.12), an answer after 29.5 ms. The other service again had no client.
+
 Not yet tried on hardware:
-- **0.4.1's readout fix.** It is one line in the renderer.
 - **Kept networks under enforcing SELinux.** The run above was permissive only. The Kit's own helper keeps nothing.
 - **The helper beside the other service while that service serves a game.** In the run above it had no client.
 

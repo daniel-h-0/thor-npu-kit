@@ -2,7 +2,7 @@
 
 Use the app to check compatibility, start the processor for this boot and inspect saved test results. The app runs the same packed scripts as Thor settings.
 
-**Development build 0.4.1.** On one rooted Thor 0.3.2 ran all three steps from the factory NPU state: Check, Switch on and Self-test (2026-12-06). 0.4.0 adds two live demos, frame generation and neural upscaling. Both ran in the app on that Thor (0.4.0, 2026-12-07), beside the resident NPU service: frame generation kept up at 2x, 3x and 4x, and both networks ran on the NPU. 0.4.1 fixes the frame generation readout after a change of multiplier. For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
+**Development build 0.4.1.** On one rooted Thor 0.3.2 ran all three steps from the factory NPU state: Check, Switch on and Self-test (2026-12-06). 0.4.0 adds two live demos, frame generation and neural upscaling. Both ran in the app on that Thor (0.4.0, 2026-12-07), beside the resident NPU service: frame generation kept up at 2x, 3x and 4x, and both networks ran on the NPU. 0.4.1 fixes the frame generation readout after a change of multiplier, which it showed on that Thor too. For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
 
 ## Installation
 
