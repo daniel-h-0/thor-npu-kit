@@ -1,6 +1,6 @@
-# Lab log · December 4–6, 2026
+# Lab log · December 4–7, 2026
 
-Historical record of experiments through app 0.3.3. The instructions, limits, file names and proposals below describe the builds of their day. Some references are to private test equipment or workspace scripts. For the current implementation see [Findings](FINDINGS.md) and the [app guide](../app/README.md).
+Historical record of experiments through app 0.6.0. The instructions, limits, file names and proposals below describe the builds of their day. Some references are to private test equipment or workspace scripts. For the current implementation see [Findings](FINDINGS.md) and the [app guide](../app/README.md).
 
 State of 2026-12-05. One Thor was looked at (firmware `Thor_V1.0.0.377_20260206`). It is rooted and has its NPU on by another method. For the unlock's
 test its boot image was put back for one boot to the one from before that change, in which the boot chain switches the NPU off as on any Thor. Everything
@@ -193,9 +193,8 @@ changed. It first ran on a Thor from the app (next section).
 
 ## The app on this Thor (2026-12-05, 23:56Z)
 
-The app (version 0.1.0, placeholder id `thornpu.app`, throwaway key) was put on with `adb install` (workspace
-`tools/thor-npu/unlock-test/install-app.ps1`). It was not started from the PC: the owner opened it. Afterwards the app's folder was read
-as root from the PC (`app-result.ps1`, read-only). The Thor had its NPU switched on already (renamed image, cDSP running), with the resident
+The app (version 0.1.0, placeholder id `thornpu.app`, throwaway key) was put on with `adb install`. It was not started from the PC: the owner opened it. Afterwards the app's folder was read
+as root from the PC (read-only). The Thor had its NPU switched on already (renamed image, cDSP running), with the resident
 frame-generation service running and no game.
 
 - **The state card**: `status.sh` ran as `uid=0`, `u:r:pservice:s0`, SELinux Permissive. The status read was whole (`end=1`).
@@ -219,8 +218,8 @@ App 0.1.1 (installed 01:19Z) puts only IEND's fixed checksum right before decodi
 
 ## Both screens on this Thor (2026-12-06)
 
-App 0.2.0 (both screens, a Settings tab) was installed at 01:57Z, and the owner opened it. Passive captures of both panels (the
-workspace's `scripts/capture_thor_screens.ps1`) showed two layout faults, and a read-only `dumpsys activity top` showed their cause in
+App 0.2.0 (both screens, a Settings tab) was installed at 01:57Z, and the owner opened it. Passive captures of both panels (screenshots over adb,
+with no input) showed two layout faults, and a read-only `dumpsys activity top` showed their cause in
 the view tree:
 
 - The header row's spacer, a plain `View` asked to wrap its content, took all the height it was offered (988 px). That left the results,
@@ -255,6 +254,63 @@ fails it.
   does to it while it is hidden. An install over the open app earlier that morning left no such report, so the cause is not proven.
 
 The Thor's own boot image was put back with a restart afterwards, and the audit of `/data/adb` found nothing to repair.
+
+## The live demos on this Thor (2026-12-06 to 07)
+
+**Measured on one Thor (2026-12-06), helper and engine from a root shell with a C client** (`thor-npu-demo serve-check`, [selfcheck.c](../demo/selfcheck.c); the upscaler's answers and times also with `thor-npu-demo upscale-check` beside the self-test of the DroidDeck work's upscaler (the reference upscaler below), 23:58Z, the Thor cool and nothing else on the NPU; the helper as built at commit 4bce16e). The client sends frames as the app does: one every multiplier's worth of 120 Hz refreshes, none while the last frame on its bank has no answer, for 3 seconds at each multiplier. An answer is due when the first frame generated from it is: multiplier + 1 refreshes after its frame.
+
+| What | Result |
+|---|---|
+| Frame generation, 1080p, full flow | NPU 11.3 ms a game frame at 2× (16.7 ms budget), 19.8 ms at 3× (25), 27.7 ms at 4× (33.3) |
+| The helper at the app's pace | Keeps up at all three: no frame dropped, no answer late. Its own time a frame 12.2, 21.0 and 29.2 ms. An answer 12.3, 20.9 and 28.9 ms after its frame on average (longest 14.9, 24.0 and 31.9), due after 25, 33.3 and 41.7 ms |
+| Before that | The first versions took 19.8 to 40.3 ms a frame, longer than a game frame, and would have fallen behind. Their CPU work ran on whatever core they landed on. The helper now runs on the faster cores with a clock floor, and uses NEON for the halving and the conversion (checked byte for byte against the plain code at every start). Making the six levels and copying them to the engine went from 4.6 to 0.33 ms |
+| Generated frames, the generate step on the CPU from the helper's motion | 33.8 to 34.9 dB against the scene drawn at each timestamp, at every k/m of 2×, 3× and 4×; showing the frame before again: 18.1 to 23.0 dB |
+| Upscaling on QAIRT 2.52 as the app carries it, beside the reference upscaler on the same 540p picture | The same answer byte for byte, both networks, in both orders (4 of 4) |
+| QNN's execute alone for one 540p picture, mean of 49 after the first | FSRCNNX 16-0-4-1 2.25 ms, ArtCNN C4F16 1.68 ms. The reference upscaler's own self-test, which times the same call, in the same minutes: 2.30 and 1.73 ms (mean of 50 with the first; about 2.30 and 1.72 without it). The helper's whole run with its two copies: 2.40 and 1.83 ms |
+| The networks on the NPU against their own reference | Every layer within one level; 41.40 and 45.43 dB against the 1080p truth (the reference 41.39 and 45.38; bilinear 39.95) |
+| The helper through its socket, upscale only (`serve-check`) | Both networks ready in 0.8 s; 2.25 and 1.70 ms a picture |
+| The Thor's own QNN 2.0 (v2.0.1, 2022), which the upscaler does not use (the self-test's tensor test still does) | Refuses the networks' own numbers (error 1000 at the first convolution). With the bias given one scale it takes them but computes the first convolution up to 38 levels off. With one scale a layer (requantized) it runs them at 38.8 and 43.9 dB, in 7.3 and 3.9 ms |
+
+**Kept networks and the 720p set, in an ordinary app (2026-12-07 04:34Z).** DroidDeck's test app ran net.c as of commit 78a9cb3, with every QNN library from the app's own folder. It ran as an ordinary app (untrusted_app) under permissive SELinux. Run 20261207T043454Z made 153 checks and none failed.
+- **First start:** one process prepared and kept both networks at 960×540 and 1280×720 (missing, saved 1).
+- **Second start:** a second process loaded the four kept files, with the same SHA-256, in 7 to 9 ms. `libQnnHtpPrepare.so` was never loaded, by net_loaded and by the process's maps. The first process, the control, did load it.
+- **Answers:** kept answers were byte for byte the freshly prepared ones at both sizes. The 540p ones matched the test bed and the root helper. The 720p ones matched the reference upscaler's, the 720p set's first run on the NPU.
+- **Times:** QNN's execute on a kept network took 1.684 / 2.680 ms for ArtCNN C4F16 and 2.255 / 4.234 ms for FSRCNNX 16-0-4-1, at 540p / 720p. That is within 0.2 % of a freshly prepared one.
+
+**The demos in the app (0.4.0 as built at 78a9cb3, 2026-12-07 09:08-09:24Z).** The app was installed over 0.3.3 on the same Thor and both tabs were run from the upper screen, each for about 20 s, the screen on. The resident LSFG service of another app (another app's NPU frame generation) stayed running throughout. It had no client during the run (its engine closed, its power vote dropped).
+- **The start:** each Start had demo.sh start the helper through AYN's root service with the runtime libraries copied from the APK. The helper pinned itself to cores 3-7 with its clock floor, checked its NEON paths, and ended with exit 0 at each Stop. Its private folder was removed. The root service and the other service kept their processes.
+
+| What | Result |
+|---|---|
+| Frame generation, 1080p, full flow, 120.0 Hz, each multiplier from its own start | Keeps up at all three: every refresh shown (120 a second; 60, 80 and 91 of them generated at 2×, 3× and 4×), no game frame shown again, none not sent, no late refresh |
+| NPU per game frame | 11.21 ms at 2× (longest 11.49, 16.7 ms budget), 19.50 at 3× (19.82, 25), 27.72 at 4× (29.52, 33.3). The helper's own time a frame 12.20, 20.73 and 29.22 ms |
+| An answer after its frame | 12.5, 21.1 and 29.5 ms on average (longest 13.0, 21.9 and 31.6), due after 25, 33.3 and 41.7 ms. The root-shell figures above: 12.3, 20.9 and 28.9 |
+| Upscaling, QNN's execute for one 540p picture | ArtCNN C4F16 1.90 ms (longest 1.97), FSRCNNX 16-0-4-1 2.47 to 2.48 ms (longest 2.57). That is 10 to 13 % above the root-shell figures (1.68 and 2.25), with the app drawing and reading back on the GPU at the same time (7.3 to 7.6 ms a picture). DroidDeck's Neural filter measured 1.91 and 2.48 ms in a game |
+| The helper's whole upscale run, and the pace | 2.60 and 3.10 to 3.21 ms a picture with its copies; 59 pictures a second. The networks were prepared in 831 and 754 ms |
+| Brightness against the scene drawn at 1080p (the scene moves, so each second differs) | ArtCNN 43.98 dB, bilinear 40.37. FSRCNNX 41.56 against 40.54 in one second, 42.27 against 43.36 in another |
+
+One fault, in the readout only: after a change of multiplier while running, the NPU lines said "Waiting for the NPU's first motion" while generated frames kept coming (80 a second at 3×, none shown again). The renderer numbers its jobs from 0 again at each change and kept the last number it had read. 0.4.1 resets it.
+
+**0.4.1's readout fix (as built at 91bf426, 2026-12-07 09:41-09:44Z).** It was installed over 0.4.0 on the same Thor, and the installed APK read back with the built APK's hash. In one frame generation run, started at 3× and switched to 4× after about 40 s, the first look after the switch (16 s later) showed the 4× NPU lines, where 0.4.0 would still have said "Waiting". At 3×: 120 a second shown, 80 of them generated, none shown again, none not sent, none late; NPU 19.42 ms a game frame (longest 19.74), an answer after 21.0 ms. At 4×: 120 shown, 90 generated, 0, 0 and 0; NPU 27.69 ms (longest 28.12), an answer after 29.5 ms. The other service again had no client.
+
+Not yet tried on hardware:
+- **Kept networks under enforcing SELinux.** The run above was permissive only. The Kit's own helper keeps nothing.
+- **The helper beside the other service while that service serves a game.** In the run above it had no client.
+
+## The identity gate on this Thor (2026-12-07)
+
+**0.4.2's identity gate on the Thor (as built at f8d718c, 2026-12-07 11:18-11:29Z).** It was installed over 0.4.1 and the installed APK read back with the built APK's hash; the scripts the app ran had the built hashes. On a Thor the gate let everything through as before. Check 4 read "AYN Thor (AYN)" and answered running ("this Thor's NPU is on already"). Self-test 4, run with no other NPU client, answered as before: the vector unit exact at all three speeds; frame generation 11.2, 19.5 and 27.7 ms a frame at 2×, 3× and 4× (longest 11.5, 20.2 and 28.2), 36.6 dB, the same 25 times out of 25; the tensor unit exact at 8 and 16 channels with its known fault from 24 channels. Off the Thor the gate is tested only offline (`DeviceTest`, `test_app_gate`).
+
+## This device and Check QNN on this Thor (2026-12-07)
+
+**Ask the DSP before the tab (2026-12-03).** A separate test app on this Thor asked indexes 0 to 10 from an ordinary app's process and got every answer, with SELinux enforcing as well as permissive. The device nodes were hidden from it under enforcing (EACCES). A root probe there saw index 11 refused (rc 14).
+
+**0.5.0's tab on the Thor (as built at b69653e, 2026-12-07 11:32-11:35Z).** It was installed over 0.4.2 and the installed APK read back with the built APK's hash. The NPU was on, another NPU client sat idle beside it, and SELinux was permissive. The facts read AYN AYN Thor, QTI QCS8550, kalama and qcom, Android 13 (API 33), soc0 QCS_KALAMAP id 603 revision 2.0, `/dev/fastrpc-cdsp` not there and `/dev/adsprpc-smd` there, and `libcdsprpc.so` listed by the vendor. One tap of Ask the DSP answered within seconds: Hexagon V73 (0x1008c73), code from apps yes, 4 vector contexts of 128 bytes, 8 MiB × 1 of VTCM, matrix unit 0 and 0 as reported, asynchronous FastRPC and status notification yes, domain support 0, 0.65 ms an answer on average, and QNN in this app V73. Indexes 11 and 14 were refused with rc 14. Index 11's refusal took 525 µs, like the DSP's answers (321 to 1703 µs); it is index 11's first from an app's process. Index 14's took 24 µs, as quick as `DOMAIN_SUPPORT` (32 µs), which the library answers itself, so the library may have refused index 14 without asking the DSP. The `:probe` process was gone when looked for afterwards. The probe's own lines are kept as [fixtures/dspinfo-thor.txt](../app/test/fixtures/dspinfo-thor.txt), and `DspInfoTest`'s Thor case is these lines. Not yet tried: Share, the tab under enforcing SELinux, 0.5.1's refusal on another AYN device, and any other device. The app installs on arm64 devices with Android 12 or later only (its native libraries are arm64, its minimum API 31).
+
+**0.6.0 on the Thor (as built at a3d804c, 2026-12-07 12:27-12:35Z).** It was installed over 0.5.0 and the installed APK read back with the built APK's hash. Its native library folder held the APK's five libraries byte for byte, its work folder the APK's files byte for byte, and the three QNN libraries 0.5.0 had copied there were gone. The NPU was on, another NPU client sat idle beside it (no client of its own), and SELinux was permissive.
+- **Demos.** The helper mapped QNN's three ARM libraries only from its private copy, and those matched the APK. Upscaling: FSRCNNX 2.48 ms a picture, ArtCNN 1.90 ms (0.4.0: 2.47 and 1.90). Frame generation in one run, the multiplier changed while running: every refresh shown at 2×, 3× and 4×, none repeated, none late, NPU 11.23, 19.54 and 27.65 ms a game frame (0.4.0: 11.21, 19.50, 27.72). Both helpers ended with exit 0.
+- **Check QNN.** It read 2 of 2 ok. Every layer of both networks was within one level of the reference. QNN 2.52 came from the app's own `lib/arm64`, and its performance vote was in place. QNN's execute took 1.76 ms (ArtCNN) and 2.30 ms (FSRCNNX).
+- **The same answers as root.** The root helper's own `upscale-check` of each network, run from a private copy the way demo.sh makes one, gave the same answer and the same input, byte for byte. Its execute took 1.68 and 2.25 ms, so the app's was about 5 % slower. The cause is not established: neither check pins cores (only the demos' `serve` does), and a separate test app's load test ran 1.68 and 2.25 ms as an ordinary app. The app's prepares were slower too, 1.6 to 2.2 s with every result read back and 4.1 to 4.6 s as the demo runs it, against root's 0.4 to 0.5 s and 0.7 to 0.8 s; both ran in fresh processes. Each figure is from one run.
 
 ## Test plan
 

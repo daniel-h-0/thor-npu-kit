@@ -27,7 +27,7 @@ Install SDK platform 35, build tools 35.0.0 and NDK 28.2.13676358, then run in P
 python -X utf8 -m unittest discover -s tests -v
 ```
 
-The Upscaling demo runs on Qualcomm's QNN runtime, which is not in this repository. To build an app that carries it, give the folder of a locally installed QAIRT 2.52.0.261104 SDK: `./app/build.ps1 -Qairt <SDK folder>`. The build checks four of its libraries byte for byte (`libQnnHtp.so`, `libQnnHtpPrepare.so`, `libQnnHtpV73Stub.so` and the unsigned `libQnnHtpV73Skel.so`), and puts them into the APK with the SDK's `LICENSE.pdf` and `QNN_NOTICE.txt`: the three ARM libraries as the app's native libraries (`lib/arm64-v8a`, extracted at install), the skel, which the DSP loads, as a file the app puts in its work folder. Without `-Qairt` (as in CI) the app builds the same way, and its Upscaling tab says that it carries no runtime.
+The Upscaling demo runs on Qualcomm's QNN runtime, which is not in this repository. To build an app that carries it, give the folder of QAIRT 2.52.0.261104, Qualcomm's AI Runtime SDK, which you download from Qualcomm yourself under its licence (the kit neither fetches nor carries the SDK): `./app/build.ps1 -Qairt <SDK folder>`. The build checks four of its libraries byte for byte (`libQnnHtp.so`, `libQnnHtpPrepare.so`, `libQnnHtpV73Stub.so` and the unsigned `libQnnHtpV73Skel.so`), and puts them into the APK with the SDK's `LICENSE.pdf` and `QNN_NOTICE.txt`: the three ARM libraries as the app's native libraries (`lib/arm64-v8a`, extracted at install), the skel, which the DSP loads, as a file the app puts in its work folder. Without `-Qairt` (as in CI) the app builds the same way, and its Upscaling tab says that it carries no runtime.
 
 The build checks the [engine revision and DSP checksum](../tools/engine.ps1), rebuilds both modules, the native self-test, the live demos' helper and This device's two libraries (`app/native/dspinfo.c` as `lib/arm64-v8a/libthornpu_probe.so`, and `app/native/qnncheck.c` with the helper's `demo/check.c` and `demo/net.c` as `lib/arm64-v8a/libthornpu_qnn.so`), packs all three scripts, runs the Java report, PNG, identity, DSP answer and QNN check tests, and signs and verifies `app/out/thor-npu-<version>.apk` (the manifest's versionName). See the console for the script and APK hashes. The first build generates a local development key in `app/.signing/`. Keep it private and retain it for upgrades. Different keys produce different APKs.
 
@@ -36,9 +36,9 @@ The engine checkout and [v0.1.0 DSP library](https://github.com/daniel-h-0/lsfg-
 ### Individual components
 
 ```powershell
-. ./tools/engine.ps1
+. ./tools/engine.ps1; . ./tools/android.ps1
 Confirm-Engine
-$ndk = Join-Path $env:ANDROID_HOME 'ndk/28.2.13676358'
+$ndk = Join-Path (Resolve-AndroidSdk) 'ndk/28.2.13676358'   # (the SDK as app/build.ps1 finds it)
 ./module/build.ps1 -Ndk $ndk
 python module/pack.py
 ./selftest/build.ps1 -Ndk $ndk -Engine $Engine

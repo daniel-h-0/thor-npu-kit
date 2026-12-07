@@ -1,5 +1,9 @@
 # Off-Thor harmlessness and analytics: audit
 
+**A record of 8a0dc5a (app 0.4.1).** Its proposed changes 1 to 4 are built since (the identity check in every script and in demo.sh, the
+app's gate and This device, apps 0.4.2 to 0.6.1); 5 and 6 are not. For what the source does now, see [Findings](../FINDINGS.md) and the
+[app design](../APP.md).
+
 2026-12-07, offline, the source at 8a0dc5a (app 0.4.1). Nothing was changed and the Thor was not touched. This was written for the owner's
 direction of 2026-12-07 (typed in the Coordinator's session at 09:36Z): "oriented to be harmless to any in all non-Thor devices which
 incidentally run it, and to expose the fullest suite of analytic features we can offer to other compatible QCOM devices, despite only

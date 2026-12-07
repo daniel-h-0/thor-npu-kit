@@ -111,7 +111,7 @@ class Reference(unittest.TestCase):
         return r, (Path(out).read_bytes() if r.returncode == 0 else b"")
 
     def test_flat_picture_comes_back_flat(self):
-        # 40 rows take the 540p set (q540), 608 the 720p set (q720), as nnupd chooses (600 rows or fewer: q540)
+        # 40 rows take the 540p set (q540), 608 the 720p set (q720), as net.c chooses (600 rows or fewer: q540)
         for h, w, due in ((self.H, self.W, "q540"), (608, 24, "q720")):
             for net in NETS:
                 for mode in ([], ["plain"]):
@@ -295,7 +295,7 @@ class Kept(unittest.TestCase):
         self.assertEqual(self.load(FAKE_QNN_INFO="9")[0], "refused")
         for version in ("1", "2", "3"):
             self.assertEqual(self.load(FAKE_QNN_INFO=version)[0], "loaded", version)
-        # nnupd's checks only: the tensors' names and byte counts; another description of the same bytes is only remarked on
+        # the reference upscaler's checks only: the tensors' names and byte counts; another description of the same bytes is only remarked on
         # (and the memory is registered as QNN lists each tensor: the fake runs nothing else)
         word, _, _, _, note = self.load(FAKE_QNN_DESCRIBE="plain")
         self.assertEqual(word, "loaded", note)

@@ -70,7 +70,7 @@ $files += Get-ChildItem -LiteralPath (Join-Path $repo 'demo\nets') -Filter '*.ne
 # The live demos' helper and the engine's DSP library: binary, so not checked for line ends
 $binary = @((Get-Item -LiteralPath (Join-Path $repo 'demo\out\thor-npu-demo')), (Get-Item -LiteralPath $Dsp))
 $native = @()
-# QNN's runtime: the files the Thor workspace's NPU upscaler runs (nnupd, whose times are the reference), checked byte for byte. The three ARM
+# QNN's runtime: QAIRT 2.52.0.261104's files, the ones the reference times were measured with (docs/APP.md), checked byte for byte. The three ARM
 # libraries are the app's native libraries (lib/arm64-v8a, extracted at install, where an app may load code from and no app may write); the
 # helper copies them from there (app\assets\demo.sh). The V73 skel, which the DSP loads, is a file of the work folder as before.
 $qnn = [ordered]@{

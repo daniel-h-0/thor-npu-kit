@@ -7,8 +7,8 @@ All hardware observations here come from **one rooted AYN Thor** running Android
 | Path | What was demonstrated | Boundary |
 |---|---|---|
 | Kernel module in QEMU | Two CPU configurations, six cases each. The module created a device for the expected disabled node and refused incompatible conditions. | No Qualcomm driver or processor execution. |
-| Thor settings, original disabled node | The owner ran packed Check, Switch on and Self-test in order (2026-12-05). The processor started and generated motion. | Check 3 and test 2 at the time. The current scripts ran on hardware through the app (next row). |
-| Kit app, original disabled node | App 0.3.2 ran Check 4 (eligible), Switch on and Self-test 4 in order through the built-in root service (2026-12-06). The processor started; frame generation passed, the tensor unit showed its known fault. Check and Self-test also ran with the processor already running. | The app runs the same packed scripts as the menu, byte for byte. |
+| Thor settings, original disabled node | The owner ran packed Check, Switch on and Self-test in order (2026-12-05). The processor started and generated motion. | Check 3 and test 2 at the time. Check 4 and test 4 ran later through the app (next row). |
+| Kit app, original disabled node | App 0.3.2 ran Check 4 (eligible), Switch on and Self-test 4 in order through the built-in root service (2026-12-06). The processor started; frame generation passed, the tensor unit showed its known fault. Check and Self-test also ran with the processor already running. | The app runs the same packed scripts as the menu, byte for byte. The identity gate (app 0.4.2) also ran on this Thor; 0.6.1's scripts, whose reports are made anew, have not yet. |
 | DroidDeck game integration | LSFG motion ran on the NPU in Skyrim at 2×, 3× and 4×. | Separate host integration and boot configuration. No game session established with this kit’s runtime activation. |
 
 [Original experiment log](LAB.md) · [Compatibility reports](REPORTS.md) · [DroidDeck PR #3674](https://github.com/Droid-Deck/DroidDeck/pull/3674)
@@ -25,7 +25,7 @@ The flag and observed boot behavior explain why the kit targets this node. Other
 
 [Check and activation](../scripts/preflight.sh) separate the device-tree status, the matching remote processor’s state and the kernel checks. Vendor module CRCs are evidence of interface compatibility. The loader makes the final decision. A registered offline processor skips the module-loading checks. An unreadable prerequisite cannot grant eligibility.
 
-[Switch on](../scripts/thor-npu-on.in.sh) waits for Android startup to complete, the vendor loader helper to finish and at least 120 seconds of uptime. The helper waited about 61 seconds on the tested boot. Creating the device too early could let that helper race the kit’s recovery setup.
+[Switch on](../scripts/thor-npu-on.in.sh) refuses while Android is still starting (`sys.boot_completed` not yet 1). Then it waits for the vendor loader helper to finish and for at least 120 seconds of uptime. The helper waited about 61 seconds on the tested boot. Creating the device too early could let that helper race the kit’s recovery setup.
 
 The script records the boot ID under `/data/local/thor-npu`, disables crash-dump mode and verifies both before requesting a module load. The [module](../module/thor_npu.c) requires the expected path, compatible string and exact disabled status. It redirects the in-memory status to `ok`, asks Linux to create the device and restores the pointer on creation failure. After success the module remains resident to keep that pointer valid. The script verifies processor recovery before requesting a start.
 

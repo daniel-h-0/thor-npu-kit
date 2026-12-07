@@ -3,7 +3,7 @@
 // with LD_LIBRARY_PATH and ADSP_LIBRARY_PATH starting with it, as demo.sh starts the helper) run the network, and compute it right? It builds the
 // network for 960x540 with every result read back and checks each operation against the reference on the NPU's own inputs (within one level is
 // rounding, more is a fault or a different computation), then the network as the demo runs it (the answer alone, through memory the DSP
-// shares): QNN's execute time (the figure the workspace's nnupd reports), the copies around it, its repeats, and its picture against the 1080p
+// shares): QNN's execute time alone, the copies around it, its repeats, and its picture against the 1080p
 // truth, beside a plain bilinear doubling. --out <file> writes the answer (960x540x4) for a byte comparison. The last line starts "RESULT".
 #define _GNU_SOURCE
 #include <errno.h>
