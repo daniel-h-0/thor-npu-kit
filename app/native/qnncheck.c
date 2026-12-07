@@ -23,7 +23,8 @@
 #include "net.h"
 
 // The networks the app carries (demo/nets/<id>.net), in the order the check runs them
-static const char *const NETS[] = {"artcnn-c4f16", "fsrcnnx-16-0-4-1"};
+static const char *const NETS[] = {"artcnn-c4f16", "fsrcnnx-16-0-4-1", "sesr-m5", "sesr-m7", "sesr-m11", "quicksrnet-small",
+                                   "quicksrnet-medium", "quicksrnet-large", "quicksrnet-small-guard", "quicksrnet-medium-guard"};
 enum { NETS_N = (int)(sizeof NETS / sizeof NETS[0]), RUNS = 30, TEXT_MAX = 1 << 16, FILE_MAX = 4 << 20 };
 
 char *demo_read_text(const char *path, size_t limit)   // (as demo/main.c, which this library does not carry)

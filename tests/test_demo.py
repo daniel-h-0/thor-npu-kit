@@ -88,6 +88,11 @@ class Protocol(unittest.TestCase):
             self.assertNotIn(b"\r", f.read_bytes(), f.name)
 
 
+def reach(net_file):
+    """How far an output pixel sees, at most: the radii of a network's convolutions summed (no path through it is longer)."""
+    return sum((int(l.split()[3]) - 1) // 2 for l in Path(net_file).read_text(encoding="utf-8").splitlines() if l.startswith("conv "))
+
+
 @unittest.skipUnless(shutil.which("cc") and os.name == "posix", "no C compiler here, or not Linux")   # (net.c needs dlfcn.h)
 class Reference(unittest.TestCase):
     H, W = 40, 40
@@ -111,9 +116,11 @@ class Reference(unittest.TestCase):
         return r, (Path(out).read_bytes() if r.returncode == 0 else b"")
 
     def test_flat_picture_comes_back_flat(self):
-        # 40 rows take the 540p set (q540), 608 the 720p set (q720), as net.c chooses (600 rows or fewer: q540)
-        for h, w, due in ((self.H, self.W, "q540"), (608, 24, "q720")):
-            for net in NETS:
+        # 40 rows (or more) take the 540p set (q540), 608 the 720p set (q720), as net.c chooses (600 rows or fewer: q540). "Away from the
+        # edges" is past the network's reach: its convolutions' radii summed, at least 10 (QuickSRNet Large sees 13 pixels, SESR M11 15).
+        for net in NETS:
+            m = max(10, reach(ROOT / "demo" / "nets" / (net + ".net")))
+            for h, w, due in ((max(self.H, 2 * m + 20), max(self.W, 2 * m + 20), "q540"), (608, max(24, 2 * m + 4), "q720")):
                 for mode in ([], ["plain"]):
                     r, a = self.ref(ROOT / "demo" / "nets" / (net + ".net"), h, w, *mode)
                     name, ops, chosen = r.stdout.split()
@@ -121,11 +128,12 @@ class Reference(unittest.TestCase):
                     self.assertGreater(int(ops), 0)
                     self.assertEqual(len(a), h * w * 4)
                     # away from the edges every pixel computes the same: each of the four sub-pixels exactly flat, the four within a
-                    # few levels of each other (the network's own small phase differences, larger with ordinary rounding) near the input's
-                    phases = [{a[4 * (y * w + x) + c] for y in range(10, h - 10) for x in range(10, w - 10)} for c in range(4)]
+                    # few levels of each other (the network's own small phase differences, larger with ordinary rounding; QuickSRNet S
+                    # and M give 3, the same in both modes, having no PReLU) near the input's
+                    phases = [{a[4 * (y * w + x) + c] for y in range(m, h - m) for x in range(m, w - m)} for c in range(4)]
                     self.assertTrue(all(len(p) == 1 for p in phases), (net, h, mode, phases))
                     levels = [p.pop() for p in phases]
-                    self.assertLessEqual(max(levels) - min(levels), 2 if not mode else 4, (net, h, mode, levels))
+                    self.assertLessEqual(max(levels) - min(levels), 3 if not mode else 4, (net, h, mode, levels))
                     self.assertLessEqual(abs(sum(levels) / 4 - 128), 6, (net, h, mode, levels))
 
     def test_sets_switch_at_601_rows(self):
@@ -135,9 +143,19 @@ class Reference(unittest.TestCase):
 
     def test_shipped_networks_parse_as_before(self):
         # what the parser made of each file before it refused malformed lines (2026-12-07, Kit 6d58954): id, operations, answer, the sets,
-        # and each set's numbers under both encodings as net_kept_hash hashes them. A comment line changed since; no number did.
+        # and each set's numbers under both encodings as net_kept_hash hashes them. A comment line changed since; no number did. The zoo
+        # networks' lines are their first parse here (2026-12-07, the files R&D handed over).
         before = {"artcnn-c4f16": "artcnn-c4f16 8 c6 q540:0 q720:601 12ed0cb4a4bff4e0 9de504897386be49 25f01fb5a844bdea 5b9e133281dd05c3",
-                  "fsrcnnx-16-0-4-1": "fsrcnnx-16-0-4-1 13 c9 q540:0 q720:601 beb60d57c8edbd11 9fc251ece8f7560c 52e9ce98ba20d1ec 105d737ed6d70d19"}
+                  "fsrcnnx-16-0-4-1": "fsrcnnx-16-0-4-1 13 c9 q540:0 q720:601 beb60d57c8edbd11 9fc251ece8f7560c 52e9ce98ba20d1ec 105d737ed6d70d19",
+                  "quicksrnet-large": "quicksrnet-large 15 a15 q540:0 q720:601 8a77b7331b790384 677f05045243fb05 adb3e48716d2c173 d176d32a4177d642",
+                  "quicksrnet-medium-guard": "quicksrnet-medium-guard 7 c7 q540:0 q720:601 7db8a51561e24f68 ae879fe69abc990b 83a13c34c268d8fe 554278a6d9205d89",
+                  "quicksrnet-medium": "quicksrnet-medium 7 c7 q540:0 q720:601 810441311fc6438c c44dff21ca9f712f a28789a962f3c9ca e3e451fc2ed2f9c5",
+                  "quicksrnet-small-guard": "quicksrnet-small-guard 4 c4 q540:0 q720:601 68e4437f65f96cc7 7cec4d10bce4c5f0 f7090fbd5bd57c7d e796e760660fe0c6",
+                  "quicksrnet-small": "quicksrnet-small 4 c4 q540:0 q720:601 425685db792ae85b 730a3279a0fa78cc ed2578a25b2d6099 0a00e6ff292fa502",
+                  "sesr-m11": "sesr-m11 16 a16 q540:0 q720:601 89e1acefafa9a325 716572f46aff8874 d663075c754bddf7 51bcdffdc3349f32",
+                  "sesr-m5": "sesr-m5 10 a10 q540:0 q720:601 3a8a7013764d1a10 cd105bd155da0257 95ab0c27026ed1ad bc7674c4ecf276b6",
+                  "sesr-m7": "sesr-m7 12 a12 q540:0 q720:601 c235a97a08f994c7 9232682cfc8890f0 62122f05494ea519 5229dda28b7f7512"}
+        self.assertEqual(sorted(before), NETS)
         for net, due in before.items():
             r = subprocess.run([self.exe, str(ROOT / "demo" / "nets" / (net + ".net")), "parsed"], capture_output=True, text=True, check=True)
             self.assertEqual(r.stdout.strip(), due, net)

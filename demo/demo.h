@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 char *demo_read_text(const char *path, size_t limit);   // the file as a string, or NULL (errno)
+enum { NET_FILE_MAX = 4 << 20 };   // a network file's size at most (QuickSRNet Large, 64 channels, is 1.2 MB)
 
 #include <stdint.h>
 int upscale_check(const char *folder, const char *file, int runs, int encoding, const char *out_file);   // check.c (encoding: net.h NET_ENC_*)

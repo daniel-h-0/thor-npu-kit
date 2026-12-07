@@ -54,7 +54,7 @@ int upscale_check(const char *folder, const char *file, int runs, int encoding, 
     char why[256] = "";
     net_encoding = encoding;
     net_def d;
-    char *text = demo_read_text(file, 1 << 20);
+    char *text = demo_read_text(file, NET_FILE_MAX);
     if (!text || !net_parse(text, &d, why, sizeof why)) { printf("RESULT not tested: %s: %s\n", file, text ? why : strerror(errno)); free(text); return 2; }
     free(text);
     printf("network %s: %d operations, input 960x540x4, answer 960x540x4 (1920x1080 brightness), encoding %d\n", d.id, d.n, encoding);

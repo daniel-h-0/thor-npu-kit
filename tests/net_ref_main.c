@@ -28,7 +28,7 @@ int main(int n, char **a)
     if (n != 3 && n < 6) return 2;
     char why[256];
     net_def d;
-    char *text = demo_read_text(a[1], 1 << 20);
+    char *text = demo_read_text(a[1], NET_FILE_MAX);
     if (!text || !net_parse(text, &d, why, sizeof why)) { fprintf(stderr, "%s\n", text ? why : "no file"); return 1; }
     free(text);
     if (n == 3) {

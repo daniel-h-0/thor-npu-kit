@@ -425,7 +425,7 @@ static int up_net(demo_state *s, const demo_msg *m)
     if (s->have) { net_graph_free(&s->g); net_free(&s->d); s->have = 0; }   // (whatever follows: no network until a NET succeeds)
     if (!valid_id(m->text)) return fail(s, m->seq, 20, "No such network.");
     snprintf(file, sizeof file, "%s.net", m->text);
-    char *text = demo_read_text(file, 1 << 20);
+    char *text = demo_read_text(file, NET_FILE_MAX);
     if (!text) return fail(s, m->seq, 20, "No network %s.", m->text);
     int ok = net_parse(text, &s->d, why, sizeof why);
     free(text);

@@ -105,7 +105,7 @@ static int load(const char *rt_dir, const char *file, int h, int w, const char *
 {
     char why[512];
     net_def d;
-    char *text = demo_read_text(file, 1 << 20);
+    char *text = demo_read_text(file, NET_FILE_MAX);
     if (!text || !net_parse(text, &d, why, sizeof why)) { printf("parse: %s\n", text ? why : "no file"); free(text); return 1; }
     free(text);
     net_runtime rt;

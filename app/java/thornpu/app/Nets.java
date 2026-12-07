@@ -16,6 +16,14 @@ final class Nets {
     static final Nets[] ALL = {
         new Nets("fsrcnnx-16-0-4-1", "FSRCNNX 16-0-4-1", 16, 0, false),
         new Nets("artcnn-c4f16", "ArtCNN C4F16", 16, 0, false),
+        new Nets("sesr-m5", "SESR M5", 16, 1, false),
+        new Nets("sesr-m7", "SESR M7", 16, 1, false),
+        new Nets("sesr-m11", "SESR M11", 16, 1, false),
+        new Nets("quicksrnet-small", "QuickSRNet S", 32, 2, false),
+        new Nets("quicksrnet-medium", "QuickSRNet M", 32, 2, false),
+        new Nets("quicksrnet-large", "QuickSRNet L", 64, 2, false),
+        new Nets("quicksrnet-small-guard", "QuickSRNet S, guarded", 36, 3, true),
+        new Nets("quicksrnet-medium-guard", "QuickSRNet M, guarded", 36, 3, true),
     };
 
     final String id, name;
