@@ -8,6 +8,9 @@
 # It writes a report and optional picture. Temporary files are removed on normal exit. Nothing is uploaded.
 # The frame generation engine in it is github.com/daniel-h-0/lsfg-hexagon (GPL-3.0-or-later).
 [ "$(id -u)" = 0 ] || { echo "Run this from the Thor's settings: Run script as Root"; exit 1; }
+@IDENTITY@
+# (not an AYN Thor: nothing is written or loaded, not even the lock or a report)
+is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || { echo "ANSWER: not tested: this is not an AYN Thor: nothing was done"; exit 1; }
 mkdir /dev/thor-npu-test 2>/dev/null || exit 1   # (a second tap while the first one is still at work; /dev is empty again after a restart)
 trap 'rmdir /dev/thor-npu-test' EXIT
 here=$(cd "$(dirname "$0")" && pwd); to=""

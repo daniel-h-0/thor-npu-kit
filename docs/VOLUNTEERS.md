@@ -22,6 +22,7 @@ If the report is missing, check the folder, extension, file hash and modificatio
 | `offline` | Android has registered the processor but it is stopped. The kit can attempt a start without loading another module. |
 | `blocked` | A known requirement failed. Read the reason and stop here. |
 | `unknown` | The check could not verify a requirement. Keep the report for review. |
+| `not-thor` | The maker and model aren't AYN's `AYN Thor`. The kit changes nothing on other devices, and its other two scripts refuse there before they write anything. |
 
 **Every result is useful. The volunteer task ends here.**
 

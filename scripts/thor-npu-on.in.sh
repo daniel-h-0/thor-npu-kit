@@ -3,6 +3,9 @@
 # It loads a small module into the running kernel and starts the NPU. Boot partitions are not touched; the module and a note of each start stay in
 # /data/local/thor-npu. A refused start restarts the Thor, so save first.
 [ "$(id -u)" = 0 ] || { echo "Run this from the Thor's settings: Run script as Root"; exit 1; }
+@IDENTITY@
+# (not an AYN Thor: nothing is written, not even the lock or a report; the check says what it finds)
+is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || { echo "NOT ON: this is not an AYN Thor: nothing was done"; exit 1; }
 mkdir /dev/thor-npu-on 2>/dev/null || exit 1   # (a second tap while the first one is still at work; /dev is empty again after a restart)
 trap 'rmdir /dev/thor-npu-on' EXIT
 H=/data/local/thor-npu            # its own folder: the module, and a note of the last start

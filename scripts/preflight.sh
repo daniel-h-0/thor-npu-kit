@@ -1,4 +1,3 @@
-prop() { getprop "$1"; }
 val() { [ -r "$1" ] && tr '\000' ' ' < "$1" | tr '\012' ' ' | sed 's/ *$//'; }
 soc() { val /sys/devices/soc0/$1; }
 # kcrc <function>: the checksum the vendor's own kernel modules carry for it (a 64-byte entry of their __versions section: the checksum, four zero bytes,
@@ -58,15 +57,16 @@ preflight() {
   echo "NPU loader: $ld, start switch $([ -e "$loader/boot" ] && echo present || echo absent)"
   case "$(val /proc/sys/kernel/modules_disabled)" in 0) modules=yes ;; 1) modules=no ;; *) modules=unknown ;; esac
   echo "modules may be loaded: $modules"
-  model=$(prop ro.product.model); kernel=$(uname -r); security=$(getenforce 2>/dev/null)
+  maker=$(prop ro.product.manufacturer); model=$(prop ro.product.model); kernel=$(uname -r); security=$(getenforce 2>/dev/null)
   decide
 }
 
 decide() {
   result=blocked
-  if [ "$ambiguous" = yes ]; then result=unknown; reason="more than one NPU entry or processor was found: this needs a look first"
+  # (first: off the Thor nothing below matters, a running NPU included)
+  if ! is_thor "$maker" "$model"; then result=not-thor; reason="this is not an AYN Thor (${maker:-no maker}, ${model:-no model}): the kit changes nothing here"
+  elif [ "$ambiguous" = yes ]; then result=unknown; reason="more than one NPU entry or processor was found: this needs a look first"
   elif [ "$processor" = running ]; then result=running; reason="this Thor's NPU is on already"
-  elif [ "$model" != "AYN Thor" ]; then reason="this is not an AYN Thor"
   elif [ -z "$node" ]; then reason="no NPU entry was found: the unlock cannot work here"
   elif [ "$compat" != qcom,kalama-cdsp-pas ]; then reason="the NPU entry is not the one the unlock is made for"
   elif [ "$security" = Enforcing ]; then reason="Force SELinux is on in Thor settings: the unlock needs it off"

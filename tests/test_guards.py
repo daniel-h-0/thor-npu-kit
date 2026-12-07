@@ -26,7 +26,7 @@ class Guards(unittest.TestCase):
     def test_verdict_matrix(self):
         common = menu_safe.source("thor-npu-check").split("report() {")[0]
         common = common[common.index("prop()"):]
-        defaults = """ambiguous=no; model='AYN Thor'; kernel=5.15.123-android13-8-g1234
+        defaults = """ambiguous=no; maker=AYN; model='AYN Thor'; kernel=5.15.123-android13-8-g1234
 node=remoteproc-cdsp@32300000; compat=qcom,kalama-cdsp-pas; dt=no; processor=absent
 fw=found; security=Permissive; fits=yes; modules=yes; miss=
 """
@@ -36,7 +36,12 @@ fw=found; security=Permissive; fits=yes; modules=yes; miss=
                                 ("ambiguous=yes", "unknown"), ("security=Enforcing", "blocked"),
                                 ("fits=unknown", "unknown"), ("modules=unknown", "unknown"),
                                 ("fits=no", "blocked"), ("compat=other", "blocked"), ("modules=no", "blocked"),
-                                ("processor=crashed", "unknown"), ("kernel=5.15.0-android13-80", "blocked")]:
+                                ("processor=crashed", "unknown"), ("kernel=5.15.0-android13-80", "blocked"),
+                                # not an AYN Thor: first, whatever else is found (a phone whose NPU runs, another AYN model, an unread
+                                # property, an ambiguous entry)
+                                ("maker=samsung; model=SM-S911B; processor=running", "not-thor"), ("model='AYN Odin2'", "not-thor"),
+                                ("maker=", "not-thor"), ("model=", "not-thor"), ("maker=ayn", "not-thor"),
+                                ("maker=samsung; ambiguous=yes", "not-thor"), ("model='AYN Thor '", "not-thor")]:
             with self.subTest(setup=setup):
                 r = self.shell(common + defaults + setup + '\ndecide\necho "$result"\n')
                 self.assertEqual(r.stdout.strip(), expected, r.stderr)
@@ -49,7 +54,7 @@ fw=found; security=Permissive; fits=yes; modules=yes; miss=
         code = re.sub(r"(?<![\w.])/(?:sys|proc|vendor|vendor_dlkm|data|sdcard)/", r".\g<0>", code)
         code = code.replace("kcrc() {", "unused_crc() {")
         code = """id() { echo 0; }
-getprop() { echo 'AYN Thor'; }
+getprop() { case "$1" in ro.product.manufacturer) echo "${MAKER-AYN}" ;; ro.product.model) echo "${MODEL-AYN Thor}" ;; *) echo 'AYN Thor' ;; esac; }
 uname() { echo 5.15.123-android13-8-gabc; }
 getenforce() { echo Permissive; }
 kcrc() { echo "${e#*:}"; }
@@ -70,16 +75,59 @@ chmod() { :; }
         write("proc/sys/kernel/modules_disabled", "0\n")
         names = ("of_find_node_opts_by_path", "of_find_property", "of_platform_device_create", "_printk")
         write("proc/kallsyms", "".join(f"0 r __ksymtab_{s}\n" for s in names))
-        for state, dt, expected in [("", "no", "eligible"), ("running", "no", "running"), ("offline", "ok", "offline")]:
-            with self.subTest(state=state):
+        for state, dt, expected, who in [("", "no", "eligible", ""), ("running", "no", "running", ""), ("offline", "ok", "offline", ""),
+                                         # the same NPU states, not on a Thor: a phone whose NPU runs, another AYN model
+                                         ("running", "ok", "not-thor", "MAKER=samsung; MODEL=SM-S911B"),
+                                         ("running", "ok", "not-thor", "MODEL='AYN Odin2'")]:
+            with self.subTest(state=state, who=who):
                 if state:
                     write(remote + "name", "32300000.remoteproc-cdsp\n")
                     write(remote + "state", state + "\n")
                     write(node + "status", dt + "\0")
-                r = self.shell(code)
+                r = self.shell((who + "\n" if who else "") + code)
                 self.assertEqual(r.returncode, 0, r)
                 self.assertIn("RESULT: " + expected + "\nANSWER: ", r.stdout)
                 self.assertEqual(r.stdout, (self.d / "thor-npu-check.txt").read_text())
+
+    def packed_run(self, name, maker, model):
+        """The packed script as the launcher runs it, with its Android paths in the disposable folder (the step's /dev lock too) and the
+        maker and model faked; sys.boot_completed reads 0, so a Thor's switch-on stops right after its gate. Returns the run and the files
+        the run left."""
+        code = menu_safe.unwrap(menu_safe.wrap(name, menu_safe.source(name)))
+        code = code.replace('here=$(cd "$(dirname "$0")" && pwd)', 'here=.').replace("/dev/thor-npu-", "./dev/thor-npu-")
+        code = re.sub(r"(?<![\w.])/(?:sys|proc|vendor|vendor_dlkm|data|sdcard)/", r".\g<0>", code)
+        fakes = f"""id() {{ echo 0; }}
+getprop() {{ case "$1" in ro.product.manufacturer) echo '{maker}' ;; ro.product.model) echo '{model}' ;; sys.boot_completed) echo 0 ;; esac; }}
+chown() {{ :; }}
+chmod() {{ :; }}
+insmod() {{ echo loaded > insmod-called; }}
+"""
+        for d in ("dev", "data/local", "data/media/0/Download", "sdcard/Download"):
+            (self.d / d).mkdir(parents=True, exist_ok=True)
+        before = {p for p in self.d.rglob("*")}
+        r = self.shell(fakes + code)
+        return r, sorted(str(p.relative_to(self.d)) for p in self.d.rglob("*") if p not in before)
+
+    def test_switch_on_and_self_test_do_nothing_off_the_thor(self):
+        for name, said in [("thor-npu-on", "NOT ON: this is not an AYN Thor: nothing was done"),
+                           ("thor-npu-test", "ANSWER: not tested: this is not an AYN Thor: nothing was done")]:
+            for maker, model in [("samsung", "SM-S911B"), ("AYN", "AYN Odin2"), ("", ""), ("AYN Thor", "AYN Thor"), ("ayn", "AYN Thor")]:
+                with self.subTest(script=name, maker=maker, model=model):
+                    r, left = self.packed_run(name, maker, model)
+                    self.assertEqual(r.returncode, 1, r)
+                    self.assertEqual(r.stdout.strip(), said, r)   # (the reason itself: an early stop elsewhere would say something else)
+                    self.assertEqual(left, [], "files written off the Thor")
+
+    def test_switch_on_and_self_test_pass_the_identity_on_a_thor(self):
+        # the control: AYN and "AYN Thor" get past the identity check to the steps' own next stops, with their lock and report
+        r, left = self.packed_run("thor-npu-on", "AYN", "AYN Thor")
+        self.assertEqual(r.returncode, 1, r)
+        self.assertIn("NOT ON: Android is still starting", r.stdout)
+        self.assertEqual(left, ["thor-npu-on.txt"])   # (the lock went with the trap)
+        r, left = self.packed_run("thor-npu-test", "AYN", "AYN Thor")
+        self.assertEqual(r.returncode, 1, r)
+        self.assertIn("ANSWER: the NPU is off.", r.stdout)
+        self.assertEqual(left, ["thor-npu-test.txt"])
 
     def test_loader_wait_does_not_match_own_script(self):
         self.assertNotIn("boot_cdsp/boot", menu_safe.source("thor-npu-on"))

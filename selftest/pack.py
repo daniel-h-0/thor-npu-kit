@@ -10,10 +10,10 @@ from pathlib import Path
 
 R = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(R / "tools"))
-from menu_safe import wrap  # noqa: E402
+from menu_safe import source, wrap  # noqa: E402
 
 files = {"thor-npu-test": (R / "selftest/out/thor-npu-test").read_bytes(), "libthorflow_skel.so": Path(sys.argv[1]).read_bytes()}
-text = (R / "scripts/thor-npu-test.in.sh").read_text(encoding="utf-8")
+text = source("thor-npu-test")   # (with the shared identity check)
 assert text.count("@SHA@") == 1 and "\r" not in text
 tar = io.BytesIO()
 with tarfile.open(fileobj=tar, mode="w", format=tarfile.USTAR_FORMAT) as t:

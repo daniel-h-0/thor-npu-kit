@@ -59,6 +59,8 @@ class ReportRow(unittest.TestCase):
     def test_current_result_and_untrusted_content(self):
         modern = ON_ALREADY_CHECK_2.replace("check 2", "check 4").replace("ANSWER:", "cDSP state: offline\nRESULT: offline\nANSWER:")
         self.assertIn("| offline | yes | Permissive | offline |", report_row.row(modern))
+        # a check that ran on another device (since 2026-12-07) is a row too: it says what was found there
+        self.assertIn("| not-thor |", report_row.row(modern.replace("RESULT: offline", "RESULT: not-thor")))
         self.assertNotIn("[", report_row.clean("![img](https://example.org/)"))
         self.assertNotIn("<", report_row.clean("<img src=test>"))
         for text in (modern.split("ANSWER:")[0], modern + "\nRESULT: eligible"):

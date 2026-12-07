@@ -8,6 +8,7 @@ for d in "$here" /data/media/0/Download /sdcard/Download /data/local/tmp; do
 done
 # AYN's root service makes its files readable by root alone: make the answer an ordinary file of its folder, which the Files app can open
 mine() { chmod 664 "$1"; chown "$(stat -c %u:%g "$(dirname "$1")")" "$1"; } 2>/dev/null
+@IDENTITY@
 @PREFLIGHT@
 
 report() {

@@ -40,7 +40,7 @@ def parse(text: str) -> dict:
         required.append("the unlock's module fits this kernel")
     if r["check"] not in ("1", "2", "3"):
         required.extend(["cDSP state", "RESULT"])
-        if r.get("RESULT") not in ("running", "offline", "eligible", "unknown", "blocked"):
+        if r.get("RESULT") not in ("running", "offline", "eligible", "unknown", "blocked", "not-thor"):
             raise ValueError("unknown or missing result")
     if any(not r.get(k) for k in required):
         raise ValueError("incomplete check report")

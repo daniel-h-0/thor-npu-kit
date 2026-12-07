@@ -12,7 +12,7 @@
 
 After runs 01, 03 and 05 the NPU was switched on and the self-test passed, each time the same way the check was started.
 
-**Check** is the report's version. **CRCs** says whether the checksums the module carries for the kernel's interface match those in the vendor's own modules. Checks 1 to 3 gave only a sentence; from check 4 on there is a cDSP state and a RESULT (`eligible`, `offline`, `running`, `blocked` or `unknown`), and only `eligible` or `offline` lets the switch-on go ahead. Count distinct units, not runs.
+**Check** is the report's version. **CRCs** says whether the checksums the module carries for the kernel's interface match those in the vendor's own modules. Checks 1 to 3 gave only a sentence; from check 4 on there is a cDSP state and a RESULT (`eligible`, `offline`, `running`, `blocked`, `unknown` or, since 2026-12-07, `not-thor`), and only `eligible` or `offline` lets the switch-on go ahead. Count distinct units, not runs.
 
 ## Adding reports
 

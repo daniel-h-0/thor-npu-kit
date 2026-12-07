@@ -21,6 +21,8 @@ The flag and observed boot behavior explain why the kit targets this node. Other
 
 ## Activation and failure handling
 
+**Only on an AYN Thor.** Every script first checks AYN's own maker and model properties ([identity.sh](../scripts/identity.sh)): `ro.product.manufacturer` must be `AYN` and `ro.product.model` `AYN Thor`. Anything else, an unread property too, means the check reports `not-thor`, and Switch on and Self-test stop before their lock, report or payload. The chip's own fields (QCS_KALAMAP, soc_id 603) are reported, not required: they are known from one unit only.
+
 [Check and activation](../scripts/preflight.sh) separate the device-tree status, the matching remote processor’s state and the kernel checks. Vendor module CRCs are evidence of interface compatibility. The loader makes the final decision. A registered offline processor skips the module-loading checks. An unreadable prerequisite cannot grant eligibility.
 
 [Switch on](../scripts/thor-npu-on.in.sh) waits for Android startup to complete, the vendor loader helper to finish and at least 120 seconds of uptime. The helper waited about 61 seconds on the tested boot. Creating the device too early could let that helper race the kit’s recovery setup.

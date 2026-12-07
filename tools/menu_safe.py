@@ -29,6 +29,10 @@ NOTE = (
 def source(name: str) -> str:
     scripts = Path(__file__).resolve().parents[1] / "scripts"
     text = (scripts / (name + ".in.sh")).read_text(encoding="utf-8")
+    # every script: the one identity check (AYN's maker and model) before it writes, loads or starts anything
+    if text.count("@IDENTITY@") != 1:
+        raise ValueError("missing shared identity")
+    text = text.replace("@IDENTITY@", (scripts / "identity.sh").read_text(encoding="utf-8").rstrip("\n"))
     if name in ("thor-npu-check", "thor-npu-on"):
         if text.count("@PREFLIGHT@") != 1:
             raise ValueError("missing shared preflight")
