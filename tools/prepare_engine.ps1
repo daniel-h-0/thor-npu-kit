@@ -1,4 +1,5 @@
 #Requires -Version 7.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Explicit network step. Never reset an existing checkout or replace a local library.
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\engine.ps1"

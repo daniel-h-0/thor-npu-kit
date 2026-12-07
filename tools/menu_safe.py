@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Packs a script so that AYN's "Run script as Root" runs it as one script.
 
 That menu (Thor settings, OdinSettings 2.0 of 2026-02-05: RunScriptActivity) does not run the picked file: it reads it into a list of lines and sends

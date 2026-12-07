@@ -53,6 +53,10 @@ public final class LicencesTest {
         check(l.kit.get("version") != null && l.kit.get("commit") != null && l.kit.get("qnn") != null, "the build's version, commit and qnn");
         check(l.kit.get("source").contains("https://github.com/daniel-h-0/thor-npu-kit/tree/v" + l.kit.get("version")), "the source at the tag");
         check(new File(folder, Licences.NOTICE).isFile(), "NOTICE.txt beside it");
+        check(l.kit.get("permission") != null && l.kit.get("permission").contains("section 7"), "the GPL-3 section 7 permission for QNN");
+        for (Licences.Part p : l.parts) {
+            check(p.declared(), p.name + ": a declared licence");
+        }
         for (Licences.Part p : l.parts) {
             for (String t : p.texts) {
                 File f = new File(folder, t);

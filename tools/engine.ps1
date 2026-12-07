@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Shared inputs for the local build and CI. Only prepare_engine.ps1 downloads them.
 $EngineRevision = 'd6e28e43ddacc2d0dcfa675f2ec8d534f4fbde26'
 $DspRelease = 'v0.1.0'

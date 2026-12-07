@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The APK's licence notices, from app/licenses/index: the one list of every file in the APK, its licence, holder, source and changes.
 
   licences.py build <folder> --version V --commit C [--qairt <QAIRT SDK folder>]
@@ -22,7 +23,7 @@ FOLDER = "assets/licenses/"
 OWN = ("index", "NOTICE.txt")          # the two files of FOLDER that the build writes itself
 UNDECLARED = "not yet declared"        # a part whose licence the owner has not chosen yet: it names no text
 FIELDS = {
-    "kit": ("kit", "version", "commit", "qnn", "source", "note"),   # (version, commit and qnn: only in a build's copy)
+    "kit": ("kit", "version", "commit", "qnn", "source", "note", "permission"),   # (version, commit and qnn: only in a build's copy)
     "text": ("text", "sha256", "from"),
     "name": ("name", "files", "when", "licence", "texts", "holder", "source", "changes", "note"),
 }
@@ -140,8 +141,9 @@ def render(inv, version, commit, qnn):
              "this build).", "",
              "kit: " + inv.kit["kit"], "version: " + version, "commit: " + commit, "qnn: " + ("yes" if qnn else "no"),
              "source: " + f(inv.kit["source"])]
-    if inv.kit.get("note"):
-        lines.append("note: " + f(inv.kit["note"]))
+    for k in ("note", "permission"):
+        if inv.kit.get(k):
+            lines.append(f"{k}: " + f(inv.kit[k]))
     for t in inv.texts_for(qnn):
         lines += ["", "text: " + t, "sha256: " + inv.texts[t]["sha256"]]
     for p in parts:
@@ -157,6 +159,8 @@ def render(inv, version, commit, qnn):
                        "its copyright, where its source is and what was changed. The licence texts are beside this file, in the APK's "
                        "assets/licenses folder, and on the app's Licences screen (Settings, About).", 78), "",
          textwrap.fill("Source. " + f(inv.kit["source"]), 78, break_on_hyphens=False, break_long_words=False)]
+    if inv.kit.get("permission"):
+        n += ["", textwrap.fill(f(inv.kit["permission"]), 78, break_on_hyphens=False)]
     if inv.kit.get("note"):
         n += ["", textwrap.fill("Built with. " + f(inv.kit["note"]), 78, break_on_hyphens=False)]
     for k, p in enumerate(parts, 1):

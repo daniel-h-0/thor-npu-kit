@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Shared by the two APK builds. The SDK is on Windows. Java may be on Windows or in WSL.
 function Resolve-AndroidSdk {
     $roots = $env:ANDROID_SDK_ROOT, $env:ANDROID_HOME, "$env:USERPROFILE\AppData\Local\Android\Sdk"

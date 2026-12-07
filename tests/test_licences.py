@@ -15,8 +15,9 @@ sys.path.insert(0, str(R / "tools"))
 import licences  # noqa: E402
 
 BUILD = (R / "app" / "build.ps1").read_text(encoding="utf-8")
-# A part whose licence the owner has not chosen yet (the kit's scripts, 2026-12-07). Choosing it means a licence and its text in the index.
-UNDECLARED_FOR_NOW = {"The menu scripts"}
+# Parts whose licence the owner has not chosen yet (none since 2026-12-07: scripts/ and tools/ are GPL-3.0-or-later). One added here waits
+# for the owner's choice; the choice means a licence and its text in the index.
+UNDECLARED_FOR_NOW = set()
 
 
 def sha(b):
@@ -105,11 +106,13 @@ class Index(unittest.TestCase):
         inv = licences.Inventory.read()
         index, notice = licences.render(inv, "0.7.0", "0123456789ab", True)
         n = notice.decode()
+        flat = " ".join(n.split())   # (the NOTICE wraps its lines at 78)
         for s in ("https://github.com/daniel-h-0/thor-npu-kit/tree/v0.7.0", "commit 0123456789ab",
                   "https://github.com/daniel-h-0/lsfg-hexagon/tree/d6e28e43ddacc2d0dcfa675f2ec8d534f4fbde26",
                   "https://github.com/igv/FSRCNN-TensorFlow", "Qualcomm Technologies, Inc.", "Qualcomm Innovation Center, Inc.",
-                  "Copyright (C) 2017-2021 igv", "Kacper Michajłow", "Terms and Conditions of Use", "requantised to 8 bits"):
-            self.assertIn(s, n)
+                  "Copyright (C) 2017-2021 igv", "Kacper Michajłow", "Terms and Conditions of Use", "requantised to 8 bits",
+                  "section 7", "Qualcomm AI Runtime SDK (QAIRT)", "The Android Open Source Project", "the Thor NPU Kit contributors"):
+            self.assertIn(s, flat)
         self.assertNotIn("@", n.replace("@VERSION", "").replace("@COMMIT", ""), "no placeholder left")
         self.assertEqual(len(re.findall(r"^name: ", index.decode(), re.M)), len(inv.parts))
         self.assertEqual(n.count("\n" + "-" * 78 + "\n"), len(inv.parts))

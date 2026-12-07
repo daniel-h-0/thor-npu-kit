@@ -1,4 +1,5 @@
 #!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Thor NPU test: can this AYN Thor's NPU do frame generation, and is any part of it faulty?
 #
 # The NPU has to be on (thor-npu-on.sh). Put it into the Download folder and run it from the Thor's settings: Run script as Root. It takes about

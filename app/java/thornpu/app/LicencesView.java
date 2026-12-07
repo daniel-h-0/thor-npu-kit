@@ -87,6 +87,11 @@ final class LicencesView extends LinearLayout {
         TextView source = Ui.text(c, "Source. " + l.kit.get("source"), 13, Ui.DIM, false);
         source.setPadding(0, Ui.dp(c, 8), 0, 0);
         top.addView(source);
+        if (l.kit.get("permission") != null) {
+            TextView permission = Ui.text(c, l.kit.get("permission"), 13, Ui.DIM, false);
+            permission.setPadding(0, Ui.dp(c, 8), 0, 0);
+            top.addView(permission);
+        }
         if (l.kit.get("note") != null) {
             TextView note = Ui.text(c, "Built with. " + l.kit.get("note"), 12, Ui.DIM, false);
             note.setPadding(0, Ui.dp(c, 8), 0, 0);

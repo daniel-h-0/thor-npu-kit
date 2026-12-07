@@ -17,9 +17,13 @@ source: The corresponding source of this app's GPL and LGPL parts, with everythi
   FSRCNNX network's original is igv's https://github.com/igv/FSRCNN-TensorFlow (release 1.1).
 note: The app's native code (its two libraries, the demos' helper thor-npu-demo and the self-test inside thor-npu-test.sh) was built with
   the Android NDK 28.2.13676358 (clang 19.0.1). It uses Android's own libc, libm, libdl and libz when it runs and carries no copy of them.
-  The NDK builds into each of those files its small start-up code (crtbegin and crtend, from Android's bionic C library, Copyright (C) The
-  Android Open Source Project, under a BSD licence) and parts of LLVM's compiler-rt (Apache-2.0 WITH LLVM-exception, which asks for no
-  notice in object form).
+  The NDK builds into each of those files its small start-up code (crtbegin and crtend, from Android's bionic C library: a part below,
+  with its BSD licence) and parts of LLVM's compiler-rt (Apache-2.0 WITH LLVM-exception, which asks for no notice in object form).
+permission: Additional permission under GNU GPL version 3 section 7: if you modify the kit's GPL-3.0-or-later parts (the app, the demos'
+  helper, the self-test, the menu scripts and the kit's tools), or any covered work, by linking or combining them with Qualcomm's QNN
+  runtime libraries of the Qualcomm AI Runtime SDK (QAIRT), or a modified version of those libraries, containing parts covered by the
+  terms of Qualcomm's AI Stack License, the licensors of those parts grant you additional permission to convey the resulting work. The
+  kernel module (GPL-2.0-only) is not covered by this permission.
 
 text: GPL-3.0.txt
 sha256: 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
@@ -41,6 +45,10 @@ text: aimet-model-zoo-BSD-3-Clause.txt
 sha256: 3d7f7841688ba4c69892be4df5dd7a2c114d3ac8b2113953a6e3a35d7f86c657
 from: LICENSES/aimet-model-zoo-BSD-3-Clause.txt
 
+text: android-bionic-crt.txt
+sha256: 4bf7a2ffb3faadca986e29c2196f257a39a965a18d32a536ec2d9123f95d61b4
+from: LICENSES/android-bionic-crt.txt
+
 text: QAIRT-LICENSE.pdf
 sha256: ec1dccfdcba5c6e64126e84199b8362bf4999107bfa567ebe831dbb4c461692b
 from: qairt:LICENSE.pdf
@@ -60,8 +68,8 @@ changes: none: the kit's own work
 
 name: The menu scripts
 files: assets/thor-npu-check.sh assets/thor-npu-on.sh assets/thor-npu-test.sh assets/demo.sh
-licence: not yet declared
-texts:
+licence: GPL-3.0-or-later
+texts: GPL-3.0.txt
 holder: the Thor NPU Kit contributors
 source: the repository's scripts folder, packed by tools/menu_safe.py, module/pack.py and selftest/pack.py; demo.sh carries the identity
   check of scripts/identity.sh
@@ -107,6 +115,15 @@ holder: the lsfg-hexagon contributors
 source: lsfg-hexagon at revision d6e28e43ddacc2d0dcfa675f2ec8d534f4fbde26, built by its build_dsp.sh with Clang 18 and LLD 18 (no vendor
   SDK)
 changes: none: its release v0.1.0's file byte for byte (sha256 3c8bbbba9f7b45f1ff5fc7bca86ac357f147e01666c40c478062b329b76d5162)
+
+name: Android's bionic start-up code (crtbegin and crtend), in every native file
+files: lib/arm64-v8a/libthornpu_probe.so lib/arm64-v8a/libthornpu_qnn.so assets/thor-npu-demo assets/thor-npu-test.sh
+licence: BSD-2-Clause
+texts: android-bionic-crt.txt
+holder: Copyright (C) 2008-2013 The Android Open Source Project
+source: https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/arch-common/bionic (crtbegin.c, crtbegin_so.c, crtend.S,
+  crtend_so.S), as the Android NDK 28.2.13676358 builds them
+changes: none: linked in by the NDK
 
 name: Qualcomm's QNN runtime (QAIRT 2.52.0.261104)
 files: lib/arm64-v8a/libQnnHtp.so lib/arm64-v8a/libQnnHtpPrepare.so lib/arm64-v8a/libQnnHtpV73Stub.so assets/libQnnHtpV73Skel.so

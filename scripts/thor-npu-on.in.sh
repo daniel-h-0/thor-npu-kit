@@ -1,4 +1,5 @@
 #!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Thor NPU on: switches this AYN Thor's NPU on until the next restart. Run only the packed file (dist/), from Thor settings > Run script as Root.
 # It loads a small module into the running kernel and starts the NPU. Boot partitions are not touched; the module and a note of each start stay in
 # /data/local/thor-npu. A refused start restarts the Thor, so save first.

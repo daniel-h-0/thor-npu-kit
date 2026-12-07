@@ -1,4 +1,5 @@
 #!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Thor NPU check. Use the packed dist file for the settings menu. This check replaces thor-npu-check.txt and never starts the cDSP.
 VERSION=4
 [ "$(id -u)" = 0 ] || { echo "Run the packed check from Thor settings"; exit 1; }

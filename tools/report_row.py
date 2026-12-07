@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """One row of docs/REPORTS.md from an owner's thor-npu-check.txt (the check's own report, sent back by a volunteer), or from the one line
 the check prints off a Thor (since app 0.6.1 it writes no report there).
 
