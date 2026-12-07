@@ -1,6 +1,6 @@
 # App architecture
 
-For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.6.1 source.
+For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.7.0 source.
 
 ## From a tap to a report
 
@@ -52,4 +52,4 @@ The [probe](../app/probe/README.md) established service access on the test firmw
 
 Since 0.4.2 every step and the demos' start check the device first. On the Thor that gate let everything through as before ([lab log](LAB.md#the-identity-gate-on-this-thor-2026-12-07)); off the Thor it is tested offline only (`DeviceTest`, [test_app_gate](../tests/test_app_gate.py), [test_guards](../tests/test_guards.py)).
 
-Not yet tried on hardware: interrupted runs, the single-screen fallback on a one-screen layout, the exported scripts run from Download, and 0.6.1's scripts, whose reports are made anew. Nothing starts automatically at boot.
+Not yet tried on hardware: interrupted runs, the single-screen fallback on a one-screen layout, the exported scripts run from Download, and the scripts since 0.6.1 (first carried by an installed app in 0.7.0), whose reports are made anew. Nothing starts automatically at boot.
