@@ -1,5 +1,5 @@
 // For tests/test_demo_net.py: demo/net.c's reference on a PC.
-//   net_ref <network file> <h> <w> <in8 file, h x w x 4> <answer file> [plain]
+//   net_ref <network file> <h> <w> <in8 file, h x w x 4> <answer file> [plain]     prints the network's id, operations and set for h
 // plain: every PReLU on its rounded 8-bit input (an ordinary 8-bit network); else a PReLU right after a convolution on that convolution's real
 // result, as the NPU computes it (net_ref_all).
 #include <stdio.h>
@@ -47,7 +47,7 @@ int main(int n, char **a)
     f = fopen(a[5], "wb");
     if (!f || fwrite(answer, 1, m * 4, f) != m * 4) return 1;
     fclose(f);
-    printf("%s %d\n", d.id, d.n);
+    printf("%s %d %s\n", d.id, d.n, d.set_name[net_set_for(&d, h)][0] ? d.set_name[net_set_for(&d, h)] : "-");
     net_free(&d);
     return 0;
 }

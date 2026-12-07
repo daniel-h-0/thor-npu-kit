@@ -3,16 +3,29 @@
 #define _GNU_SOURCE
 #include "net.h"
 
+#include <dirent.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <link.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 static double now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6; }
+// A note into a buffer of its own size, cut short if it must be (a note is for a person)
+__attribute__((format(printf, 3, 4))) static void put(char *dst, size_t n, const char *fmt, ...)
+{
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(dst, n, fmt, a);
+    va_end(a);
+}
 
 // ---- the file
 
@@ -29,7 +42,8 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
 {
     memset(d, 0, sizeof *d);
     d->out = -2;
-    int ok = 1;
+    d->sets = 1;
+    int ok = 1, cur = 0, numbers0 = 0;   // the set the act and b lines go to; whether the first set has any yet
     for (int pass = 0; pass < 2 && ok; pass++) {
         const char *p = text;
         for (int line = 1; *p && ok; line++) {
@@ -72,13 +86,28 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
                 goto next;
             }
             // the numbers
+            if (!strcmp(op, "ranges")) {
+                const char *r = strtok_r(NULL, " \t\r", &save);
+                char *end = NULL;
+                const long rows = r ? strtol(r, &end, 10) : -1;
+                if (!r || *end || rows < 0 || rows > 1 << 16 || strtok_r(NULL, " \t\r", &save)) BAD("line %d: ranges %s: one number of rows", line, name);
+                if (rows == 0 && cur == 0 && !numbers0 && !d->set_name[0][0]) { snprintf(d->set_name[0], sizeof d->set_name[0], "%s", name); goto next; }
+                if (d->sets == NET_SETS) BAD("line %d: ranges %s: more than %d sets", line, name, NET_SETS);
+                if (rows <= d->set_rows[cur]) BAD("line %d: ranges %s: %ld rows, not more than the set before", line, name, rows);
+                cur = d->sets++;
+                d->set_rows[cur] = (int)rows;
+                snprintf(d->set_name[cur], sizeof d->set_name[cur], "%s", name);
+                goto next;
+            }
             int i = find(d, name);
             if (!strcmp(op, "act")) {
                 const char *s = strtok_r(NULL, " \t\r", &save), *o = strtok_r(NULL, " \t\r", &save);
                 if (i == -2 || !s || !o) BAD("line %d: act %s: no such tensor, or no scale and offset", line, name);
-                qnn_scale_offset *enc = i < 0 ? &d->in : &d->node[i].enc;
+                qnn_scale_offset *enc = i < 0 ? &d->in[cur] : &d->node[i].enc[cur];
+                if (enc->scale > 0) BAD("line %d: act %s twice in a set", line, name);
                 enc->scale = strtof(s, NULL); enc->offset = (int32_t)strtol(o, NULL, 10);
                 if (!(enc->scale > 0) || enc->offset > 0 || enc->offset < -255) BAD("line %d: act %s: a scale above 0 and an offset of 0 to -255", line, name);
+                numbers0 |= cur == 0;
                 goto next;
             }
             if (strcmp(op, "w") && strcmp(op, "v") && strcmp(op, "b") && strcmp(op, "alpha")) {
@@ -86,6 +115,7 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
                 goto next;
             }
             if (i < 0) BAD("line %d: %s %s: no such operation", line, op, name);
+            if (cur > 0 && strcmp(op, "b")) BAD("line %d: %s %s: a later set has act and b lines only", line, op, name);
             net_node *x = &d->node[i];
             if (op[0] == 'a') {
                 if (x->kind != 'p' || x->alpha) BAD("line %d: alpha %s: not a PReLU, or twice", line, name);
@@ -121,13 +151,14 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
                     x->v[c] = (int8_t)b;
                 }
             } else {
-                if (x->bias) BAD("line %d: b %s twice", line, name);
-                x->bias = malloc(sizeof(int32_t) * (size_t)x->ch);
+                if (x->bias[cur]) BAD("line %d: b %s twice in a set", line, name);
+                int32_t *b = x->bias[cur] = malloc(sizeof(int32_t) * (size_t)x->ch);
                 for (int c = 0; c < x->ch; c++) {
                     const char *v = strtok_r(NULL, " \t\r", &save);
                     if (!v) BAD("line %d: b %s: %d values", line, name, x->ch);
-                    x->bias[c] = (int32_t)strtol(v, NULL, 10);
+                    b[c] = (int32_t)strtol(v, NULL, 10);
                 }
+                numbers0 |= cur == 0;
             }
             if (strtok_r(NULL, " \t\r", &save)) BAD("line %d: %s %s: too many values", line, op, name);
         next:
@@ -136,11 +167,14 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
     }
     if (!ok) { net_free(d); return 0; }
     if (!d->id[0] || d->n == 0 || d->out < 0) { snprintf(why, n, "no id, no operation or no out"); net_free(d); return 0; }
-    if (!(d->in.scale > 0)) { snprintf(why, n, "no act for in8"); net_free(d); return 0; }
-    for (int i = 0; i < d->n; i++) {
-        const net_node *x = &d->node[i];
-        if (!(x->enc.scale > 0) || (x->kind == 'c' && (!x->wscale || !x->v || !x->bias)) || (x->kind == 'p' && !x->alpha)) {
-            snprintf(why, n, "%s has not all its numbers", x->name); net_free(d); return 0;
+    for (int s = 0; s < d->sets; s++) {
+        const char *in_set = d->sets > 1 ? " in the set " : "", *set = d->sets > 1 ? d->set_name[s] : "";
+        if (!(d->in[s].scale > 0)) { snprintf(why, n, "no act for in8%s%s", in_set, set); net_free(d); return 0; }
+        for (int i = 0; i < d->n; i++) {
+            const net_node *x = &d->node[i];
+            if (!(x->enc[s].scale > 0) || (x->kind == 'c' && (!x->wscale || !x->v || !x->bias[s])) || (x->kind == 'p' && !x->alpha)) {
+                snprintf(why, n, "%s has not all its numbers%s%s", x->name, in_set, set); net_free(d); return 0;
+            }
         }
     }
     if (d->node[d->out].ch != NET_OUT_CH) { snprintf(why, n, "the answer has %d channels, not 4", d->node[d->out].ch); net_free(d); return 0; }
@@ -150,8 +184,18 @@ int net_parse(const char *text, net_def *d, char *why, size_t n)
 
 void net_free(net_def *d)
 {
-    for (int i = 0; i < NET_NODES; i++) { free(d->node[i].wscale); free(d->node[i].v); free(d->node[i].bias); free(d->node[i].alpha); }
+    for (int i = 0; i < NET_NODES; i++) {
+        free(d->node[i].wscale); free(d->node[i].v); free(d->node[i].alpha);
+        for (int s = 0; s < NET_SETS; s++) free(d->node[i].bias[s]);
+    }
     memset(d, 0, sizeof *d);
+}
+
+int net_set_for(const net_def *d, int h)
+{
+    int s = 0;
+    while (s + 1 < d->sets && h >= d->set_rows[s + 1]) s++;
+    return s;
 }
 
 // ---- the reference
@@ -162,13 +206,13 @@ static uint8_t code_of(qnn_scale_offset e, float y)
     float q = rintf(y / e.scale) - (float)e.offset;
     return (uint8_t)(q < 0.f ? 0.f : q > 255.f ? 255.f : q);
 }
-static void conv_real(const net_node *c, qnn_scale_offset ein, const uint8_t *in, int h, int w, float *real)
+static void conv_real(const net_node *c, const int32_t *bias, qnn_scale_offset ein, const uint8_t *in, int h, int w, float *real)
 {
     const int k = c->k, r = (k - 1) / 2, ci = c->cin, co = c->ch;
     int32_t acc[64];
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
-            for (int o = 0; o < co; o++) acc[o] = c->bias[o];
+            for (int o = 0; o < co; o++) acc[o] = bias[o];
             for (int ky = 0; ky < k; ky++) {
                 const int sy = y + ky - r;
                 if (sy < 0 || sy >= h) continue;
@@ -192,12 +236,13 @@ static void conv_real(const net_node *c, qnn_scale_offset ein, const uint8_t *in
 void net_ref(const net_def *d, int i, const uint8_t *const in[2], const float *pre, int h, int w, uint8_t *out, float *real)
 {
     const net_node *x = &d->node[i];
+    const int s = net_set_for(d, h);
     const size_t m = (size_t)h * w * x->ch;
     float *y = real ? real : malloc(m * sizeof(float));
-    const qnn_scale_offset ea = x->src < 0 ? d->in : d->node[x->src].enc;
-    if (x->kind == 'c') conv_real(x, ea, in[0], h, w, y);
+    const qnn_scale_offset ea = x->src < 0 ? d->in[s] : d->node[x->src].enc[s];
+    if (x->kind == 'c') conv_real(x, x->bias[s], ea, in[0], h, w, y);
     else if (x->kind == 'a') {
-        const qnn_scale_offset eb = x->src2 < 0 ? d->in : d->node[x->src2].enc;
+        const qnn_scale_offset eb = x->src2 < 0 ? d->in[s] : d->node[x->src2].enc[s];
         for (size_t j = 0; j < m; j++) y[j] = real_of(ea, in[0][j]) + real_of(eb, in[1][j]);
     } else {
         float slope[64];
@@ -207,7 +252,7 @@ void net_ref(const net_def *d, int i, const uint8_t *const in[2], const float *p
             y[j] = v >= 0.f ? v : slope[j % (size_t)x->ch] * v;
         }
     }
-    for (size_t j = 0; j < m; j++) out[j] = code_of(x->enc, y[j]);
+    for (size_t j = 0; j < m; j++) out[j] = code_of(x->enc[s], y[j]);
     if (!real) free(y);
 }
 void net_ref_all(const net_def *d, const uint8_t *in8, int h, int w, uint8_t *answer)
@@ -337,6 +382,16 @@ int net_runtime_own(const net_runtime *rt, char *why, size_t n)
     return w.bad;
 }
 
+typedef struct { const char *file; int found; } loaded_walk;
+static int loaded_one(struct dl_phdr_info *info, size_t size, void *data)
+{
+    (void)size;
+    loaded_walk *w = data;
+    const char *base = info->dlpi_name ? strrchr(info->dlpi_name, '/') : NULL;
+    base = base ? base + 1 : info->dlpi_name;
+    return (w->found = base && !strcmp(base, w->file));
+}
+
 void net_runtime_close(net_runtime *rt)
 {
     const qnn_htp_infrastructure *hi = NULL;
@@ -359,7 +414,11 @@ typedef struct {
     uint32_t in_dims[4], two[1], pads[2], ones[2], pad[NET_NODES][4];
     char names[NET_NODES][5][NET_NAME + 8];
     qnn_htp_mem shared[2];
+    void *payload;           // a kept network: its binary form, and QNN's System context that read it (while the network is in use)
+    qnn_handle sys_context;
 } keep_t;
+
+static const char GRAPH[] = "upscale";   // the network's one graph
 
 static qnn_tensor tensor(const char *name, uint32_t type, uint32_t data_type, uint32_t rank, uint32_t *dims, void *data, uint32_t bytes)
 {
@@ -400,24 +459,47 @@ static int share(net_graph *g, const net_def *d, char *why, size_t n)
     return 0;
 }
 
+// A kept network for the next time: QNN's binary form of the finalized context, written to path
+static void keep_binary(const net_graph *g, const char *path, uint64_t hash, int *saved, char *note, size_t n)
+{
+    const net_runtime *rt = g->rt;
+    qnn_context_binary_size_fn size_of = NULL;
+    qnn_context_binary_fn binary = NULL;
+    memcpy(&size_of, &rt->f.context_binary_size, sizeof size_of);
+    memcpy(&binary, &rt->f.context_binary, sizeof binary);
+    uint64_t size = 0, written = 0;
+    qnn_rc rc;
+    if (!size_of || !binary) { put(note, n, "this QNN gives no binary form: not kept"); return; }
+    if ((rc = size_of(g->context, &size)) || !size || size > (uint64_t)1 << 30) { put(note, n, "QNN gave no binary form's size (error %d): not kept", (int)(rc & 0xffff)); return; }
+    void *buf = malloc((size_t)size);
+    if (!buf) { put(note, n, "out of memory for %llu bytes: not kept", (unsigned long long)size); return; }
+    if ((rc = binary(g->context, buf, size, &written)) || !written || written > size)
+        put(note, n, "QNN gave no binary form (error %d): not kept", (int)(rc & 0xffff));
+    else *saved = !net_kept_write(path, rt->build, hash, g->h, g->w, net_encoding, buf, (size_t)written, note, n);
+    free(buf);
+}
+
 #define STEP(where_, call) do { if ((rc = (call))) { where = (where_); goto fail; } } while (0)
-int net_graph_build(net_graph *g, const net_runtime *rt, const net_def *d, int h, int w, int read_all, char *why, size_t n)
+// The network built and prepared; keep_path: kept there too, after its finalize and before its memory is shared (nnupd's order)
+static int build(net_graph *g, const net_runtime *rt, const net_def *d, int h, int w, int read_all, const char *keep_path, uint64_t hash,
+                 int *saved, char *keep_note, size_t kn, char *why, size_t n)
 {
     enum { T = QNN_TENSOR_SIZE_2 };   // (interface 2.41: tensors of version 2's size)
     memset(g, 0, sizeof *g);
     g->rt = rt; g->h = h; g->w = w; g->fd = -1;
+    const int s = g->set = net_set_for(d, h);
     keep_t *k = g->keep = calloc(1, sizeof *k);
-    if (!k) { snprintf(why, n, "out of memory"); return 99; }
+    if (!k) { put(why, n, "out of memory"); return 99; }
     const qnn_functions *f = &rt->f;
     qnn_rc rc = 0;
     int where = 0;
     const double t0 = now_ms();
     STEP(3, f->context_create(rt->backend, rt->device, NULL, &g->context));
-    STEP(3, f->graph_create(g->context, "upscale", NULL, &g->graph));
+    STEP(3, f->graph_create(g->context, GRAPH, NULL, &g->graph));
     k->in_dims[0] = 1; k->in_dims[1] = (uint32_t)h; k->in_dims[2] = (uint32_t)w; k->in_dims[3] = NET_IN_CH;
     k->two[0] = 2; k->pads[0] = 2; k->pads[1] = 2; k->ones[0] = k->ones[1] = 1;
     g->in = tensor("in8", QNN_APP_WRITE, QNN_U8Q, 4, k->in_dims, NULL, 0);
-    g->in.q.u.so = d->in;
+    g->in.q.u.so = d->in[s];
     STEP(4, f->tensor_create_graph(g->graph, &g->in));
     for (int i = 0; i < d->n; i++) {
         const net_node *x = &d->node[i];
@@ -431,12 +513,12 @@ int net_graph_build(net_graph *g, const net_runtime *rt, const net_def *d, int h
         memcpy(ins, x->src < 0 ? &g->in : &g->res[x->src], T);
         qnn_op op = {.version = 1, .name = nm[4], .package = "qti.aisw", .nin = 1, .in = ins, .nout = 1, .out = outs};
         if (x->kind == 'c') {
-            const qnn_scale_offset ein = x->src < 0 ? d->in : d->node[x->src].enc;
+            const qnn_scale_offset ein = x->src < 0 ? d->in[s] : d->node[x->src].enc[s];
             const int unsig = net_encoding & NET_ENC_U8;
             const uint32_t nw = (uint32_t)(x->k * x->k * x->cin * x->ch);
             void *wdata = x->v;
             if (unsig) {   // the same numbers, offset by 128
-                if (!(k->wu[i] = malloc(nw))) { snprintf(why, n, "out of memory"); net_graph_free(g); return 99; }
+                if (!(k->wu[i] = malloc(nw))) { put(why, n, "out of memory"); net_graph_free(g); return 99; }
                 for (uint32_t j = 0; j < nw; j++) k->wu[i][j] = (uint8_t)(x->v[j] + 128);
                 wdata = k->wu[i];
             }
@@ -449,7 +531,7 @@ int net_graph_build(net_graph *g, const net_runtime *rt, const net_def *d, int h
             const uint32_t r = (uint32_t)(x->k - 1) / 2;
             for (int j = 0; j < 4; j++) k->pad[i][j] = r;
             qnn_tensor t[4] = {tensor(nm[0], QNN_STATIC, unsig ? QNN_U8Q : QNN_S8Q, 4, k->wdims[i], wdata, nw),
-                               tensor(nm[1], QNN_STATIC, QNN_S32Q, 1, k->bdims[i], x->bias, 4u * (uint32_t)x->ch),
+                               tensor(nm[1], QNN_STATIC, QNN_S32Q, 1, k->bdims[i], x->bias[s], 4u * (uint32_t)x->ch),
                                tensor(nm[2], QNN_STATIC, QNN_U32, 1, k->two, k->ones, 8),
                                tensor(nm[3], QNN_STATIC, QNN_U32, 2, k->pads, k->pad[i], 16)};
             per_axis(&t[0], 3, (uint32_t)x->ch, k->wso[i]);
@@ -475,21 +557,333 @@ int net_graph_build(net_graph *g, const net_runtime *rt, const net_def *d, int h
             op.op = "ElementWiseAdd"; op.nin = 2;
         }
         g->res[i] = tensor(x->name, g->read[i] ? QNN_APP_READ : QNN_NATIVE, QNN_U8Q, 4, dims, NULL, 0);
-        g->res[i].q.u.so = x->enc;
+        g->res[i].q.u.so = x->enc[s];
         STEP(6, f->tensor_create_graph(g->graph, &g->res[i]));
         memcpy(outs, &g->res[i], T);
         STEP(7, f->graph_add_node(g->graph, op));
     }
     STEP(8, f->graph_finalize(g->graph, NULL, NULL));
+    if (keep_path && !read_all) keep_binary(g, keep_path, hash, saved, keep_note, kn);
     if (!read_all && share(g, d, why, n)) { net_graph_free(g); return 12; }
     g->prepare_ms = now_ms() - t0;
     return 0;
 fail:
-    snprintf(why, n, "QNN error %d", (int)(rc & 0xffff) ? (int)(rc & 0xffff) : -1);
+    put(why, n, "QNN error %d", (int)(rc & 0xffff) ? (int)(rc & 0xffff) : -1);
     net_graph_free(g);
     return where;
 }
 #undef STEP
+
+int net_graph_build(net_graph *g, const net_runtime *rt, const net_def *d, int h, int w, int read_all, char *why, size_t n)
+{
+    return build(g, rt, d, h, w, read_all, NULL, 0, NULL, NULL, 0, why, n);
+}
+
+// ---- kept networks
+
+enum { KEPT_FORMAT = 1, GRAPH_FORM = 1 };   // the file's layout; how build() makes the graph (raise it when that changes: kept ones go)
+#define KEPT_MAGIC "QNNKEPT\n"
+#define KEPT_LIMIT ((uint64_t)256 << 20)
+typedef struct {
+    char magic[8];
+    uint32_t format, h, w, encoding;
+    uint64_t hash, size, sum;   // what made the network; the payload's length and hash
+    char build[96];             // QNN's build id
+} kept_head;
+_Static_assert(sizeof(kept_head) == 144, "the kept file's header");
+
+static uint64_t fnv(uint64_t k, const void *p, size_t n)
+{
+    const uint8_t *b = p;
+    for (size_t i = 0; i < n; i++) { k ^= b[i]; k *= 1099511628211ull; }
+    return k;
+}
+#define FNV0 1469598103934665603ull
+
+uint64_t net_kept_hash(const net_def *d, int h, int w, int encoding)
+{
+    const int s = net_set_for(d, h);
+    const int32_t head[] = {KEPT_FORMAT, GRAPH_FORM, h, w, encoding, d->n, d->out};
+    uint64_t k = fnv(FNV0, head, sizeof head);
+    k = fnv(k, d->id, strlen(d->id) + 1);
+    k = fnv(k, &d->in[s], sizeof d->in[s]);
+    for (int i = 0; i < d->n; i++) {
+        const net_node *x = &d->node[i];
+        const int32_t shape[] = {x->kind, x->src, x->src2, x->k, x->cin, x->ch};
+        k = fnv(k, shape, sizeof shape);
+        k = fnv(k, x->name, strlen(x->name) + 1);
+        k = fnv(k, &x->enc[s], sizeof x->enc[s]);
+        if (x->kind == 'c') {
+            k = fnv(k, x->wscale, sizeof(float) * (size_t)x->ch);
+            k = fnv(k, x->v, (size_t)x->k * x->k * x->cin * x->ch);
+            k = fnv(k, x->bias[s], sizeof(int32_t) * (size_t)x->ch);
+        } else if (x->kind == 'p') {
+            k = fnv(k, &x->slope, sizeof x->slope);
+            k = fnv(k, x->alpha, (size_t)x->ch);
+        }
+    }
+    return k;
+}
+
+static int write_all(int fd, const void *p, size_t n)
+{
+    for (const char *c = p; n;) {
+        const ssize_t r = write(fd, c, n);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) return 0;
+        c += r; n -= (size_t)r;
+    }
+    return 1;
+}
+static int read_all(int fd, void *p, size_t n)
+{
+    for (char *c = p; n;) {
+        const ssize_t r = read(fd, c, n);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) return 0;
+        c += r; n -= (size_t)r;
+    }
+    return 1;
+}
+
+int net_kept_write(const char *path, const char *build_id, uint64_t hash, int h, int w, int encoding, const void *payload, size_t size,
+                   char *note, size_t n)
+{
+    kept_head hd;
+    memset(&hd, 0, sizeof hd);
+    memcpy(hd.magic, KEPT_MAGIC, sizeof hd.magic);
+    hd.format = KEPT_FORMAT; hd.h = (uint32_t)h; hd.w = (uint32_t)w; hd.encoding = (uint32_t)encoding;
+    hd.hash = hash; hd.size = size; hd.sum = fnv(FNV0, payload, size);
+    snprintf(hd.build, sizeof hd.build, "%s", build_id);
+    char part[PATH_MAX];
+    if ((size_t)snprintf(part, sizeof part, "%s.part", path) >= sizeof part) { put(note, n, "the path is too long: not kept"); return -1; }
+    const int fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) { put(note, n, "%s cannot be written (%s): not kept", part, strerror(errno)); return -1; }
+    int ok = write_all(fd, &hd, sizeof hd) && write_all(fd, payload, size) && !fsync(fd);
+    int e = errno;
+    ok = !close(fd) && ok;
+    if (ok && rename(part, path)) { ok = 0; e = errno; }
+    if (!ok) { unlink(part); put(note, n, "%s could not be written (%s): not kept", path, strerror(e)); return -1; }
+    put(note, n, "kept as %s (%zu bytes)", path, size);
+    return 0;
+}
+
+int net_kept_read(const char *path, const char *build_id, uint64_t hash, int h, int w, int encoding, void **payload, size_t *size,
+                  char *note, size_t n)
+{
+    *payload = NULL; *size = 0;
+    const int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) {
+        if (errno == ENOENT) { put(note, n, "no network kept as %s", path); return NET_KEPT_MISSING; }
+        put(note, n, "%s cannot be opened (%s)", path, strerror(errno)); return NET_KEPT_UNREADABLE;
+    }
+    struct stat st;
+    kept_head hd;
+    int r = NET_KEPT_UNREADABLE;
+    char build[sizeof hd.build];
+    snprintf(build, sizeof build, "%s", build_id);
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode)) put(note, n, "%s is not a file", path);
+    else if ((uint64_t)st.st_size < sizeof hd || !read_all(fd, &hd, sizeof hd)) put(note, n, "%s is truncated (%lld bytes, shorter than its header)", path, (long long)st.st_size);
+    else if (memcmp(hd.magic, KEPT_MAGIC, sizeof hd.magic)) put(note, n, "%s is not a kept network", path);
+    else if (hd.format != KEPT_FORMAT) put(note, n, "%s is kept in another format (%u)", path, hd.format);
+    else if (hd.build[sizeof hd.build - 1] = 0, strcmp(hd.build, build)) {
+        r = NET_KEPT_OTHER_QAIRT;
+        put(note, n, "%s was kept by QNN %s; the runtime is %s", path, hd.build, build);
+    } else if (hd.h != (uint32_t)h || hd.w != (uint32_t)w || hd.encoding != (uint32_t)encoding || hd.hash != hash) {
+        r = NET_KEPT_OTHER_NETWORK;
+        put(note, n, "%s was kept for %ux%u, encoding %u, numbers %016llx; this network is %dx%d, encoding %d, numbers %016llx", path, hd.w,
+                 hd.h, hd.encoding, (unsigned long long)hd.hash, w, h, encoding, (unsigned long long)hash);
+    } else if (!hd.size || hd.size > KEPT_LIMIT || (uint64_t)st.st_size != sizeof hd + hd.size)
+        put(note, n, "%s is truncated or too long (%lld bytes; its header says %llu)", path, (long long)st.st_size, (unsigned long long)(sizeof hd + hd.size));
+    else {
+        void *p = NULL;
+        if (posix_memalign(&p, 64, (size_t)hd.size)) { p = NULL; put(note, n, "out of memory for %s", path); }
+        else if (!read_all(fd, p, (size_t)hd.size)) put(note, n, "%s could not be read (%s)", path, strerror(errno));
+        else if (fnv(FNV0, p, (size_t)hd.size) != hd.sum) put(note, n, "%s is damaged (its payload's hash differs)", path);
+        else { *payload = p; *size = (size_t)hd.size; p = NULL; r = NET_KEPT_LOADED; put(note, n, "%s is whole", path); }
+        free(p);
+    }
+    close(fd);
+    return r;
+}
+
+const char *net_kept_word(int kept)
+{
+    static const char *WORD[] = {"off", "loaded", "missing", "unreadable", "other QAIRT", "other network", "refused", "no System library"};
+    return kept >= 0 && kept <= NET_KEPT_NO_SYSTEM ? WORD[kept] : "?";
+}
+
+// QNN's System library, from the runtime's folder only; once a process
+static int open_system(net_runtime *rt)
+{
+    if (rt->sys_tried) return rt->sys ? 0 : -1;
+    rt->sys_tried = 1;
+    char path[PATH_MAX + 32], from[PATH_MAX] = "?";
+    snprintf(path, sizeof path, "%s/libQnnSystem.so", rt->dir);
+    void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!h) { put(rt->sys_why, sizeof rt->sys_why, "QNN's System library is not with the runtime (%s)", dlerror()); return -1; }
+    qnn_get_system_providers get = (qnn_get_system_providers)dlsym(h, "QnnSystemInterface_getProviders");
+    const qnn_system_provider **list = NULL;
+    uint32_t count = 0;
+    Dl_info di;
+    if (!get || get(&list, &count) || !count || !list || !list[0]) { put(rt->sys_why, sizeof rt->sys_why, "libQnnSystem.so has no System interface"); return -1; }
+    if (!dladdr((void *)get, &di) || folder_of(di.dli_fname, from, sizeof from) || strcmp(from, rt->dir)) {
+        put(rt->sys_why, sizeof rt->sys_why, "QNN's System library came from %s, not from %s", from, rt->dir); return -1;
+    }
+    const qnn_system_provider *p = list[0];
+    if (p->api.major != QNN_SYSTEM_MAJOR || !p->f.context_create || !p->f.binary_info || !p->f.context_free) {
+        put(rt->sys_why, sizeof rt->sys_why, "QNN's System interface %u.%u is not one this loader knows (%d.x)", p->api.major, p->api.minor, QNN_SYSTEM_MAJOR);
+        return -1;
+    }
+    rt->sys = &p->f;
+    return 0;
+}
+
+// The tensor a kept graph lists, as this network's input or answer must be
+static int kept_tensor(const qnn_tensor *t, const char *name, qnn_scale_offset enc, int h, int w, char *why, size_t n)
+{
+    if (!t->name || strcmp(t->name, name)) { put(why, n, "it names a tensor %s where %s belongs", t->name ? t->name : "(none)", name); return -1; }
+    if (t->data_type != QNN_U8Q || t->rank != 4 || !t->dims || t->dims[0] != 1 || t->dims[1] != (uint32_t)h || t->dims[2] != (uint32_t)w || t->dims[3] != 4) {
+        put(why, n, "its %s is not %dx%dx4 bytes", name, h, w); return -1;
+    }
+    if (t->q.encoding != QNN_SCALE_OFFSET || t->q.u.so.scale != enc.scale || t->q.u.so.offset != enc.offset) {
+        put(why, n, "its %s is encoded otherwise (%g, %d; this network: %g, %d)", name, t->q.u.so.scale, t->q.u.so.offset, enc.scale, enc.offset);
+        return -1;
+    }
+    return 0;
+}
+
+// The network made from its kept binary form (which it owns from here, freed with it): QNN's System library lists the graph's tensors and
+// their ids, QNN makes the context, and the input and answer share their memory with the DSP as a prepared network's do. 0: ready
+static int load_kept(net_graph *g, const net_runtime *rt, const net_def *d, int h, int w, void *payload, size_t size, char *why, size_t n)
+{
+    memset(g, 0, sizeof *g);
+    g->rt = rt; g->h = h; g->w = w; g->fd = -1;
+    const int s = g->set = net_set_for(d, h);
+    keep_t *k = g->keep = calloc(1, sizeof *k);
+    if (!k) { free(payload); put(why, n, "out of memory"); return -1; }
+    k->payload = payload;
+    qnn_context_from_binary_fn from = NULL;
+    qnn_graph_retrieve_fn retrieve = NULL;
+    memcpy(&from, &rt->f.context_from_binary, sizeof from);
+    memcpy(&retrieve, &rt->f.graph_retrieve, sizeof retrieve);
+    const qnn_binary_info *bi = NULL;
+    const qnn_graph_info *gs = NULL;
+    uint64_t info_size = 0;
+    uint32_t ng = 0;
+    qnn_rc rc;
+    if (!from || !retrieve) { put(why, n, "this QNN makes no context from a binary form"); goto fail; }
+    if ((rc = rt->sys->context_create(&k->sys_context))) { k->sys_context = NULL; put(why, n, "QNN's System library refused a context (error %d)", (int)(rc & 0xffff)); goto fail; }
+    if ((rc = rt->sys->binary_info(k->sys_context, payload, size, (const void **)&bi, &info_size)) || !bi) {
+        put(why, n, "QNN's System library cannot read it (error %d)", (int)(rc & 0xffff)); goto fail;
+    }
+    if (bi->version == 1 || bi->version == 2) { ng = bi->u.v1.ngraphs; gs = bi->u.v1.graphs; }
+    else if (bi->version == 3) { ng = bi->u.v3.ngraphs; gs = bi->u.v3.graphs; }
+    else { put(why, n, "its description is of version %u, unknown here", bi->version); goto fail; }
+    if (ng != 1 || !gs || gs[0].version < 1 || gs[0].version > 3) { put(why, n, "it holds %u graphs, or one of an unknown description, not the network's one", ng); goto fail; }
+    const qnn_graph_info_v1 *gi = &gs[0].u.v1;
+    if (!gi->name || strcmp(gi->name, GRAPH) || gi->nin != 1 || gi->nout != 1 || !gi->in || !gi->out) {
+        put(why, n, "its graph is not the network's (%s, %u inputs, %u outputs)", gi->name ? gi->name : "unnamed", gi->nin, gi->nout); goto fail;
+    }
+    if (kept_tensor(gi->in, "in8", d->in[s], h, w, why, n) || kept_tensor(gi->out, d->node[d->out].name, d->node[d->out].enc[s], h, w, why, n)) goto fail;
+    if ((rc = from(rt->backend, rt->device, NULL, payload, size, &g->context, NULL))) { g->context = NULL; put(why, n, "QNN refused it (error %d)", (int)(rc & 0xffff)); goto fail; }
+    if ((rc = retrieve(g->context, GRAPH, &g->graph))) { g->graph = NULL; put(why, n, "QNN found no graph %s in it (error %d)", GRAPH, (int)(rc & 0xffff)); goto fail; }
+    // its input and answer as QNN made them (their ids), pointing to this network's own names and dimensions
+    for (int j = 0; j < 4; j++) k->in_dims[j] = k->dims[d->out][j] = j == 0 ? 1u : j == 1 ? (uint32_t)h : j == 2 ? (uint32_t)w : 4u;
+    memcpy(&g->in, gi->in, QNN_TENSOR_SIZE_2);
+    memcpy(&g->res[d->out], gi->out, QNN_TENSOR_SIZE_2);
+    g->in.name = "in8"; g->in.dims = k->in_dims;
+    g->res[d->out].name = d->node[d->out].name; g->res[d->out].dims = k->dims[d->out];
+    g->read[d->out] = 1;
+    if (share(g, d, why, n)) goto fail;
+    return 0;
+fail:
+    net_graph_free(g);
+    return -1;
+}
+
+// At most NET_KEPT_MAX kept networks in the folder: those used longest ago go (a load touches its file's time)
+static void trim_kept(const char *folder)
+{
+    enum { MOST = 64 };
+    typedef struct { struct timespec t; char name[256]; } kept_file;
+    DIR *dir = opendir(folder);
+    if (!dir) return;
+    kept_file *f = malloc(MOST * sizeof *f);
+    int nf = 0;
+    for (struct dirent *e; f && nf < MOST && (e = readdir(dir));) {
+        const size_t len = strlen(e->d_name);
+        struct stat st;
+        if (len < 8 || len >= sizeof f->name || strcmp(e->d_name + len - 7, ".qnnctx")) continue;
+        if (fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) continue;
+        f[nf].t = st.st_mtim;
+        memcpy(f[nf].name, e->d_name, len + 1);
+        nf++;
+    }
+    for (int done = 0; nf > NET_KEPT_MAX && !done;) {   // the oldest goes, until NET_KEPT_MAX are left
+        int old = 0;
+        for (int i = 1; i < nf; i++)
+            if (f[i].t.tv_sec < f[old].t.tv_sec || (f[i].t.tv_sec == f[old].t.tv_sec && f[i].t.tv_nsec < f[old].t.tv_nsec)) old = i;
+        done = unlinkat(dirfd(dir), f[old].name, 0) != 0 && errno != ENOENT;
+        f[old] = f[--nf];
+    }
+    free(f);
+    closedir(dir);
+}
+
+int net_graph_load(net_graph *g, net_runtime *rt, const net_def *d, int h, int w, const char *folder, char *why, size_t n)
+{
+    char path[PATH_MAX], note[PATH_MAX + 200] = "", keep_note[PATH_MAX + 100] = "";
+    int kept = NET_KEPT_OFF, saved = 0, named = folder && folder[0];
+    for (const char *c = d->id; named && *c; c++)
+        named = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '-' || *c == '_' || *c == '.';
+    if (named && (size_t)snprintf(path, sizeof path, "%s/%s_%dx%d.qnnctx", folder, d->id, w, h) >= sizeof path - 8) named = 0;
+    if (!named) {
+        const int rc = net_graph_build(g, rt, d, h, w, 0, why, n);
+        g->kept = NET_KEPT_OFF;
+        put(g->kept_note, sizeof g->kept_note, "%s: prepared, nothing kept",
+                 !folder || !folder[0] ? "no folder given" : "the folder's or the network's name cannot name a kept file");
+        return rc;
+    }
+    const double t0 = now_ms();
+    const uint64_t hash = net_kept_hash(d, h, w, net_encoding);
+    if (open_system(rt)) { kept = NET_KEPT_NO_SYSTEM; put(note, sizeof note, "%s", rt->sys_why); }
+    else {
+        void *payload = NULL;
+        size_t size = 0;
+        kept = net_kept_read(path, rt->build, hash, h, w, net_encoding, &payload, &size, note, sizeof note);
+        if (kept == NET_KEPT_LOADED) {
+            char lwhy[300] = "";
+            if (!load_kept(g, rt, d, h, w, payload, size, lwhy, sizeof lwhy)) {
+                utimensat(AT_FDCWD, path, NULL, 0);
+                g->kept = NET_KEPT_LOADED;
+                g->prepare_ms = now_ms() - t0;
+                put(g->kept_note, sizeof g->kept_note, "loaded the network kept as %s (%zu bytes) in %.0f ms", path, size, g->prepare_ms);
+                return 0;
+            }
+            kept = NET_KEPT_REFUSED;
+            put(note, sizeof note, "%s was not used: %s", path, lwhy);
+        }
+        if (mkdir(folder, 0700) && errno != EEXIST) put(keep_note, sizeof keep_note, "the folder %s cannot be made (%s): not kept", folder, strerror(errno));
+    }
+    const int keep = kept != NET_KEPT_NO_SYSTEM && !keep_note[0];
+    const int rc = build(g, rt, d, h, w, 0, keep ? path : NULL, hash, &saved, keep_note, sizeof keep_note, why, n);
+    g->kept = kept;
+    g->kept_saved = saved;
+    if (!rc) g->prepare_ms = now_ms() - t0;
+    if (rc) put(g->kept_note, sizeof g->kept_note, "%s: %s; preparing failed", net_kept_word(kept), note);
+    else put(g->kept_note, sizeof g->kept_note, "%s: %s; prepared in %.0f ms; %s", net_kept_word(kept), note, g->prepare_ms,
+             keep_note[0] ? keep_note : "nothing kept");
+    if (saved) trim_kept(folder);
+    return rc;
+}
+
+int net_loaded(const char *file)
+{
+    loaded_walk w = {file, 0};
+    dl_iterate_phdr(loaded_one, &w);
+    return w.found;
+}
 
 int net_graph_run(net_graph *g, const net_def *d, const uint8_t *in8, uint8_t *const out[NET_NODES])
 {
@@ -539,6 +933,8 @@ void net_graph_free(net_graph *g)
     if (rt && g->mem) rt->rpc_free(g->mem);
     keep_t *k = g->keep;
     for (int i = 0; k && i < NET_NODES; i++) free(k->wu[i]);
+    if (k && k->sys_context && rt && rt->sys) rt->sys->context_free(k->sys_context);
+    if (k) free(k->payload);
     free(g->keep);
     g->keep = g->context = g->graph = g->hin = g->hout = NULL;
     g->mem = NULL; g->fd = -1;

@@ -1,5 +1,6 @@
-"""The live demos offline: the app's and the helper's protocol numbers agree, the app carries both networks, and demo/net.c's reference
-(the arithmetic the helper checks the NPU against) parses each network and gives a flat picture back flat, doubled."""
+"""The live demos offline: the app's and the helper's protocol numbers agree, the app carries both networks, demo/net.c's reference
+(the arithmetic the helper checks the NPU against) parses each network and gives a flat picture back flat, doubled, with the set of numbers
+for the picture's height, and (on Linux) its kept networks go through every path on a stand-in for QNN (tests/fake_qnn.c)."""
 import ast
 import operator
 import os
@@ -101,24 +102,175 @@ class Reference(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_flat_picture_comes_back_flat(self):
-        src = os.path.join(self.tmp.name, "in8")
+    def ref(self, net_file, h, w, *mode, check=True):
+        src, out = os.path.join(self.tmp.name, "in8"), os.path.join(self.tmp.name, "answer")
         with open(src, "wb") as f:
-            f.write(bytes([128, 0, 0, 0]) * (self.H * self.W))
-        for net in NETS:
-            for mode in ([], ["plain"]):
-                out = os.path.join(self.tmp.name, "answer")
-                r = subprocess.run([self.exe, str(ROOT / "demo" / "nets" / (net + ".net")), str(self.H), str(self.W), src, out] + mode,
-                                   capture_output=True, text=True, check=True)
-                name, ops = r.stdout.split()
-                self.assertEqual(name, net)
-                self.assertGreater(int(ops), 0)
-                a = Path(out).read_bytes()
-                self.assertEqual(len(a), self.H * self.W * 4)
-                inner = [a[4 * (y * self.W + x) + c] for y in range(10, self.H - 10) for x in range(10, self.W - 10) for c in range(4)]
-                # flat (within rounding) and near the input's level (a network's own small offset allowed)
-                self.assertLessEqual(max(inner) - min(inner), 2, (net, mode, min(inner), max(inner)))
-                self.assertLessEqual(abs(sum(inner) / len(inner) - 128), 6, (net, mode, min(inner), max(inner)))
+            f.write(bytes([128, 0, 0, 0]) * (h * w))
+        r = subprocess.run([self.exe, str(net_file), str(h), str(w), src, out] + list(mode), capture_output=True, text=True, check=check)
+        return r, (Path(out).read_bytes() if r.returncode == 0 else b"")
+
+    def test_flat_picture_comes_back_flat(self):
+        # 40 rows take the 540p set (q540), 608 the 720p set (q720), as nnupd chooses (600 rows or fewer: q540)
+        for h, w, due in ((self.H, self.W, "q540"), (608, 24, "q720")):
+            for net in NETS:
+                for mode in ([], ["plain"]):
+                    r, a = self.ref(ROOT / "demo" / "nets" / (net + ".net"), h, w, *mode)
+                    name, ops, chosen = r.stdout.split()
+                    self.assertEqual((name, chosen), (net, due))
+                    self.assertGreater(int(ops), 0)
+                    self.assertEqual(len(a), h * w * 4)
+                    # away from the edges every pixel computes the same: each of the four sub-pixels exactly flat, the four within a
+                    # few levels of each other (the network's own small phase differences, larger with ordinary rounding) near the input's
+                    phases = [{a[4 * (y * w + x) + c] for y in range(10, h - 10) for x in range(10, w - 10)} for c in range(4)]
+                    self.assertTrue(all(len(p) == 1 for p in phases), (net, h, mode, phases))
+                    levels = [p.pop() for p in phases]
+                    self.assertLessEqual(max(levels) - min(levels), 2 if not mode else 4, (net, h, mode, levels))
+                    self.assertLessEqual(abs(sum(levels) / 4 - 128), 6, (net, h, mode, levels))
+
+    def test_sets_switch_at_601_rows(self):
+        net = ROOT / "demo" / "nets" / (NETS[0] + ".net")
+        for h, due in ((600, "q540"), (601, "q720")):
+            self.assertEqual(self.ref(net, h, 2)[0].stdout.split()[2], due)
+
+    def test_incomplete_or_misplaced_sets_are_refused(self):
+        lines = (ROOT / "demo" / "nets" / (NETS[0] + ".net")).read_text(encoding="utf-8").splitlines()
+        second = lines.index("ranges q720 601")
+        cases = {
+            "an act missing in the second set": ([l for i, l in enumerate(lines) if not (i > second and l.startswith("act c1 "))],
+                                                 "not all its numbers in the set q720"),
+            "a weight in the second set": (lines + [next(l for l in lines if l.startswith("w "))], "act and b lines only"),
+            "rows not increasing": (lines[:second] + ["ranges q720 0"] + lines[second + 1:], "not more than the set before"),
+            "an act twice in a set": (lines + [next(l for l in lines[second:] if l.startswith("act "))], "twice in a set"),
+        }
+        for what, (text, due) in cases.items():
+            bad = os.path.join(self.tmp.name, "bad.net")
+            Path(bad).write_text("\n".join(text) + "\n", encoding="utf-8")
+            r, _ = self.ref(bad, 8, 8, check=False)
+            self.assertNotEqual(r.returncode, 0, what)
+            self.assertIn(due, r.stderr, what)
+
+
+def build_fake_runtime(folder: str, system: bool = True) -> None:
+    """tests/fake_qnn.c as libQnnHtp.so, libcdsprpc.so and (system) libQnnSystem.so in folder."""
+    os.makedirs(folder, exist_ok=True)
+    parts = [("HTP", "libQnnHtp.so"), ("RPC", "libcdsprpc.so")] + ([("SYSTEM", "libQnnSystem.so")] if system else [])
+    for part, lib in parts:
+        subprocess.run(["cc", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror", "-Iselftest", "-Idemo", "-DFAKE_" + part,
+                        "tests/fake_qnn.c", "-ldl", "-o", os.path.join(folder, lib)], cwd=ROOT, check=True)
+
+
+@unittest.skipUnless(shutil.which("cc") and os.name == "posix", "no C compiler here, or not Linux")
+class Kept(unittest.TestCase):
+    """demo/net.c's kept networks (net_graph_load) through every path, on tests/fake_qnn.c, under the address and behaviour sanitizers."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.exe = os.path.join(cls.tmp.name, "net_kept")
+        subprocess.run(["cc", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                        "-Iselftest", "-Idemo", "demo/net.c", "tests/net_kept_main.c", "-lm", "-ldl", "-o", cls.exe], cwd=ROOT, check=True)
+        cls.rt, cls.rt_nosys = os.path.join(cls.tmp.name, "rt"), os.path.join(cls.tmp.name, "rt_nosys")
+        build_fake_runtime(cls.rt)
+        build_fake_runtime(cls.rt_nosys, system=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(dir=self.tmp.name)
+        self.net = str(ROOT / "demo" / "nets" / (NETS[0] + ".net"))
+
+    def load(self, h=540, w=960, folder=None, encoding=0, rt=None, net=None, **env):
+        rt = rt or self.rt
+        e = dict(os.environ, LD_LIBRARY_PATH=rt, **env)
+        r = subprocess.run([self.exe, "load", rt, net or self.net, str(h), str(w), folder or self.folder, str(encoding)],
+                           capture_output=True, text=True, env=e)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        first, note = r.stdout.splitlines()[:2]
+        f = first.split()
+        self.assertEqual(f[-1], "ready", first)   # the answer the graph was made for
+        return " ".join(f[1:f.index("saved")]), int(f[f.index("saved") + 1]), f[f.index("set") + 1], f[f.index("answer") + 1], note
+
+    def kept_file(self, h=540, w=960):
+        return Path(self.folder) / f"{NETS[0]}_{w}x{h}.qnnctx"
+
+    def test_file_cases(self):
+        r = subprocess.run([self.exe, "files", self.folder], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines()[-1], "ok")
+
+    def test_missing_then_loaded(self):
+        word, saved, chosen, answer, note = self.load()
+        self.assertEqual((word, saved, chosen), ("missing", 1, "q540"), note)
+        self.assertEqual(self.kept_file().stat().st_mode & 0o777, 0o600)
+        again = self.load()
+        self.assertEqual(again[:3], ("loaded", 0, "q540"), again[4])
+        self.assertEqual(again[3], answer)
+
+    def test_truncated_or_damaged_is_prepared_and_kept_anew(self):
+        self.load()
+        path = self.kept_file()
+        for spoil in ("truncate", "damage"):
+            data = bytearray(path.read_bytes())
+            if spoil == "truncate":
+                data = data[:-1]
+            else:
+                data[150] ^= 0xFF
+            path.write_bytes(bytes(data))
+            word, saved, _, _, note = self.load()
+            self.assertEqual((word, saved), ("unreadable", 1), note)
+            self.assertEqual(self.load()[0], "loaded")
+
+    def test_another_qnn_build(self):
+        self.load()
+        word, saved, _, _, note = self.load(FAKE_QNN_BUILD="fake 2.53")
+        self.assertEqual((word, saved), ("other QAIRT", 1), note)
+        self.assertIn("fake 2.52", note)
+        self.assertEqual(self.load(FAKE_QNN_BUILD="fake 2.53")[0], "loaded")
+        self.assertEqual(self.load()[0], "other QAIRT")
+
+    def test_another_network_or_encoding(self):
+        self.load()
+        word, saved, _, _, note = self.load(encoding=1)
+        self.assertEqual((word, saved), ("other network", 1), note)
+        # the other network's numbers under the same id and size: FSRCNNX's file renamed to ArtCNN's id
+        other = Path(self.folder) / "other.net"
+        other.write_text((ROOT / "demo" / "nets" / (NETS[1] + ".net")).read_text(encoding="utf-8").replace("id " + NETS[1], "id " + NETS[0]),
+                         encoding="utf-8")
+        self.assertEqual(self.load(net=str(other))[0], "other network")
+
+    def test_refused_by_qnn_or_unknown_description(self):
+        self.load()
+        word, saved, _, _, note = self.load(FAKE_QNN_REFUSE="1")
+        self.assertEqual((word, saved), ("refused", 1), note)
+        self.assertIn("QNN refused it", note)
+        self.assertEqual(self.load(FAKE_QNN_INFO="9")[0], "refused")
+        for version in ("1", "2", "3"):
+            self.assertEqual(self.load(FAKE_QNN_INFO=version)[0], "loaded", version)
+
+    def test_720p_takes_its_own_set(self):
+        for h, w, due in ((720, 1280, "q720"), (600, 64, "q540"), (601, 64, "q720")):
+            word, saved, chosen, answer, note = self.load(h, w)
+            self.assertEqual((word, saved, chosen), ("missing", 1, due), note)
+            self.assertEqual(self.load(h, w)[:4], ("loaded", 0, due, answer))
+
+    def test_without_system_library_or_folder(self):
+        word, saved, _, _, note = self.load(rt=self.rt_nosys)
+        self.assertEqual((word, saved), ("no System library", 0), note)
+        self.assertFalse(self.kept_file().exists())
+        r = subprocess.run([self.exe, "load", self.rt, self.net, "540", "960", "-"], capture_output=True, text=True,
+                           env=dict(os.environ, LD_LIBRARY_PATH=self.rt))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.startswith("kept off saved 0"), r.stdout)
+
+    def test_at_most_eight_kept(self):
+        for h in range(100, 200, 10):
+            self.load(h, 64)
+        kept = sorted(p.name for p in Path(self.folder).glob("*.qnnctx"))
+        self.assertEqual(len(kept), 8)
+        self.assertEqual(kept[0], f"{NETS[0]}_64x120.qnnctx")   # the two used longest ago went
+        self.assertFalse(list(Path(self.folder).glob("*.part")))
 
 
 if __name__ == "__main__":

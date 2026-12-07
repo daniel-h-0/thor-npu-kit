@@ -2,7 +2,8 @@
 // For developers who have Qualcomm's SDK (QAIRT 2.52): are demo/qnn_htp.h's layouts, and selftest/qnn_abi.h's at interface 2.41, those of the
 // SDK's own headers? demo\build.ps1 -Qairt <SDK> checks it (and tests/qnn_abi_check.c) before building; nothing of the SDK is needed otherwise.
 //   clang --target=aarch64-linux-android33 -fsyntax-only -I <SDK>/include/QNN -I selftest -I demo tests/qnn_htp_check.c
-// A wrong layout would not crash: it would slow the network down or vote for nothing.
+// A wrong layout of the vote would not crash: it would slow the network down or vote for nothing. One of the kept networks' would fail
+// a kept start (net.c then prepares the network) or call the wrong function.
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -12,6 +13,8 @@
 #include "HTP/QnnHtpPerfInfrastructure.h"
 #include "QnnInterface.h"
 #include "QnnMem.h"
+#include "System/QnnSystemContext.h"
+#include "System/QnnSystemInterface.h"
 
 #include "qnn_htp.h"
 
@@ -94,4 +97,44 @@ AT(qnn_mem_descriptor, shape, Qnn_MemDescriptor_t, memShape.shapeConfig);
 AT(qnn_mem_descriptor, data_type, Qnn_MemDescriptor_t, dataType);
 AT(qnn_mem_descriptor, mem_type, Qnn_MemDescriptor_t, memType);
 AT(qnn_mem_descriptor, u.custom, Qnn_MemDescriptor_t, customInfo);
+// Kept networks: the base table's four entries net.c calls through qnn_htp.h's types
+AT(kit_table, a.context_binary_size, QNN_INTERFACE_VER_TYPE, contextGetBinarySize);
+AT(kit_table, a.context_binary, QNN_INTERFACE_VER_TYPE, contextGetBinary);
+AT(kit_table, a.context_from_binary, QNN_INTERFACE_VER_TYPE, contextCreateFromBinary);
+AT(kit_table, a.graph_retrieve, QNN_INTERFACE_VER_TYPE, graphRetrieve);
+_Static_assert(sizeof(uint64_t) == sizeof(Qnn_ContextBinarySize_t), "a binary form's size");
+// QNN's System library: its provider (the version, then the table) and the table's first four entries
+_Static_assert(QNN_SYSTEM_API_VERSION_MAJOR == QNN_SYSTEM_MAJOR, "the SDK's System interface is not 1.x");
+SAME(qnn_version, Qnn_Version_t);
+AT(qnn_system_provider, api, QnnSystemInterface_t, systemApiVersion);
+AT(qnn_system_provider, f, QnnSystemInterface_t, QNN_SYSTEM_INTERFACE_VER_NAME);
+AT(qnn_system_functions, context_create, QNN_SYSTEM_INTERFACE_VER_TYPE, systemContextCreate);
+AT(qnn_system_functions, binary_info, QNN_SYSTEM_INTERFACE_VER_TYPE, systemContextGetBinaryInfo);
+AT(qnn_system_functions, metadata, QNN_SYSTEM_INTERFACE_VER_TYPE, systemContextGetMetaData);
+AT(qnn_system_functions, context_free, QNN_SYSTEM_INTERFACE_VER_TYPE, systemContextFree);
+// A binary form's description: the graphs where each version has them
+_Static_assert(QNN_SYSTEM_CONTEXT_BINARY_INFO_VERSION_1 == 1 && QNN_SYSTEM_CONTEXT_BINARY_INFO_VERSION_2 == 2 &&
+               QNN_SYSTEM_CONTEXT_BINARY_INFO_VERSION_3 == 3, "the description's versions");
+AT(qnn_binary_info, u, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV1);
+AT(qnn_binary_info, u.v1.build, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV1.buildId);
+AT(qnn_binary_info, u.v1.ngraphs, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV1.numGraphs);
+AT(qnn_binary_info, u.v1.graphs, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV1.graphs);
+AT(qnn_binary_info, u.v1.ngraphs, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV2.numGraphs);
+AT(qnn_binary_info, u.v1.graphs, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV2.graphs);
+AT(qnn_binary_info, u.v1.platform, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV2.platformInfo);
+AT(qnn_binary_info, u.v3.ngraphs, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV3.numGraphs);
+AT(qnn_binary_info, u.v3.graphs, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV3.graphs);
+AT(qnn_binary_info, u.v3.soc_model, QnnSystemContext_BinaryInfo_t, contextBinaryInfoV3.socModel);
+SAME(qnn_binary_info, QnnSystemContext_BinaryInfo_t);
+// A graph's description: versions 1 to 3 begin with its name, inputs and outputs
+_Static_assert(QNN_SYSTEM_CONTEXT_GRAPH_INFO_VERSION_1 == 1 && QNN_SYSTEM_CONTEXT_GRAPH_INFO_VERSION_3 == 3, "the graph description's versions");
+AT(qnn_graph_info, u, QnnSystemContext_GraphInfo_t, graphInfoV1);
+AT(qnn_graph_info, u.v1.name, QnnSystemContext_GraphInfo_t, graphInfoV1.graphName);
+AT(qnn_graph_info, u.v1.nin, QnnSystemContext_GraphInfo_t, graphInfoV1.numGraphInputs);
+AT(qnn_graph_info, u.v1.in, QnnSystemContext_GraphInfo_t, graphInfoV1.graphInputs);
+AT(qnn_graph_info, u.v1.nout, QnnSystemContext_GraphInfo_t, graphInfoV1.numGraphOutputs);
+AT(qnn_graph_info, u.v1.out, QnnSystemContext_GraphInfo_t, graphInfoV1.graphOutputs);
+AT(qnn_graph_info, u.v1.out, QnnSystemContext_GraphInfo_t, graphInfoV2.graphOutputs);
+AT(qnn_graph_info, u.v1.out, QnnSystemContext_GraphInfo_t, graphInfoV3.graphOutputs);
+SAME(qnn_graph_info, QnnSystemContext_GraphInfo_t);
 
