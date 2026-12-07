@@ -93,7 +93,8 @@ class Source(unittest.TestCase):
         self.app = ROOT / "app" / "java" / "thornpu" / "app"
 
     def test_only_the_capability_query(self):
-        # request 2 (DSPRPC_GET_DSP_INFO) and nothing else: no session opened, nothing loaded onto the DSP, no other request
+        # request 2 (DSPRPC_GET_DSP_INFO) and nothing else: no handle or session of ours, nothing loaded onto the DSP, no other request
+        # (the library and the kernel may still call the DSP to answer it: hence the gate in probeBlocked, tested below)
         self.assertIn("enum { DSPRPC_GET_DSP_INFO = 2 };", self.c)
         self.assertEqual(re.findall(r"control\(([A-Z_]+),", self.c), ["DSPRPC_GET_DSP_INFO"])
         for word in ("remote_handle_open", "remote_handle64_open", "remote_session_control", "rpcmem", "ioctl"):
@@ -126,6 +127,27 @@ class Source(unittest.TestCase):
         view = (self.app / "DeviceView.java").read_text(encoding="utf-8")
         ask = view[view.index("private void ask(Context c)"):]
         self.assertIn("if (asking || host.probeBlocked() != null) {", ask[:200])
+
+    def test_other_ayn_devices_are_not_asked(self):
+        # off the Thor the only refusal is another AYN device's (Device.isOtherAyn, DeviceTest); every other maker is asked on a tap
+        main = (self.app / "MainActivity.java").read_text(encoding="utf-8")
+        at = main.index("public String probeBlocked()")
+        off = main[main.index("if (!thor) {", at):main.index("if (!statusRead)", at)]
+        self.assertRegex(off, r"return Device\.isOtherAyn\(Build\.MANUFACTURER, Build\.MODEL\)\s*\?\s*\"Not asked on AYN devices other than the Thor\.")
+        self.assertRegex(off, r":\s*null;\s*\}\s*$")
+        self.assertEqual(off.count("return"), 1)
+        # the unknown is said on the tab, to everyone
+        view = (self.app / "DeviceView.java").read_text(encoding="utf-8")
+        self.assertIn('"Not known: whether asking is safe while the compute DSP is switched off.', view)
+
+    def test_the_thor_case_is_the_thors_own_lines(self):
+        # DspInfoTest's Thor case is the probe's lines from the 0.5.0 tab on the Thor (2026-12-07), as kept in the fixture
+        test = (ROOT / "app" / "test" / "thornpu" / "app" / "DspInfoTest.java").read_text(encoding="utf-8")
+        block = test[test.index("static final String THOR ="):]
+        block = block[:block.index(";\n")]
+        thor = "".join(s.encode().decode("unicode_escape") for s in re.findall(r'"((?:[^"\\]|\\.)*)"', block))
+        fixture = (ROOT / "app" / "test" / "fixtures" / "dspinfo-thor.txt").read_text(encoding="utf-8")
+        self.assertEqual(thor, fixture)
 
 
 if __name__ == "__main__":

@@ -3,29 +3,30 @@ package thornpu.app;
 import java.util.List;
 
 /**
- * The DSP's answers read into words (DspInfo). The Thor's case uses its cDSP's values for indexes 0 to 10 as an ordinary app's process got
- * them (2026-12-03, SELinux enforcing and permissive alike), written in the probe's line format. Index 11's refusal (rc 14) is from a root
- * probe on the Thor. Index 14's refusal and every time (us) are made up: index 14 has not been asked on the Thor yet. The other cases are
- * made up. java thornpu.app.DspInfoTest
+ * The DSP's answers read into words (DspInfo). The Thor's case is the probe's own lines from app 0.5.0's Ask the DSP on the Thor
+ * (2026-12-07, SELinux permissive; app/test/fixtures/dspinfo-thor.txt), times included: indexes 0 to 10 answered as an ordinary app's
+ * process also got them on 2026-12-03 (enforcing and permissive alike), 11 and 14 refused with rc 14. Index 14's refusal took 24 us, as quick
+ * as the library's own DOMAIN_SUPPORT answer, so the library may have refused it without asking the DSP. The other cases are made up.
+ * java thornpu.app.DspInfoTest
  */
 public final class DspInfoTest {
     static int failed;
 
     static final String THOR = "library libcdsprpc.so: loaded\n"
             + "symbol remote_handle_control: found\n"
-            + "attr 0 DOMAIN_SUPPORT: rc 0 value 0 us 760\n"
-            + "attr 1 UNSIGNED_PD_SUPPORT: rc 0 value 1 us 740\n"
-            + "attr 2 HVX_SUPPORT_64B: rc 0 value 0 us 750\n"
-            + "attr 3 HVX_SUPPORT_128B: rc 0 value 4 us 755\n"
-            + "attr 4 VTCM_PAGE: rc 0 value 8388608 us 748\n"
-            + "attr 5 VTCM_COUNT: rc 0 value 1 us 751\n"
-            + "attr 6 ARCH_VER: rc 0 value 16813171 us 745\n"
-            + "attr 7 HMX_SUPPORT_DEPTH: rc 0 value 0 us 749\n"
-            + "attr 8 HMX_SUPPORT_SPATIAL: rc 0 value 0 us 752\n"
-            + "attr 9 ASYNC_FASTRPC_SUPPORT: rc 0 value 1 us 747\n"
-            + "attr 10 STATUS_NOTIFICATION_SUPPORT: rc 0 value 1 us 746\n"
-            + "attr 11 MCID_MULTICAST: rc 14 value 0 us 30\n"
-            + "attr 14 DSP_IMAGE_CONFIG: rc 14 value 0 us 28\n";
+            + "attr 0 DOMAIN_SUPPORT: rc 0 value 0 us 32\n"
+            + "attr 1 UNSIGNED_PD_SUPPORT: rc 0 value 1 us 1703\n"
+            + "attr 2 HVX_SUPPORT_64B: rc 0 value 0 us 751\n"
+            + "attr 3 HVX_SUPPORT_128B: rc 0 value 4 us 666\n"
+            + "attr 4 VTCM_PAGE: rc 0 value 8388608 us 480\n"
+            + "attr 5 VTCM_COUNT: rc 0 value 1 us 752\n"
+            + "attr 6 ARCH_VER: rc 0 value 16813171 us 321\n"
+            + "attr 7 HMX_SUPPORT_DEPTH: rc 0 value 0 us 833\n"
+            + "attr 8 HMX_SUPPORT_SPATIAL: rc 0 value 0 us 1512\n"
+            + "attr 9 ASYNC_FASTRPC_SUPPORT: rc 0 value 1 us 444\n"
+            + "attr 10 STATUS_NOTIFICATION_SUPPORT: rc 0 value 1 us 394\n"
+            + "attr 11 MCID_MULTICAST: rc 14 value 0 us 525\n"
+            + "attr 14 DSP_IMAGE_CONFIG: rc 14 value 0 us 24\n";
 
     static void check(boolean ok, String what) {
         if (!ok) {
@@ -59,7 +60,7 @@ public final class DspInfoTest {
         check("0, though the DSP answered the rest".equals(row(r, "Domain support (the library's own answer)")), "Thor: DOMAIN_SUPPORT 0 is not 'no DSP'");
         check("11, 14 (rc 14)".equals(row(r, "Not answered")), "Thor: refused, got " + row(r, "Not answered"));
         check(row(r, "DSP image") == null, "Thor: no image row when refused");
-        check("0.75 ms on average".equals(row(r, "Time an answer took")) || row(r, "Time an answer took").endsWith("ms on average"), "Thor: time row");
+        check("0.65 ms on average".equals(row(r, "Time an answer took")), "Thor: time row, as the tab showed it");
         check(t.text.equals(THOR), "Thor: the probe's lines kept whole");
 
         // the QNN line for each generation (BuildInfo.QNN is not read here: DeviceView.qnnLine is Android-side)

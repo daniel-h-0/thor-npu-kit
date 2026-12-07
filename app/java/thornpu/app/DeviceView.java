@@ -18,8 +18,9 @@ import java.util.List;
 
 /**
  * This device: what any app may read about its chip and compute DSP, on any device, without root and without changing anything. The facts
- * below are read when the view is made; the DSP is asked only on a tap, through ProbeService's process of its own. On the Thor the DSP is
- * asked only while its NPU is on (the query against a stopped one is not known on this kernel), and never while a step or demo is at work.
+ * below are read when the view is made; the DSP is asked only on a tap, through ProbeService's process of its own. Whether the query is safe
+ * against a stopped compute DSP is not known on the Thor's kernel family, so on the Thor the DSP is asked only while its NPU is on (and never
+ * while a step or demo is at work), and on other AYN devices not at all (MainActivity.probeBlocked).
  */
 final class DeviceView extends LinearLayout {
     interface Host {
@@ -54,6 +55,8 @@ final class DeviceView extends LinearLayout {
         dspChip = Ui.chipOf(dsp);
         dsp.addView(Ui.text(c, "Asks the compute DSP what it is, through the vendor's FastRPC library: its architecture, vector and matrix units "
                 + "and fast memory. It reads only: no code goes to the DSP. It runs in a process of its own.", 13, Ui.DIM, false));
+        dsp.addView(Ui.text(c, "Not known: whether asking is safe while the compute DSP is switched off. So on the Thor the kit asks only while "
+                + "its NPU is on, and on other AYN devices it does not ask.", 13, Ui.DIM, false));
         LinearLayout row = Ui.row(c);
         row.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 4));
         ask = Ui.primary(c, "Ask the DSP", v -> ask(c));
@@ -141,7 +144,8 @@ final class DeviceView extends LinearLayout {
         }
         s.append("\nCompute DSP: ");
         if (info == null) {
-            s.append(failed != null ? failed : "not asked").append('\n');
+            String blocked = host.probeBlocked();
+            s.append(failed != null ? failed : blocked != null ? "not asked. " + blocked : "not asked").append('\n');
         } else {
             s.append(info.summary()).append('\n');
             for (String[] r : info.rows()) {

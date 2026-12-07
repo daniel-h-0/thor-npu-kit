@@ -488,7 +488,12 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     @Override
     public String probeBlocked() {
         if (!thor) {
-            return null;
+            // another AYN device: its compute DSP may be switched off, which this app cannot see without root, and whether the query is
+            // safe against a stopped one is not known on that kernel family (where a refused start panics the kernel). Other makers: asked.
+            return Device.isOtherAyn(Build.MANUFACTURER, Build.MODEL)
+                    ? "Not asked on AYN devices other than the Thor. Their compute DSP may be switched off, which an app cannot see without "
+                      + "root, and whether the query is safe against a switched-off DSP is not known on their kernel. The facts above need no DSP."
+                    : null;
         }
         if (!statusRead) {
             return "Reading the Thor's state...";
@@ -654,7 +659,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             header.set("Not an AYN Thor", Ui.WARN, Build.MANUFACTURER + " " + Build.MODEL
                     + (Build.SOC_MODEL.isEmpty() || Build.UNKNOWN.equals(Build.SOC_MODEL) ? "" : "  ·  " + Build.SOC_MODEL));
             header.problem("This kit switches on and tests the AYN Thor's NPU. Here it changes nothing and asks for no root access: its steps and "
-                    + "demos stay off. This device shows what any app can read about this chip and its compute DSP.", Ui.INFO);
+                    + "demos stay off. This device shows what any app can read about this chip"
+                    + (Device.isOtherAyn(Build.MANUFACTURER, Build.MODEL) ? " (on AYN devices other than the Thor it does not ask the compute DSP)."
+                       : " and its compute DSP."), Ui.INFO);
             return;
         }
         if (!statusRead) {

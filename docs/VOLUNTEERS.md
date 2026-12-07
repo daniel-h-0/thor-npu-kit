@@ -30,6 +30,8 @@ If the report is missing, check the folder, extension, file hash and modificatio
 
 The check is for the Thor: on any other device it changes nothing and answers `not-thor`. For other Qualcomm devices, the app's [This device](../app/README.md#this-device) tab reads the chip and asks the compute DSP what it is, without root. It runs on any arm64 device with Android 12 or later, so a report can come from a phone or another handheld as well. Tap **Ask the DSP**, then **Share**. The text holds the maker and model, the chip, the Android version and the DSP's answers. It holds no serial, account or network information.
 
+One unknown limits that. To answer, the vendor's library and the kernel may call the compute DSP. Whether that is safe while the DSP is switched off is not known, and an app can't see the switch without root. On the Thor's kernel family a refused DSP start crashes the kernel. So the app asks the Thor only while its NPU is on, and doesn't ask other AYN devices at all: on those the tab shows the facts and says why it didn't ask. Other makers' compute DSPs normally run, and there the query is an ordinary one.
+
 ## Privacy and sharing
 
 Nothing is sent automatically. The report includes model, firmware and vendor build strings, kernel, chip flags, bootloader state and slot, service identity, SELinux mode, processor and firmware details, sensor count and module checks. The script requests no device serial, account, network information, app list or personal file listing. Review the text before sharing, especially on custom firmware.

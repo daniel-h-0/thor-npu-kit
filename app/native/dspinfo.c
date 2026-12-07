@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What a device's compute DSP says about itself, asked the way any app may ask it: FastRPC's capability query (remote_handle_control with
-// DSPRPC_GET_DSP_INFO) through the vendor's libcdsprpc.so. It reads only: it opens no session, loads nothing onto the DSP and changes nothing.
+// DSPRPC_GET_DSP_INFO) through the vendor's libcdsprpc.so. It reads only: it loads nothing onto the DSP, starts no process there of its own
+// and changes nothing. To answer, the library and the kernel may call the DSP (and may keep its answers), so whether the query is safe
+// against a compute DSP that is switched off is not known; the app asks only where that cannot be the case (MainActivity.probeBlocked).
 // The request and attribute numbers are those of Qualcomm's open-source FastRPC (github.com/quic/fastrpc, inc/remote.h, BSD-3-Clause):
 // request 2, attributes 0 to 11 and 14. Nothing of Qualcomm's is in this file. On the AYN Thor an ordinary app's process asked indexes 0 to
-// 10 and got every answer, with SELinux enforcing as well as permissive (2026-12-03; the library itself answers DOMAIN_SUPPORT 0 there). A
-// root probe there saw index 11 refused (AEE_EBADPARM, 14). Index 14 has not been asked on the Thor yet.
+// 10 and got every answer, with SELinux enforcing as well as permissive (2026-12-03; the library itself answers DOMAIN_SUPPORT 0 there).
+// The app's own tab (0.5.0, 2026-12-07, permissive) got the same answers and indexes 11 and 14 refused (AEE_EBADPARM, 14): 11 after 525 us,
+// like the DSP's answers, 14 after 24 us, as quick as DOMAIN_SUPPORT, so possibly by the library without asking the DSP.
 //
 // The app runs it in a process of its own (ProbeService, ":probe"), so that a vendor library that misbehaves takes only that process down.
 // Built two ways: as the app's libthornpu_probe.so (JNI, app/build.ps1), and with -DDSPINFO_MAIN as a command-line tool for the offline tests
