@@ -24,8 +24,9 @@ class Guards(unittest.TestCase):
                               capture_output=True, timeout=15)
 
     def test_verdict_matrix(self):
-        common = menu_safe.source("thor-npu-check").split("report() {")[0]
-        common = common[common.index("prop()"):]
+        # identity.sh and preflight.sh as packed into the check (not the identity gate between them, which reads and writes)
+        src = menu_safe.source("thor-npu-check")
+        common = src[src.index("prop()"):src.index("# (not an AYN Thor")] + src[src.index("val() {"):src.index("report() {")]
         defaults = """ambiguous=no; maker=AYN; model='AYN Thor'; kernel=5.15.123-android13-8-g1234
 node=remoteproc-cdsp@32300000; compat=qcom,kalama-cdsp-pas; dt=no; processor=absent
 fw=found; security=Permissive; fits=yes; modules=yes; miss=
@@ -75,10 +76,8 @@ chmod() { :; }
         write("proc/sys/kernel/modules_disabled", "0\n")
         names = ("of_find_node_opts_by_path", "of_find_property", "of_platform_device_create", "_printk")
         write("proc/kallsyms", "".join(f"0 r __ksymtab_{s}\n" for s in names))
-        for state, dt, expected, who in [("", "no", "eligible", ""), ("running", "no", "running", ""), ("offline", "ok", "offline", ""),
-                                         # the same NPU states, not on a Thor: a phone whose NPU runs, another AYN model
-                                         ("running", "ok", "not-thor", "MAKER=samsung; MODEL=SM-S911B"),
-                                         ("running", "ok", "not-thor", "MODEL='AYN Odin2'")]:
+        # (off the Thor the check writes no report: test_every_script_does_nothing_off_the_thor)
+        for state, dt, expected, who in [("", "no", "eligible", ""), ("running", "no", "running", ""), ("offline", "ok", "offline", "")]:
             with self.subTest(state=state, who=who):
                 if state:
                     write(remote + "name", "32300000.remoteproc-cdsp\n")
@@ -108,18 +107,21 @@ insmod() {{ echo loaded > insmod-called; }}
         r = self.shell(fakes + code)
         return r, sorted(str(p.relative_to(self.d)) for p in self.d.rglob("*") if p not in before)
 
-    def test_switch_on_and_self_test_do_nothing_off_the_thor(self):
-        for name, said in [("thor-npu-on", "NOT ON: this is not an AYN Thor: nothing was done"),
-                           ("thor-npu-test", "ANSWER: not tested: this is not an AYN Thor: nothing was done")]:
+    def test_every_script_does_nothing_off_the_thor(self):
+        # (the check answers, so it ends 0; the other two did nothing they were asked, so 1. One line each: the root service reads one)
+        for name, said, code in [("thor-npu-check", "RESULT: not-thor: this is not an AYN Thor ({maker}, {model}): nothing was written or changed", 0),
+                                 ("thor-npu-on", "NOT ON: this is not an AYN Thor: nothing was done", 1),
+                                 ("thor-npu-test", "ANSWER: not tested: this is not an AYN Thor: nothing was done", 1)]:
             for maker, model in [("samsung", "SM-S911B"), ("AYN", "AYN Odin2"), ("", ""), ("AYN Thor", "AYN Thor"), ("ayn", "AYN Thor")]:
                 with self.subTest(script=name, maker=maker, model=model):
                     r, left = self.packed_run(name, maker, model)
-                    self.assertEqual(r.returncode, 1, r)
-                    self.assertEqual(r.stdout.strip(), said, r)   # (the reason itself: an early stop elsewhere would say something else)
+                    self.assertEqual(r.returncode, code, r)
+                    self.assertEqual(r.stdout, said.format(maker=maker, model=model) + "\n", r)   # (the reason itself, alone on its line)
                     self.assertEqual(left, [], "files written off the Thor")
 
     def test_switch_on_and_self_test_pass_the_identity_on_a_thor(self):
-        # the control: AYN and "AYN Thor" get past the identity check to the steps' own next stops, with their lock and report
+        # the control: AYN and "AYN Thor" get past the identity check to the steps' own next stops, with their lock and report (the
+        # check's own control is test_packed_check_reads_runtime_state_separately: its report on a Thor, as before)
         r, left = self.packed_run("thor-npu-on", "AYN", "AYN Thor")
         self.assertEqual(r.returncode, 1, r)
         self.assertIn("NOT ON: Android is still starting", r.stdout)

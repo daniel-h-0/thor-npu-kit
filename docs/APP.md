@@ -1,13 +1,13 @@
 # App architecture
 
-For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.6.0 source.
+For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.6.1 source.
 
 ## From a tap to a report
 
 1. [Work](../app/java/thornpu/app/Work.java) copies the three packed scripts and two helpers into private `files/run`. It checks their SHA-256 values against the build manifest and replaces stale copies.
 2. [Root](../app/java/thornpu/app/Root.java) locates AYN’s PServerBinder service, and only on an AYN Thor: [Device](../app/java/thornpu/app/Device.java) requires `Build.MANUFACTURER` `AYN` and `Build.MODEL` `AYN Thor` (read without root, the same pair the scripts check). Off the Thor, Root neither looks the service up nor sends it anything, the steps and demos stay off, the scripts are not offered for Download, and the header says why. Each command is one line, capped at 200 characters. The service returns a single line. Root access depends on the firmware and security policy even though the manifest requests no permissions.
 3. [status.sh](../app/assets/status.sh) writes device state into an app-created file. The app checks for uid 0 and the completion marker. The header uses the matching remote processor’s state for “on.” A device-tree entry alone cannot establish that it is running.
-4. Check writes a versioned result. [MainActivity](../app/java/thornpu/app/MainActivity.java) enables Switch on only after a successful eligible or offline check from the current boot, with SELinux permissive and the NPU not yet on. Work checks the report again before launch. The privileged activation script runs the shared [preflight](../scripts/preflight.sh) itself. Each of the three scripts first checks AYN's maker and model ([identity.sh](../scripts/identity.sh)); off a Thor, Switch on and Self-test refuse before they write anything, and Check reports `not-thor`.
+4. Check writes a versioned result. [MainActivity](../app/java/thornpu/app/MainActivity.java) enables Switch on only after a successful eligible or offline check from the current boot, with SELinux permissive and the NPU not yet on. Work checks the report again before launch. The privileged activation script runs the shared [preflight](../scripts/preflight.sh) itself. Each of the three scripts first checks AYN's maker and model ([identity.sh](../scripts/identity.sh)); off a Thor all three refuse before they write anything, and Check says `not-thor` on its one line of output.
 5. [go.sh](../app/assets/go.sh) reads the packed body from the verified private file and runs it in a detached session. The packed file becomes the script’s own path so it can locate its payload and report. Menu builds instead find their body in Download. Exporting does not link the two sets of results.
 6. The step appends to `<step>.log`. Its final `##EXIT` marker closes the run. [Report](../app/java/thornpu/app/Report.java) parses human-readable text, retaining access to the complete report. An unsuccessful tensor test and a successful motion test can appear together.
 

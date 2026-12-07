@@ -22,13 +22,13 @@ If the report is missing, check the folder, extension, file hash and modificatio
 | `offline` | Android has registered the processor but it is stopped. The kit can attempt a start without loading another module. |
 | `blocked` | A known requirement failed. Read the reason and stop here. |
 | `unknown` | The check could not verify a requirement. Keep the report for review. |
-| `not-thor` | The maker and model aren't AYN's `AYN Thor`. The kit changes nothing on other devices, and its other two scripts refuse there before they write anything. |
+| `not-thor` | The maker and model aren't AYN's `AYN Thor`. Off the Thor the check writes no report and changes nothing: this answer is its only line of output, and the other two scripts refuse there the same way. |
 
 **Every result is useful. The volunteer task ends here.**
 
 ## On another device
 
-The check is for the Thor: on any other device it changes nothing and answers `not-thor`. For other Qualcomm devices, the app's [This device](../app/README.md#this-device) tab reads the chip and asks the compute DSP what it is, without root. It runs on any arm64 device with Android 12 or later, so a report can come from a phone or another handheld as well. Tap **Ask the DSP**, then **Share**. The text holds the maker and model, the chip, the Android version and the DSP's answers. It holds no serial, account or network information.
+The check is for the Thor: on any other device it writes nothing, not even its report, and answers `not-thor` on one line. For other Qualcomm devices, the app's [This device](../app/README.md#this-device) tab reads the chip and asks the compute DSP what it is, without root. It runs on any arm64 device with Android 12 or later, so a report can come from a phone or another handheld as well. Tap **Ask the DSP**, then **Share**. The text holds the maker and model, the chip, the Android version and the DSP's answers. It holds no serial, account or network information.
 
 One unknown limits that. To answer, the vendor's library and the kernel may call the compute DSP. Whether that is safe while the DSP is switched off is not known, and an app can't see the switch without root. On the Thor's kernel family a refused DSP start crashes the kernel. So the app asks the Thor only while its NPU is on, and doesn't ask other AYN devices at all: on those the tab shows the facts and says why it didn't ask. Other makers' compute DSPs normally run, and there the query is an ordinary one.
 

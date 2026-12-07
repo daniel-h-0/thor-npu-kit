@@ -2,13 +2,16 @@
 # Thor NPU check. Use the packed dist file for the settings menu. This check replaces thor-npu-check.txt and never starts the cDSP.
 VERSION=4
 [ "$(id -u)" = 0 ] || { echo "Run the packed check from Thor settings"; exit 1; }
+@IDENTITY@
+# (not an AYN Thor: nothing is written, not even the report; this one line is the whole answer, and the root service reads one line)
+is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || {
+  echo "RESULT: not-thor: this is not an AYN Thor ($(prop ro.product.manufacturer), $(prop ro.product.model)): nothing was written or changed"; exit 0; }
 here=$(cd "$(dirname "$0")" && pwd); out=""
 for d in "$here" /data/media/0/Download /sdcard/Download /data/local/tmp; do
   if ( : > "$d/thor-npu-check.txt" ) 2>/dev/null; then out="$d/thor-npu-check.txt"; break; fi
 done
 # AYN's root service makes its files readable by root alone: make the answer an ordinary file of its folder, which the Files app can open
 mine() { chmod 664 "$1"; chown "$(stat -c %u:%g "$(dirname "$1")")" "$1"; } 2>/dev/null
-@IDENTITY@
 @PREFLIGHT@
 
 report() {
