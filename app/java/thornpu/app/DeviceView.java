@@ -85,7 +85,7 @@ final class DeviceView extends LinearLayout {
         q.addView(Ui.text(c, "Runs the upscaling demo's own check inside this app, without root, on Qualcomm's QNN runtime (QAIRT 2.52) as the "
                 + "app carries it: each network is prepared on the NPU, every layer is checked against the reference, and QNN's time for a "
                 + "960 x 540 picture is measured. It puts code on the compute DSP, so the kit runs it on the Thor only, while the NPU is on and "
-                + "nothing else is at work. Up to two minutes.", 13, Ui.DIM, false));
+                + "nothing else is at work. Up to ten minutes.", 13, Ui.DIM, false));
         LinearLayout qrow = Ui.row(c);
         qrow.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 4));
         check = Ui.primary(c, "Check QNN", v -> check(c));
@@ -116,7 +116,7 @@ final class DeviceView extends LinearLayout {
         }
         String qBlocked = host.qnnBlocked();
         check.setEnabled(!busy && qBlocked == null);
-        String qNote = checking ? "Checking... (up to two minutes)" : qnnFailed != null ? qnnFailed : qBlocked;
+        String qNote = checking ? "Checking... (up to ten minutes)" : qnnFailed != null ? qnnFailed : qBlocked;
         qnnNote.setText(qNote == null ? "" : qNote);
         qnnNote.setVisibility(qNote == null ? GONE : VISIBLE);
         if (qnn == null) {

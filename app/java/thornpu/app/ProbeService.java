@@ -26,9 +26,9 @@ public final class ProbeService extends Service {
     static final String RECEIVER = "receiver", JOB = "job", TEXT = "text", ERROR = "error";
     static final String LIBRARY = "libcdsprpc.so";
     static final int CDSP = 3;
-    /** The jobs, and how long each may take before its process is ended (the QNN check prepares and checks two networks). */
+    /** The jobs, and how long each may take before its process is ended (the QNN check prepares and checks every network the app carries). */
     static final int DSP = 0, QNN = 1;
-    static final long[] TIMEOUT_MS = {10_000, 120_000};
+    static final long[] TIMEOUT_MS = {10_000, 600_000};
     private static final String[] WHAT = {"The probe", "QNN's check"};
 
     static native String dspInfo(String library, int domain);

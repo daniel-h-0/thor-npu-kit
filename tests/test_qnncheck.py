@@ -20,6 +20,39 @@ NETS = sorted(p.stem for p in (ROOT / "demo" / "nets").glob("*.net"))
 ARM = ("libQnnHtp.so", "libQnnHtpPrepare.so", "libQnnHtpV73Stub.so")
 
 
+def net_convs(path):
+    """A network file's convolutions, name -> (k, input channels, output channels), and each one's 8-bit weights ("v" lines, in the
+    order demo/net.c reads them: [ky][kx][input][output])."""
+    ch, convs, weights = {"in8": 4}, {}, {}   # (the input: 960x540x4, demo/net.h's NET_IN_CH)
+    for line in path.read_text(encoding="utf-8").splitlines():
+        f = line.split()
+        if not f or f[0].startswith("#"):
+            continue
+        if f[0] == "conv":
+            convs[f[1]] = (int(f[3]), ch[f[2]], int(f[5]))
+            ch[f[1]] = int(f[5])
+        elif f[0] in ("add", "prelu"):
+            ch[f[1]] = ch[f[2]]
+        elif f[0] == "v":
+            weights.setdefault(f[1], []).extend(int(x) for x in f[2:])
+    return convs, weights
+
+
+def idle_slot_weights(convs, weights):
+    """A guarded network's non-zero weights into or out of channel slots 7, 15, 23 and 31 (the slots whose products the Thor tested gets
+    wrong), as (layer, ky, kx, input, output); [] when every such slot is idle."""
+    bad = []
+    for name, (k, ci, co) in convs.items():
+        v = weights[name]
+        assert len(v) == k * k * ci * co, name
+        for i, x in enumerate(v):
+            o, rest = i % co, i // co
+            c, kk = rest % ci, rest // ci
+            if x and ((ci > 8 and c % 8 == 7) or (co > 8 and o % 8 == 7)):
+                bad.append((name, kk // k, kk % k, c, o))
+    return bad[:5]
+
+
 class Packing(unittest.TestCase):
     def test_arm_libraries_are_native_and_the_skel_an_asset(self):
         self.assertIn(r"if ($rel -like 'lib\aarch64-android\*') { $native += $f } else { $binary += $f }", BUILD)
@@ -38,12 +71,16 @@ class Packing(unittest.TestCase):
 
     def test_the_apps_network_table_is_the_files(self):
         # app/java/thornpu/app/Nets.java: every network the app carries, each with its widest layer as its file has it (the picker's note
-        # and Check QNN's reading of a wide network's wrong values rest on that number)
-        table = re.findall(r'new Nets\("([a-z0-9-]+)", "[^"]+", (\d+), (\d+)\)', (APP / "java" / "thornpu" / "app" / "Nets.java").read_text(encoding="utf-8"))
+        # and Check QNN's reading of a wide network's wrong values rest on that number), and guarded only if its file leaves the slots idle
+        table = re.findall(r'new Nets\("([a-z0-9-]+)", "[^"]+", (\d+), (\d+), (true|false)\)',
+                           (APP / "java" / "thornpu" / "app" / "Nets.java").read_text(encoding="utf-8"))
         self.assertEqual(sorted(t[0] for t in table), NETS)
-        for net_id, channels, row in table:
-            lines = (ROOT / "demo" / "nets" / (net_id + ".net")).read_text(encoding="utf-8").splitlines()
-            self.assertEqual(int(channels), max(int(l.split()[5]) for l in lines if l.startswith("conv ")), net_id)
+        for net_id, channels, row, guarded in table:
+            convs, weights = net_convs(ROOT / "demo" / "nets" / (net_id + ".net"))
+            self.assertEqual(int(channels), max(co for _, _, co in convs.values()), net_id)
+            if guarded == "true":
+                self.assertGreater(int(channels), 16, net_id)   # (a narrow network needs no guard)
+                self.assertEqual(idle_slot_weights(convs, weights), [], net_id)
         rows = [int(t[2]) for t in table]
         self.assertEqual(rows, sorted(rows))
         self.assertEqual(rows[0], 0)
@@ -137,6 +174,44 @@ class Wrapper(unittest.TestCase):
             self.assertEqual(r.returncode, 0 if lines[-1] == f"QNN-CHECK {len(NETS)} of {len(NETS)} ok" else 1)
             self.assertTrue(all(32 <= ord(ch) < 127 or ch in "\n\t" for ch in r.stdout))
             self.assertTrue(os.path.isfile(os.path.join(out, "qnn-check.txt")))
+
+    def test_text_keeps_every_networks_lines(self):
+        # a check of many networks writes far more than the app is handed (TEXT_MAX, 64 KiB), most of it QNN's own messages: those are left
+        # out past the limit, with a line saying how many, and every line of the check's own comes back, in order, the QNN-CHECK line last
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "qnncheck")
+            subprocess.run(["cc", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-Wno-unused-function", "-DQNNCHECK_MAIN",
+                            "-Iselftest", "-Idemo", "app/native/qnncheck.c", "demo/check.c", "demo/net.c", "-lm", "-ldl", "-o", exe],
+                           cwd=ROOT, check=True)
+            lines = ["skel folder: /x"]
+            for i in range(12):
+                lines.append(f"network net-{i}: 8 operations, input 960x540x4, answer 960x540x4 (1920x1080 brightness), encoding 0")
+                lines += [f"  qnn[2] QnnDsp <W> message {i}.{j} " + "x" * 100 for j in range(60)]
+                lines.append(f"prepared as the demo runs it in {1000 + i} ms")
+                lines.append(f"RESULT ok: net-{i}, 1.00 ms, 30.00 dB (bilinear 29.00), largest layer difference 1")
+            lines.append("QNN-CHECK 12 of 12 ok")
+            raw = ("\n".join(lines) + "\n").encode().replace(b"message 0.1 ", b"message \x01\xff ")
+            log = os.path.join(tmp, "qnn-check.txt")
+            with open(log, "wb") as f:
+                f.write(raw)
+            got = subprocess.run([exe, "--text", log], capture_output=True, check=True).stdout
+            text = got.decode("ascii")   # (printable alone: the stray bytes became '?')
+            out = text.splitlines()
+            expect = raw.replace(b"\x01", b"?").replace(b"\xff", b"?").decode("ascii").splitlines()
+            qnn = [l for l in expect if l.startswith("  qnn[")]
+            self.assertEqual([l for l in out if not l.startswith("  qnn[") and not l.startswith("  (")], [l for l in expect if not l.startswith("  qnn[")])
+            kept = [l for l in out if l.startswith("  qnn[")]
+            self.assertEqual(kept, qnn[:len(kept)])
+            self.assertIn("  qnn[2] QnnDsp <W> message ?? x", text)
+            self.assertIn(f"  ({len(qnn) - len(kept)} more of QNN's own lines are left out here: qnn-check.txt has them all)", out)
+            self.assertLessEqual(sum(len(l) + 1 for l in kept), 1 << 16)
+            self.assertGreater(len(kept), 0)
+            self.assertEqual(out[-1], "QNN-CHECK 12 of 12 ok")
+            small = os.path.join(tmp, "small.txt")   # (within the limit: the file as it is)
+            with open(small, "wb") as f:
+                f.write(raw[:4000])
+            self.assertEqual(subprocess.run([exe, "--text", small], capture_output=True, check=True).stdout,
+                             raw[:4000].replace(b"\x01", b"?").replace(b"\xff", b"?"))
 
 
 if __name__ == "__main__":

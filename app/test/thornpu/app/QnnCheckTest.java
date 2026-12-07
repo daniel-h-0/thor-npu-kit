@@ -75,7 +75,13 @@ public final class QnnCheckTest {
         check(row(w.rows(), "ArtCNN C4F16").startsWith("FAILED: 1.90 ms a picture") && !row(w.rows(), "ArtCNN C4F16").contains("channels wide"),
                 "narrow wrong: no wide note");
         check(row(w.rows(), "other-net") != null, "a network the app does not carry: its own name");
-        for (Nets n : Nets.ALL) {   // (the table's wide ones, if it has any)
+        for (Nets n : Nets.ALL) {   // (the table's wide ones, if it has any; a guarded one is computed exactly, so its wrong values are a fault)
+            if (n.guarded) {
+                check(!n.wide() && n.wideNote() == null, n.id + ": guarded is not wide");
+                QnnCheck g = QnnCheck.parse(network(n.id, "RESULT FAILED: " + n.id + ", 3.00 ms, 36.00 dB (bilinear 33.12), largest layer difference 40")
+                        + "QNN-CHECK 0 of 1 ok\n");
+                check(!g.onlyWideFailed() && !row(g.rows(), n.name).contains("channels wide"), n.id + ": guarded wrong is a fault (red)");
+            }
             if (!n.wide()) {
                 continue;
             }

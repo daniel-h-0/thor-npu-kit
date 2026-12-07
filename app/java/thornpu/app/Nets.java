@@ -2,7 +2,8 @@ package thornpu.app;
 
 /**
  * The networks the app carries (demo/nets, a .net file each): the helper's name for each (its file, without .net), the name shown, its widest layer
- * in channels (tests/test_qnncheck.py reads it from the file) and its row in the Upscaling tab's picker. Plain Java, so the tests run on a PC.
+ * in channels (tests/test_qnncheck.py reads it from the file), its row in the Upscaling tab's picker, and whether it is guarded. Plain Java, so
+ * the tests run on a PC.
  */
 final class Nets {
     /**
@@ -13,22 +14,29 @@ final class Nets {
     static final int EXACT_CHANNELS = 16;
 
     static final Nets[] ALL = {
-        new Nets("fsrcnnx-16-0-4-1", "FSRCNNX 16-0-4-1", 16, 0),
-        new Nets("artcnn-c4f16", "ArtCNN C4F16", 16, 0),
+        new Nets("fsrcnnx-16-0-4-1", "FSRCNNX 16-0-4-1", 16, 0, false),
+        new Nets("artcnn-c4f16", "ArtCNN C4F16", 16, 0, false),
     };
 
     final String id, name;
     final int channels, row;
+    /**
+     * Laid out so that the Thor tested computes it exactly though it is wider than EXACT_CHANNELS: channel slots 7, 15, 23 and 31 left idle
+     * (zero weights in and out), the slots whose products that unit gets wrong (tests/test_qnncheck.py reads the zeros from the file).
+     */
+    final boolean guarded;
 
-    private Nets(String id, String name, int channels, int row) {
+    private Nets(String id, String name, int channels, int row, boolean guarded) {
         this.id = id;
         this.name = name;
         this.channels = channels;
         this.row = row;
+        this.guarded = guarded;
     }
 
+    /** Wider than the Thor tested computes exactly, and not guarded. */
     boolean wide() {
-        return channels > EXACT_CHANNELS;
+        return channels > EXACT_CHANNELS && !guarded;
     }
 
     /** What the Thor tested does with this network's layers, or null if they are within what it computes exactly. */
