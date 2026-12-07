@@ -75,7 +75,7 @@ What any app may read about this device's chip and compute DSP, without root and
 - **QNN in this app** says whether this build carries the QNN runtime for that DSP's generation. This build carries V73, the Thor's.
 - **Share** sends the facts, the answers and the probe's own lines through Android's chooser. Nothing is sent automatically.
 
-The answers are read in the order of Qualcomm's open-source FastRPC header. If the architecture answer does not look like a Hexagon version, the answers are shown raw. **Domain support** is the library's own answer: the Thor's says 0 although its DSP answers everything else. An ordinary test app on the Thor asked indexes 0 to 10 and got every answer (2026-12-03, SELinux enforcing as well as permissive). This tab and other devices are untried.
+The answers are read in the order of Qualcomm's open-source FastRPC header. If the architecture answer does not look like a Hexagon version, the answers are shown raw. **Domain support** is the library's own answer: the Thor's says 0 although its DSP answers everything else. An ordinary test app on the Thor asked indexes 0 to 10 and got every answer (2026-12-03, SELinux enforcing as well as permissive). This tab answered on the Thor on 2026-12-07 (SELinux permissive): Hexagon V73, 4 vector contexts, 8 MiB of VTCM, indexes 11 and 14 refused. Other devices are untried.
 
 ## Troubleshooting and removal
 
