@@ -43,13 +43,18 @@ The upper screen's **Frame generation** and **Upscaling** tabs are [DemoPage](..
 | The helper through its socket, upscale only (`serve-check`) | Both networks ready in 0.8 s; 2.25 and 1.70 ms a picture |
 | The Thor's own QNN 2.0 (v2.0.1, 2022), which the upscaler does not use (the self-test's tensor test still does) | Refuses the networks' own numbers (error 1000 at the first convolution). With the bias given one scale it takes them but computes the first convolution up to 38 levels off. With one scale a layer (requantized) it runs them at 38.8 and 43.9 dB, in 7.3 and 3.9 ms |
 
+**Kept networks and the 720p set, in an ordinary app (2026-12-07 04:34Z).** DroidDeck's test app ran net.c as of commit 78a9cb3, with every QNN library from the app's own folder. It ran as an ordinary app (untrusted_app) under permissive SELinux. Run 20261207T043454Z made 153 checks and none failed.
+- **First start:** one process prepared and kept both networks at 960×540 and 1280×720 (missing, saved 1).
+- **Second start:** a second process loaded the four kept files, with the same SHA-256, in 7 to 9 ms. `libQnnHtpPrepare.so` was never loaded, by net_loaded and by the process's maps. The first process, the control, did load it.
+- **Answers:** kept answers were byte for byte the freshly prepared ones at both sizes. The 540p ones matched the test bed and the root helper. The 720p ones matched nnupd's, the 720p set's first run on the NPU.
+- **Times:** QNN's execute on a kept network took 1.684 / 2.680 ms for ArtCNN C4F16 and 2.255 / 4.234 ms for FSRCNNX 16-0-4-1, at 540p / 720p. That is within 0.2 % of a freshly prepared one.
+
 Not yet tried on hardware:
 - **The demo pages:** the Java link, the GPU shaders and the vsync schedule. The shaders compile and link under WebGL 2's GLSL ES 3.00 checker.
 - **The app's way of starting the helper,** through AYN's root service, and the runtime libraries copied by demo.sh from the APK.
 - **Frame generation through the helper as built now.** The upscale rows above ran the helper as built at commit 4bce16e (its cores from its cpuset's list, its socket bound relative to the folder it holds open). The frame generation rows ran an earlier build, before those two changes, the socket's ownership change and the move to QAIRT 2.52, which also touched the helper's session setup and cleanup. Frame generation has not run through the helper as built at 4bce16e or since.
-- **The helper as built since 4bce16e.** net.c then gained the two sets of numbers and kept networks. On a PC, the 540p set gives 4bce16e's reference answers byte for byte, both networks, and the helper's own path is otherwise unchanged. It has not run on the Thor.
-- **Kept networks on the Thor:** a kept start's answers against a freshly prepared network's, its time, and `libQnnHtpPrepare.so` left unmapped. So far they are proven only on a PC, on a stand-in for QNN.
-- **The 720p set on the NPU.** Its numbers are byte for byte those of nnupd's 720p files in the reference, but net.c's 720p answers have not yet been compared with nnupd's on the Thor.
+- **The helper as built since 4bce16e.** net.c then gained the two sets of numbers and kept networks. On a PC, the 540p set gives 4bce16e's reference answers byte for byte, both networks, and the helper's own path is otherwise unchanged. net.c as of 78a9cb3 has run on the Thor in an ordinary app (above), but the helper built from it has not.
+- **Kept networks under enforcing SELinux.** The run above was permissive only.
 - **The helper next to a running LSFG service** of another app. The measurements stopped that service first.
 
 ## Evidence
