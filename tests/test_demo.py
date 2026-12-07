@@ -72,7 +72,7 @@ class Protocol(unittest.TestCase):
         self.assertEqual(j["SIZE"], 24892416)
 
     def test_app_names_the_networks_it_carries(self):
-        ids = re.findall(r'\{"([a-z0-9-]+)", "[^"]+"\}', (ROOT / "app" / "java" / "thornpu" / "app" / "UpRenderer.java").read_text(encoding="utf-8"))
+        ids = re.findall(r'new Nets\("([a-z0-9-]+)", "[^"]+"', (ROOT / "app" / "java" / "thornpu" / "app" / "Nets.java").read_text(encoding="utf-8"))
         self.assertEqual(sorted(ids), NETS)
         build = (ROOT / "app" / "build.ps1").read_text(encoding="utf-8")
         self.assertIn(r"demo\nets", build)

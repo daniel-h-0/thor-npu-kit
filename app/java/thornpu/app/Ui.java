@@ -245,21 +245,34 @@ final class Ui {
         private int selected = -1;
 
         Choice(Context c, String[] labels, IntConsumer chosen) {
+            this(c, labels, null, chosen);
+        }
+
+        /** rows: each label's row, from 0 and in order (for more choices than one row holds); null: one row. */
+        Choice(Context c, String[] labels, int[] rows, IntConsumer chosen) {
             super(c);
             this.chosen = chosen;
-            setOrientation(HORIZONTAL);
+            boolean stacked = rows != null && rows.length == labels.length && rows.length > 0 && rows[rows.length - 1] > 0;
+            setOrientation(stacked ? VERTICAL : HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
             pills = new TextView[labels.length];
             off = new boolean[labels.length];
+            LinearLayout line = this;
             for (int i = 0; i < labels.length; i++) {
                 final int k = i;
+                if (stacked && (i == 0 || rows[i] != rows[i - 1])) {
+                    line = row(c);
+                    LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                    lp.topMargin = i == 0 ? 0 : dp(c, 6);
+                    addView(line, lp);
+                }
                 pills[i] = pill(c, labels[i]);
                 pills[i].setOnClickListener(v -> {
                     if (!off[k] && isEnabled()) {
                         select(k, true);
                     }
                 });
-                addView(pills[i], gapRight(c, 6));
+                line.addView(pills[i], gapRight(c, 6));
             }
         }
 

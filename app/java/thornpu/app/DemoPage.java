@@ -48,7 +48,7 @@ final class DemoPage extends LinearLayout {
     private final TextView state, note, readout, placeholder;
     private final FrameLayout stage;
     private Ui.Choice modes, mults, nets, views, zooms;
-    private TextView markPill, pausePill;
+    private TextView markPill, pausePill, netNote;
 
     // the choices (kept while the page lives, so a new start begins with them)
     private int fgMode = FgRenderer.GENERATED, mult = 2, net, view = UpRenderer.SPLIT, zoom = 1;
@@ -152,14 +152,11 @@ final class DemoPage extends LinearLayout {
             controls.addView(option(c, "Multiplier", mults), Ui.wide(c, 6));
             controls.addView(markPill, wrapTop(c, 8));
         } else {
-            String[] names = new String[UpRenderer.NETS.length];
-            for (int i = 0; i < names.length; i++) {
-                names[i] = UpRenderer.NETS[i][1];
-            }
-            nets = new Ui.Choice(c, names, k -> {
+            nets = new Ui.Choice(c, Nets.names(), Nets.rows(), k -> {
                 net = k;
+                showNetNote();
                 if (up != null) {
-                    up.wantNet = UpRenderer.NETS[k][0];
+                    up.wantNet = Nets.ALL[k].id;
                 }
             });
             nets.select(net, false);
@@ -186,6 +183,9 @@ final class DemoPage extends LinearLayout {
                 }
             });
             controls.addView(option(c, "Network", nets), Ui.wide(c, 10));
+            netNote = Ui.text(c, "", 12, Ui.DIM, false);
+            controls.addView(netNote, Ui.wide(c, 4));
+            showNetNote();
             controls.addView(option(c, "Show", views), Ui.wide(c, 6));
             controls.addView(option(c, "Pixels", zooms), Ui.wide(c, 6));
             controls.addView(pausePill, wrapTop(c, 8));
@@ -222,6 +222,13 @@ final class DemoPage extends LinearLayout {
             addView(stage, lp);
         }
         render();
+    }
+
+    /** Under the picker: what the Thor tested does with the chosen network's layers, if they are wider than it computes exactly. */
+    private void showNetNote() {
+        String s = Nets.ALL[net].wideNote();
+        netNote.setText(s == null ? "" : s);
+        netNote.setVisibility(s == null ? GONE : VISIBLE);
     }
 
     private static View option(Context c, String label, Ui.Choice choice) {
@@ -291,7 +298,7 @@ final class DemoPage extends LinearLayout {
         setNote(null);
         supported = 0;
         final DemoSession[] mine = new DemoSession[1];
-        mine[0] = new DemoSession(host.work(), kind, kind == DemoLink.UP ? UpRenderer.NETS[net][0] : null, new DemoSession.Listener() {
+        mine[0] = new DemoSession(host.work(), kind, kind == DemoLink.UP ? Nets.ALL[net].id : null, new DemoSession.Listener() {
             @Override
             public void ready(DemoLink.Msg answer) {
                 ui.post(() -> {
@@ -314,7 +321,7 @@ final class DemoPage extends LinearLayout {
         host.demoRunning(true);
         setState("Starting", Ui.INFO);
         placeholder.setText(kind == DemoLink.FG ? "Starting the helper and preparing the engine on the NPU..." : "Starting the helper and preparing "
-                + UpRenderer.NETS[net][1] + " on Qualcomm's QNN...");
+                + Nets.ALL[net].name + " on Qualcomm's QNN...");
         readout.setVisibility(GONE);
         render();
         session.start();
@@ -359,8 +366,8 @@ final class DemoPage extends LinearLayout {
             up.mode = view;
             up.zoom = zoom;
             up.paused = paused;
-            if (!UpRenderer.NETS[net][0].equals(ready.text)) {
-                up.wantNet = UpRenderer.NETS[net][0];   // (the choice changed while the first network was prepared)
+            if (!Nets.ALL[net].id.equals(ready.text)) {
+                up.wantNet = Nets.ALL[net].id;   // (the choice changed while the first network was prepared)
             }
             v.setRenderer(up);
             v.setOnTouchListener(this::pan);

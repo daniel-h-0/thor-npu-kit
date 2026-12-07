@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * The QNN check's answer read into words (QnnCheck). The lines are made up in demo/check.c's format (tests/test_qnncheck.py checks that the
- * format strings are still check.c's); no in-app run has happened yet.
+ * format strings are still check.c's).
  * java thornpu.app.QnnCheckTest
  */
 public final class QnnCheckTest {
@@ -52,8 +52,8 @@ public final class QnnCheckTest {
         check(r.size() == 3, "both: three rows, got " + r.size());
         check(row(r, "Runtime") != null && row(r, "Runtime").startsWith("interface 2.29, v2.52.0.261104, from /data/app/"), "both: runtime row");
         check(("ok: 1.90 ms a picture (QNN's execute), 36.60 dB (bilinear 33.12), largest layer difference 1; prepared in 433 ms")
-                .equals(row(r, "artcnn-c4f16")), "both: ArtCNN row, got " + row(r, "artcnn-c4f16"));
-        check(row(r, "fsrcnnx-16-0-4-1") != null && row(r, "fsrcnnx-16-0-4-1").startsWith("ok: 2.47 ms a picture"), "both: FSRCNNX row");
+                .equals(row(r, "ArtCNN C4F16")), "both: ArtCNN row, got " + row(r, "ArtCNN C4F16"));
+        check(row(r, "FSRCNNX 16-0-4-1") != null && row(r, "FSRCNNX 16-0-4-1").startsWith("ok: 2.47 ms a picture"), "both: FSRCNNX row");
 
         // one refused at preparing, the other not tested (its file unreadable: no "network" line before it)
         String bad = "skel folder: /x\n"
@@ -63,8 +63,31 @@ public final class QnnCheckTest {
                 + "RESULT not tested: /x/fsrcnnx-16-0-4-1.net: No such file or directory\n"
                 + "QNN-CHECK 0 of 2 ok\n";
         QnnCheck b = QnnCheck.parse(bad);
-        check(!b.passed() && "0 of 2 ok".equals(b.summary()), "bad: summary, got " + b.summary());
-        check("refused: preparing the network failed (QNN error 1002)".equals(row(b.rows(), "artcnn-c4f16")), "bad: refused row");
+        check(!b.passed() && !b.onlyWideFailed() && "0 of 2 ok".equals(b.summary()), "bad: summary, got " + b.summary());
+        check("refused: preparing the network failed (QNN error 1002)".equals(row(b.rows(), "ArtCNN C4F16")), "bad: refused row");
+
+        // wrong values from a network of 16 channels at most: a fault, said as one (and a network the app does not carry keeps its own name)
+        String wrong = network("artcnn-c4f16", "RESULT FAILED: artcnn-c4f16, 1.90 ms, 30.10 dB (bilinear 33.12), largest layer difference 37")
+                + network("other-net", "RESULT FAILED: other-net, 1.00 ms, 30.00 dB (bilinear 33.12), largest layer difference 9")
+                + "QNN-CHECK 0 of 2 ok\n";
+        QnnCheck w = QnnCheck.parse(wrong);
+        check(!w.passed() && !w.onlyWideFailed() && "0 of 2 ok".equals(w.summary()), "narrow wrong: summary, got " + w.summary());
+        check(row(w.rows(), "ArtCNN C4F16").startsWith("FAILED: 1.90 ms a picture") && !row(w.rows(), "ArtCNN C4F16").contains("channels wide"),
+                "narrow wrong: no wide note");
+        check(row(w.rows(), "other-net") != null, "a network the app does not carry: its own name");
+        for (Nets n : Nets.ALL) {   // (the table's wide ones, if it has any)
+            if (!n.wide()) {
+                continue;
+            }
+            QnnCheck x = QnnCheck.parse(network("artcnn-c4f16", "RESULT ok: artcnn-c4f16, 1.90 ms, 36.60 dB (bilinear 33.12), largest layer difference 1")
+                    + network(n.id, "RESULT FAILED: " + n.id + ", 3.00 ms, 36.00 dB (bilinear 33.12), largest layer difference 40")
+                    + "QNN-CHECK 1 of 2 ok\n");
+            check(!x.passed() && x.onlyWideFailed(), n.id + ": only wide failed");
+            check(("1 of 2 ok; 1 with layers over " + Nets.EXACT_CHANNELS + " channels wrong at times").equals(x.summary()), n.id + ": summary, got " + x.summary());
+            check(row(x.rows(), n.name).contains("channels wide") && row(x.rows(), n.name).endsWith("this row is this device's result"), n.id + ": wide note");
+            QnnCheck y = QnnCheck.parse(network(n.id, "RESULT refused: running it failed (QNN error 1002)") + "QNN-CHECK 0 of 1 ok\n");
+            check(!y.onlyWideFailed() && !row(y.rows(), n.name).contains("channels wide"), n.id + ": refused is not the wide fault");
+        }
         check(row(b.rows(), "Network 2") != null && row(b.rows(), "Network 2").startsWith("not tested: "), "bad: unnamed row");
 
         // cut short (the process ended): no last line

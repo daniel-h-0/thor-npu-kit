@@ -15,8 +15,6 @@ import javax.microedition.khronos.opengles.GL10;
  */
 final class UpRenderer implements GLSurfaceView.Renderer {
     static final int NEURAL = 0, BILINEAR = 1, NATIVE = 2, SPLIT = 3;
-    /** The networks the app carries (demo/nets): the helper's name for each (its file, without .net) and the name shown. */
-    static final String[][] NETS = {{"fsrcnnx-16-0-4-1", "FSRCNNX 16-0-4-1"}, {"artcnn-c4f16", "ArtCNN C4F16"}};
     private static final int SW = DemoLink.W / 2, SH = DemoLink.H / 2;
 
     private final DemoSession session;
@@ -122,7 +120,7 @@ final class UpRenderer implements GLSurfaceView.Renderer {
                     netPrepareMs = a.f[0];
                     netNote = "";
                 } else {
-                    netNote = a == null ? "No answer for " + title(job.net) + "." : a.text;
+                    netNote = a == null ? "No answer for " + Nets.title(job.net) + "." : a.text;
                 }
             } else if (a != null && a.type == DemoLink.DONE) {
                 mem.position(DemoLink.OUT + job.bank * DemoLink.OUTB);
@@ -220,19 +218,10 @@ final class UpRenderer implements GLSurfaceView.Renderer {
         return 2 * half >= size ? size / 2f : Math.max(half, Math.min(size - half, c));
     }
 
-    static String title(String id) {
-        for (String[] n : NETS) {
-            if (n[0].equals(id)) {
-                return n[1];
-            }
-        }
-        return id;
-    }
-
     synchronized String readout(double seconds) {
         StringBuilder s = new StringBuilder();
         s.append(String.format(Locale.ROOT, "%s on the NPU (Qualcomm's QNN 2.52, carried by the app, performance vote): %d operations, prepared in %.0f ms%s.%n",
-                title(net), netOps, netPrepareMs, netEncoding == 1 ? ", its 8-bit weights given as unsigned with offset -128 (the same numbers)" : ""));
+                Nets.title(net), netOps, netPrepareMs, netEncoding == 1 ? ", its 8-bit weights given as unsigned with offset -128 (the same numbers)" : ""));
         s.append("960x540 in, 1920x1080 out: the network makes the brightness; the colour is the bilinear picture's.\n");
         if (!netNote.isEmpty()) {
             s.append(netNote).append('\n');

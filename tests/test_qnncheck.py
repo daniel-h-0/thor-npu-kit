@@ -36,6 +36,18 @@ class Packing(unittest.TestCase):
         self.assertIn("-ffp-contract=off", build)   # (the helper's flag: the reference's float arithmetic as the helper's)
         self.assertIn("'lib/arm64-v8a/libthornpu_qnn.so'", BUILD)
 
+    def test_the_apps_network_table_is_the_files(self):
+        # app/java/thornpu/app/Nets.java: every network the app carries, each with its widest layer as its file has it (the picker's note
+        # and Check QNN's reading of a wide network's wrong values rest on that number)
+        table = re.findall(r'new Nets\("([a-z0-9-]+)", "[^"]+", (\d+), (\d+)\)', (APP / "java" / "thornpu" / "app" / "Nets.java").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(t[0] for t in table), NETS)
+        for net_id, channels, row in table:
+            lines = (ROOT / "demo" / "nets" / (net_id + ".net")).read_text(encoding="utf-8").splitlines()
+            self.assertEqual(int(channels), max(int(l.split()[5]) for l in lines if l.startswith("conv ")), net_id)
+        rows = [int(t[2]) for t in table]
+        self.assertEqual(rows, sorted(rows))
+        self.assertEqual(rows[0], 0)
+
     def test_wrapper_checks_every_network_the_app_carries(self):
         ids = re.search(r"NETS\[\] = \{([^}]*)\}", WRAPPER).group(1)
         self.assertEqual(sorted(re.findall(r'"([a-z0-9-]+)"', ids)), NETS)

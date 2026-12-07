@@ -122,7 +122,7 @@ final class DeviceView extends LinearLayout {
         if (qnn == null) {
             qnnChip.setVisibility(GONE);
         } else {
-            Ui.recolor(qnnChip, qnn.summary(), qnn.passed() ? Ui.GOOD : Ui.BAD);
+            Ui.recolor(qnnChip, qnn.summary(), qnn.passed() ? Ui.GOOD : qnn.onlyWideFailed() ? Ui.WARN : Ui.BAD);
             qnnChip.setVisibility(VISIBLE);
         }
     }
