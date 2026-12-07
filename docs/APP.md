@@ -1,6 +1,6 @@
 # App architecture
 
-For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.4.2 source.
+For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.5.0 source.
 
 ## From a tap to a report
 
@@ -68,6 +68,20 @@ One fault, in the readout only: after a change of multiplier while running, the 
 Not yet tried on hardware:
 - **Kept networks under enforcing SELinux.** The run above was permissive only. The Kit's own helper keeps nothing.
 - **The helper beside the other service while that service serves a game.** In the run above it had no client.
+
+## This device
+
+The upper screen's **This device** tab is [DeviceView](../app/java/thornpu/app/DeviceView.java). It uses no root, on the Thor or elsewhere, and changes nothing.
+
+1. **Facts, read when the view is made.** These are the `Build` fields (maker, model, `SOC_MANUFACTURER`, `SOC_MODEL`, board, hardware, Android) and the first line of `/sys/devices/soc0/machine`, `soc_id` and `revision` where the vendor lets apps read them. Then `Os.stat` on `/dev/fastrpc-cdsp` and `/dev/adsprpc-smd`, giving there, not there, or hidden (EACCES). Last, whether `/vendor/etc/public.libraries.txt` lists `libcdsprpc.so`.
+2. **The capability query, on a tap.** [ProbeService](../app/java/thornpu/app/ProbeService.java) runs in its own process (`:probe` in the manifest) and loads the app's one native library, `libthornpu_probe.so` from [native/dspinfo.c](../app/native/dspinfo.c). That library opens the vendor's `libcdsprpc.so`, which the manifest declares with `<uses-native-library android:required="false">`. It then puts FastRPC's `remote_handle_control(DSPRPC_GET_DSP_INFO)` to the compute DSP (domain 3) for attributes 0 to 11 and 14. The numbers are from Qualcomm's open-source FastRPC header (`quic/fastrpc`, `inc/remote.h`, BSD-3-Clause), declared in the file itself. It opens no session and loads nothing onto the DSP. The service returns the lines through a `ResultReceiver`, stops, and ends its process. The activity ends the process itself if no answer comes within 10 s. A vendor library that crashes or hangs takes only that process down.
+3. **The answers, in words.** [DspInfo](../app/java/thornpu/app/DspInfo.java) reads the probe's lines. It trusts the attribute order only when index 6 (`ARCH_VER`) has a low byte that reads as a Hexagon version, 0x68 to 0x99 in decimal digits (the Thor's 0x1008c73 is V73). Otherwise it shows the raw answers by index. `DOMAIN_SUPPORT` comes from the library, not the DSP, and is never taken to mean "no DSP": the Thor's says 0. **QNN in this app** compares the generation with the one the build carries (V73 with `-Qairt`).
+4. **The Thor's guard.** On a Thor the DSP is asked only once the root status says the NPU is running, and never while a step or demo is at work. Whether the query answers a stopped cDSP safely is unknown on this kernel, and it isn't tried. Off the Thor nothing is gated, and the app opens on this tab.
+5. **Share** puts the facts, the answers in words and the probe's own lines into Android's chooser.
+
+Tests: `DspInfoTest` (the Thor's answers, a missing library, a missing entry point, every answer refused, another order, the image answer, malformed lines) runs in `app/build.ps1`. [tests/test_dspinfo_native.py](../tests/test_dspinfo_native.py) builds the probe as a command-line tool on Linux and runs it against stand-in libraries ([tests/fake_dspinfo_rpc.c](../tests/fake_dspinfo_rpc.c)): the Thor's answers, every answer refused, no entry point, no library. Other tests read the source: request 2 only, the library loaded only in `:probe`, and the Thor's guard in order.
+
+Evidence: the same query, from an ordinary app's process on this Thor (a separate test app, 2026-12-03), answered every attribute but index 11 and up, with SELinux enforcing as well as permissive. The device nodes were hidden from it under enforcing (EACCES). Not yet tried: this app's own tab on the Thor, and any other device.
 
 ## Evidence
 

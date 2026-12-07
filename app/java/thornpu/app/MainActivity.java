@@ -54,7 +54,7 @@ import java.util.concurrent.Executors;
  * results, and the lower one the steps and the settings, in a Presentation window owned by this activity. Nothing started from the lower screen
  * opens a dialog: a dialog would land on the upper screen. Otherwise everything is on one screen, in two tabs.
  */
-public final class MainActivity extends Activity implements SettingsView.Actions, DisplayManager.DisplayListener, DemoPage.Host {
+public final class MainActivity extends Activity implements SettingsView.Actions, DisplayManager.DisplayListener, DemoPage.Host, DeviceView.Host {
     private static final String TAG = "ThorNpuKit";
     private static final String BOTH = "both_screens";
     private static final int PICK_DLL = 1;
@@ -99,7 +99,8 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private boolean refused;   // (the second screen refused the window: no retry until the app is opened again)
     private String linkNote;
     private boolean onSettings;
-    private int page;   // the upper screen's page: 0 the results (with the steps on one screen), 1 frame generation, 2 upscaling
+    private int page;   // the upper screen's page: 0 the results (with the steps on one screen), 1 frame generation, 2 upscaling, 3 this device
+    private boolean pageChosen;   // (until a tab is chosen, the app opens on This device off the Thor)
     private String reportStep;
 
     // the views of the current layout
@@ -112,6 +113,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private final Map<String, StepView> steps = new HashMap<>();
     private View[] upperViews, lowerViews;
     private DemoPage fgPage, upPage;
+    private DeviceView device;
     private boolean demoOn;
 
     private final Runnable poll = new Runnable() {
@@ -346,15 +348,20 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         results = new ResultsView(this);
         fgPage = new DemoPage(this, DemoLink.FG, this);
         upPage = new DemoPage(this, DemoLink.UP, this);
+        device = new DeviceView(this, this);
         shownTest = -1;
+        if (!thor && !pageChosen) {
+            page = 3;
+        }
         LinearLayout root = Ui.column(this);
         int p = Ui.dp(this, 16);
         root.setPadding(p, p, p, 0);
         root.addView(header);
         if (dual) {
-            upperViews = new View[] {scroll(this, results), fgPage, upPage};
-            root.addView(tabbed(this, new String[] {"Results", "Frame generation", "Upscaling"}, upperViews, page, k -> {
+            upperViews = new View[] {scroll(this, results), fgPage, upPage, scroll(this, device)};
+            root.addView(tabbed(this, new String[] {"Results", "Frame generation", "Upscaling", "This device"}, upperViews, page, k -> {
                 page = k;
+                pageChosen = true;
                 showTabs();
             }), fill());
         } else {
@@ -362,10 +369,12 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             first.addView(stepsCard(this));
             first.addView(results);
             settings = new SettingsView(this, this, thor);
-            upperViews = new View[] {scroll(this, first), fgPage, upPage, scroll(this, settings)};
-            root.addView(tabbed(this, new String[] {"NPU", "Frame generation", "Upscaling", "Settings"}, upperViews, onSettings ? 3 : page, k -> {
-                onSettings = k == 3;
+            upperViews = new View[] {scroll(this, first), fgPage, upPage, scroll(this, device), scroll(this, settings)};
+            root.addView(tabbed(this, new String[] {"NPU", "Frame generation", "Upscaling", "This device", "Settings"}, upperViews,
+                    onSettings ? 4 : page, k -> {
+                onSettings = k == 4;
                 page = onSettings ? 0 : k;
+                pageChosen = true;
                 showTabs();
             }), fill());
             lowerViews = null;
@@ -409,7 +418,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
 
     /** Shows the chosen page of each window; a demo whose page is not shown stops. */
     private void showTabs() {
-        int up = dual ? page : onSettings ? 3 : page;
+        int up = dual ? page : onSettings ? 4 : page;
         if (upperViews != null) {
             for (int i = 0; i < upperViews.length; i++) {
                 upperViews[i].setVisibility(i == up ? View.VISIBLE : View.GONE);
@@ -472,6 +481,37 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             return "The other demo is running.";
         }
         return null;
+    }
+
+    // ---- this device (DeviceView.Host)
+
+    @Override
+    public String probeBlocked() {
+        if (!thor) {
+            return null;
+        }
+        if (!statusRead) {
+            return "Reading the Thor's state...";
+        }
+        if (!rootOk()) {
+            return "Without the root service the NPU's state is unknown, and the kit asks the Thor's DSP only while the NPU is on.";
+        }
+        if (!npuOn()) {
+            return "Switch the NPU on first: the kit doesn't ask a stopped DSP.";
+        }
+        if (running != null || demoOn || status.containsKey("busy_on") || status.containsKey("busy_test")) {
+            return "A step or demo is at work. Ask when it is done.";
+        }
+        return null;
+    }
+
+    @Override
+    public void shareDevice(String text) {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_SUBJECT, "Thor NPU Kit: this device");
+        i.putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(i, "Share what this device said"));
     }
 
     @Override
@@ -604,6 +644,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             fgPage.render();
             upPage.render();
         }
+        if (device != null) {
+            device.refresh();
+        }
     }
 
     private void renderHeader() {
@@ -611,7 +654,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             header.set("Not an AYN Thor", Ui.WARN, Build.MANUFACTURER + " " + Build.MODEL
                     + (Build.SOC_MODEL.isEmpty() || Build.UNKNOWN.equals(Build.SOC_MODEL) ? "" : "  ·  " + Build.SOC_MODEL));
             header.problem("This kit switches on and tests the AYN Thor's NPU. Here it changes nothing and asks for no root access: its steps and "
-                    + "demos stay off.", Ui.INFO);
+                    + "demos stay off. This device shows what any app can read about this chip and its compute DSP.", Ui.INFO);
             return;
         }
         if (!statusRead) {

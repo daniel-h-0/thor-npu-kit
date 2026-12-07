@@ -29,7 +29,17 @@ function J([string[]]$p) { @(ConvertTo-JdkPath $jdk $p) }
 
 $out = Join-Path $PSScriptRoot 'out'
 $assets = Join-Path $out 'assets'; $gen = Join-Path $out 'gen'; $classes = Join-Path $out 'classes'; $tests = Join-Path $out 'test-classes'; $dex = Join-Path $out 'dex'
-foreach ($d in $assets, $gen, $classes, $tests, $dex) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path $d | Out-Null }
+$lib = Join-Path $out 'lib'
+foreach ($d in $assets, $gen, $classes, $tests, $dex, $lib) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path $d | Out-Null }
+
+# ---- This device's capability query (native\dspinfo.c): the app's own native library, loaded only in ProbeService's process
+$cc = Get-ChildItem "$Ndk\toolchains\llvm\prebuilt\*\bin\clang.exe" | Select-Object -First 1 -ExpandProperty FullName
+if (-not $cc) { throw "no clang under $Ndk" }
+$probe = Join-Path $lib 'arm64-v8a\libthornpu_probe.so'
+New-Item -ItemType Directory -Force -Path (Split-Path $probe) | Out-Null
+& $cc --target=aarch64-linux-android31 -std=gnu11 -O2 -fPIC -shared -s -Wall -Wextra -Werror '-Wl,-z,max-page-size=16384' -o $probe `
+    (Join-Path $PSScriptRoot 'native\dspinfo.c') -ldl
+if ($LASTEXITCODE -ne 0) { throw "the probe library failed to build: $LASTEXITCODE" }
 
 # ---- the files the app runs, and their hashes
 $files = @()
@@ -91,9 +101,10 @@ $($rows -join "`n")
 
 # ---- the report parser's tests (plain Java, on this PC)
 $src = Join-Path $PSScriptRoot 'java\thornpu\app'
-Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java')))) 'test compilation failed'
+Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java')))) 'test compilation failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.ReportTest', (J (Join-Path $PSScriptRoot 'test\fixtures'))) 'the report parser tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DeviceTest') 'the identity tests failed'
+Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DspInfoTest') 'the DSP answer tests failed'
 
 # ---- the APK
 $res = Join-Path $out 'res.zip'
@@ -112,7 +123,10 @@ $unaligned = Join-Path $out 'unaligned.apk'; $aligned = Join-Path $out 'aligned.
 Copy-Item -LiteralPath $base -Destination $unaligned -Force
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::Open($unaligned, [IO.Compression.ZipArchiveMode]::Update)
-try { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $dex 'classes.dex'), 'classes.dex') | Out-Null } finally { $zip.Dispose() }
+try {
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $dex 'classes.dex'), 'classes.dex') | Out-Null
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $probe, 'lib/arm64-v8a/libthornpu_probe.so') | Out-Null
+} finally { $zip.Dispose() }
 & $zipalign -P 16 -f 4 $unaligned $aligned
 if ($LASTEXITCODE -ne 0) { throw "zipalign failed: $LASTEXITCODE" }
 
@@ -131,5 +145,8 @@ if ($perm -match 'uses-permission') { throw "the app must request no permission:
 "permissions: none"
 (& $aapt2 dump badging $signed | Select-String -Pattern '^(package|minSdkVersion|targetSdkVersion|launchable-activity)') -join "`n"
 $z = [IO.Compression.ZipFile]::OpenRead($signed)
-try { "assets: " + (($z.Entries | Where-Object FullName -like 'assets/*' | ForEach-Object Name) -join ', ') } finally { $z.Dispose() }
+try {
+    "assets: " + (($z.Entries | Where-Object FullName -like 'assets/*' | ForEach-Object Name) -join ', ')
+    "native: " + (($z.Entries | Where-Object FullName -like 'lib/*' | ForEach-Object FullName) -join ', ')
+} finally { $z.Dispose() }
 Get-FileHash -LiteralPath $signed -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $signed" }
