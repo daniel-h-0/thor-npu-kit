@@ -2,13 +2,13 @@
 
 Use the app to check compatibility, start the processor for this boot and inspect saved test results. The app runs the same packed scripts as Thor settings.
 
-**Development build 0.4.1.** On one rooted Thor 0.3.2 ran all three steps from the factory NPU state: Check, Switch on and Self-test (2026-12-06). 0.4.0 adds two live demos, frame generation and neural upscaling. Both ran in the app on that Thor (0.4.0, 2026-12-07), beside the resident NPU service: frame generation kept up at 2x, 3x and 4x, and both networks ran on the NPU. 0.4.1 fixes the frame generation readout after a change of multiplier, which it showed on that Thor too. For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
+**Development build 0.4.2.** On one rooted Thor 0.3.2 ran all three steps from the factory NPU state: Check, Switch on and Self-test (2026-12-06). 0.4.0 adds two live demos, frame generation and neural upscaling. Both ran in the app on that Thor (0.4.0, 2026-12-07), beside the resident NPU service: frame generation kept up at 2x, 3x and 4x, and both networks ran on the NPU. 0.4.1 fixes the frame generation readout after a change of multiplier, which it showed on that Thor too. 0.4.2 is harmless off the Thor: on any device whose maker and model are not AYN's "AYN Thor" it asks for no root access, its steps and demos stay off, and it says so. For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
 
 ## Installation
 
 1. Review the [device requirements and risks](../README.md#before-you-run-anything). This kit targets Snapdragon 8 Gen 2 Thors. The Thor Lite is excluded.
 2. [Build the development APK](../docs/BUILD.md#development-apk) and verify its SHA-256. There is no public signing identity yet. Install only a trusted build. The development package is `thornpu.app`.
-3. Transfer `app/out/thor-npu-0.4.1.apk` to the Thor. Open it in Files and follow Android’s installation prompts. Android may ask you to allow installation from that source. For updates use the same signing key. Uninstalling to change keys clears the app’s private copies and results.
+3. Transfer `app/out/thor-npu-0.4.2.apk` to the Thor. Open it in Files and follow Android’s installation prompts. Android may ask you to allow installation from that source. For updates use the same signing key. Uninstalling to change keys clears the app’s private copies and results.
 4. Open **Thor NPU Kit** on the upper screen. On launch and on return, it uses AYN’s root service to read status. The app requests no Android permissions. Its privileged scripts can still read device state and change the running system.
 
 ## Controls

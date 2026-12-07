@@ -22,7 +22,8 @@ final class SettingsView extends LinearLayout {
         void openGitHub();
     }
 
-    SettingsView(Context c, Actions a) {
+    /** thor: whether this is an AYN Thor; elsewhere the scripts for its menu are not offered. */
+    SettingsView(Context c, Actions a, boolean thor) {
         super(c);
         setOrientation(VERTICAL);
 
@@ -45,14 +46,19 @@ final class SettingsView extends LinearLayout {
         addView(screens);
 
         LinearLayout scripts = Ui.card(c, "Without the app");
-        scripts.addView(Ui.text(c, "The same three scripts run from Thor settings > Run script as Root. Their answers are written beside them.", 13,
-                Ui.DIM, false));
-        LinearLayout row = Ui.row(c);
-        row.setPadding(0, Ui.dp(c, 8), 0, 0);
-        row.addView(Ui.secondary(c, "Save to Download", v -> a.saveScripts()), Ui.gapRight(c, 12));
         saveNote = Ui.text(c, "", 13, Ui.DIM, false);
-        row.addView(saveNote, Ui.weight(1));
-        scripts.addView(row);
+        if (thor) {
+            scripts.addView(Ui.text(c, "The same three scripts run from Thor settings > Run script as Root. Their answers are written beside them.",
+                    13, Ui.DIM, false));
+            LinearLayout row = Ui.row(c);
+            row.setPadding(0, Ui.dp(c, 8), 0, 0);
+            row.addView(Ui.secondary(c, "Save to Download", v -> a.saveScripts()), Ui.gapRight(c, 12));
+            row.addView(saveNote, Ui.weight(1));
+            scripts.addView(row);
+        } else {
+            scripts.addView(Ui.text(c, "The kit's scripts are for the AYN Thor's own settings menu, so they aren't offered on this device.", 13,
+                    Ui.DIM, false));
+        }
         addView(scripts);
 
         LinearLayout about = Ui.card(c, "About");

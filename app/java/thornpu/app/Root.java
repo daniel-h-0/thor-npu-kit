@@ -1,5 +1,6 @@
 package thornpu.app;
 
+import android.os.Build;
 import android.os.IBinder;
 import android.os.Parcel;
 import java.lang.reflect.InvocationTargetException;
@@ -19,8 +20,17 @@ final class Root {
 
     private Root() {}
 
-    /** The service, looked up once; null if this app cannot reach it (see {@link #why()}). */
+    /** Whether this is the device the kit is made for (AYN's maker and model, read without root): the one gate before any root call. */
+    static boolean onThor() {
+        return Device.isThor(Build.MANUFACTURER, Build.MODEL);
+    }
+
+    /** The service, looked up once; null if this app cannot reach it (see {@link #why()}), and never looked up off the Thor. */
     static synchronized IBinder service() {
+        if (!onThor()) {
+            unreachable = "This is not an AYN Thor: the kit uses no root service here.";
+            return null;
+        }
         if (service != null && service.isBinderAlive()) {
             return service;
         }
@@ -46,6 +56,9 @@ final class Root {
      * cannot be reached or the call fails.
      */
     static String run(String command) throws RootException {
+        if (!onThor()) {
+            throw new RootException("not sent: this is not an AYN Thor, and the kit only reads here");
+        }
         if (command.length() > LIMIT) {
             throw new RootException("not sent: a command for the root service must stay under " + LIMIT + " characters");
         }

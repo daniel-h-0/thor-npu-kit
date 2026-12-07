@@ -14,6 +14,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.hardware.display.DisplayManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -69,6 +70,8 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     }
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    // AYN's maker and model, read without root: off the Thor the app asks the root service for nothing and only reads (Device, Root)
+    private final boolean thor = Root.onThor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Work work;
     private SharedPreferences prefs;
@@ -358,7 +361,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             LinearLayout first = Ui.column(this);
             first.addView(stepsCard(this));
             first.addView(results);
-            settings = new SettingsView(this, this);
+            settings = new SettingsView(this, this, thor);
             upperViews = new View[] {scroll(this, first), fgPage, upPage, scroll(this, settings)};
             root.addView(tabbed(this, new String[] {"NPU", "Frame generation", "Upscaling", "Settings"}, upperViews, onSettings ? 3 : page, k -> {
                 onSettings = k == 3;
@@ -377,7 +380,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         root.setBackgroundColor(Ui.BACKGROUND);
         int p = Ui.dp(c, 12);
         root.setPadding(p, p, p, 0);
-        settings = new SettingsView(c, this);
+        settings = new SettingsView(c, this, thor);
         lowerViews = new View[] {scroll(c, stepsCard(c)), scroll(c, settings)};
         root.addView(tabbed(c, new String[] {"Steps", "Settings"}, lowerViews, onSettings ? 1 : 0, k -> {
             onSettings = k == 1;
@@ -443,6 +446,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
 
     @Override
     public String blocked(int kind) {
+        if (!thor) {
+            return "The demos run on the AYN Thor's NPU only.";
+        }
         if (!statusRead) {
             return "Reading the Thor's state...";
         }
@@ -555,6 +561,13 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     // ---- the Thor's state
 
     private void readStatus() {
+        if (!thor) {
+            statusRead = true;
+            status = Collections.emptyMap();
+            statusError = null;
+            render();
+            return;
+        }
         worker.execute(() -> {
             Map<String, String> s = null;
             String error = null;
@@ -594,6 +607,13 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     }
 
     private void renderHeader() {
+        if (!thor) {
+            header.set("Not an AYN Thor", Ui.WARN, Build.MANUFACTURER + " " + Build.MODEL
+                    + (Build.SOC_MODEL.isEmpty() || Build.UNKNOWN.equals(Build.SOC_MODEL) ? "" : "  ·  " + Build.SOC_MODEL));
+            header.problem("This kit switches on and tests the AYN Thor's NPU. Here it changes nothing and asks for no root access: its steps and "
+                    + "demos stay off.", Ui.INFO);
+            return;
+        }
         if (!statusRead) {
             header.set("Reading...", Ui.DIM, "");
             return;
@@ -669,9 +689,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             ui.removeCallbacks(poll);
             ui.post(poll);
         }
-        fallback.setVisibility(statusRead && !rootOk() ? View.VISIBLE : View.GONE);
+        fallback.setVisibility(thor && statusRead && !rootOk() ? View.VISIBLE : View.GONE);
         fallbackNote.setText(saveNote == null ? "" : saveNote);
-        boolean ok = rootOk() && running == null && !demoOn;
+        boolean ok = thor && rootOk() && running == null && !demoOn;
         for (String step : Work.STEPS) {
             renderStep(step, steps.get(step));
         }
@@ -684,6 +704,11 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         check.setNote(statusRead && !rootOk() ? "Needs the root service." : null);
         on.setNote(npuOn() ? "The NPU is on." : !ok ? null : !permissive ? "Needs Force SELinux off." : !checked ? "Run Check first (once after every restart)." : null);
         test.setNote(rootOk() && !npuOn() ? "Switch the NPU on first." : null);
+        if (!thor) {
+            for (StepView v : steps.values()) {
+                v.setNote("For the AYN Thor only.");
+            }
+        }
         if (demoOn && running == null) {
             for (StepView v : steps.values()) {
                 v.setNote("A live demo is running" + (dual ? " on the upper screen" : "") + ". Stop it first.");
@@ -699,7 +724,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                 : "No Lossless.dll: frame generation is skipped. Pick yours (from Lossless Scaling)" + (dual ? "; the picker opens on the upper screen." : "."));
         dllLine.setTextColor(dllError != null ? Ui.WARN : dll ? Ui.TEXT : Ui.DIM);
         dllChoose.setText(dll ? "Change" : "Choose");
-        dllChoose.setEnabled(!"test".equals(running));
+        dllChoose.setEnabled(thor && !"test".equals(running));   // (off the Thor nothing would read it)
         dllRemove.setVisibility(dll ? View.VISIBLE : View.GONE);
         dllRemove.setEnabled(!"test".equals(running));
     }
@@ -1086,6 +1111,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     /** The three scripts into Download, for the settings menu. This app's own earlier copies go first, so that no old one is left to be picked. */
     @Override
     public void saveScripts() {
+        if (!thor) {
+            return;
+        }
         saveNote = "Saving...";
         render();
         worker.execute(() -> {
