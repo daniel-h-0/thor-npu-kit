@@ -58,6 +58,19 @@ for c in pidof rm mktemp cp chmod setsid head; do eval "$c() {{ echo $c >> calle
         self.assertEqual((r.returncode, r.stdout), (1, "demo.sh: no folder\n"), r)
 
 
+class Versions(unittest.TestCase):
+    def test_the_report_reader_knows_the_checks_version(self):
+        # a new VERSION in the check with an old reader would read every report as "Older version", with every fixture still green
+        version = re.search(r"^VERSION=(\d+)$", (R / "scripts" / "thor-npu-check.in.sh").read_text(encoding="utf-8"), re.M).group(1)
+        self.assertIn(f'l.get(0).equals("Thor NPU check {version}")', (APP / "Report.java").read_text(encoding="utf-8"))
+
+    def test_the_app_waits_past_the_helpers_own_limit(self):
+        # the helper gives up on a stalled NPU call after CALL_S and says why: the app's wait must be longer, or that sentence never arrives
+        call_s = int(re.search(r"CALL_S = (\d+)", (R / "demo" / "serve.c").read_text(encoding="utf-8")).group(1))
+        call_ms = int(re.search(r"CALL_MS = ([\d_]+);", (APP / "DemoSession.java").read_text(encoding="utf-8")).group(1).replace("_", ""))
+        self.assertGreater(call_ms, call_s * 1000)
+
+
 class AppGate(unittest.TestCase):
     def setUp(self):
         self.root = (APP / "Root.java").read_text(encoding="utf-8")

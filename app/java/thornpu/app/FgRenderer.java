@@ -15,7 +15,8 @@ import javax.microedition.khronos.opengles.GL10;
  * for the motion at k / multiplier. What is shown lags DELAY game frames: at the slots of game frame N the screen shows game frame N - DELAY and
  * then the frames generated between it and N - DELAY + 1, whose motion came with the helper's answer for N - DELAY + 1. A generated frame
  * whose motion is not there in time is not made on the GPU either: the game frame is shown again and counted as missed. Slots come from the
- * screen's own refresh times, so a late screen frame skips its slot (counted) instead of shifting the rest.
+ * screen's own refresh times, each from the time since the one before (never from a nominal period times the time since the start, which
+ * drifts): a late screen frame skips its slots (counted) instead of shifting the rest.
  */
 final class FgRenderer implements GLSurfaceView.Renderer {
     static final int GENERATED = 0, GAME_RATE = 1, FULL_RATE = 2;
@@ -35,7 +36,7 @@ final class FgRenderer implements GLSurfaceView.Renderer {
     private final float[] view = new float[4];
 
     // the schedule
-    private long t0 = Long.MIN_VALUE, last = -1, segStart, rendered = -1, framesBase;
+    private long lastV = Long.MIN_VALUE, last = -1, segStart, rendered = -1, framesBase;
     private int segMult = -1, segMode = -1;
     private final DemoSession.Job[] jobOf = new DemoSession.Job[2];
 
@@ -120,10 +121,9 @@ final class FgRenderer implements GLSurfaceView.Renderer {
         if (v == 0) {
             return;
         }
-        if (t0 == Long.MIN_VALUE) {
-            t0 = v;
-        }
-        long s = Math.max(last + 1, Math.round((double) (v - t0) / per));
+        // this refresh's slot: the refreshes since the last one drawn, by their own times (more than one: the ones between were missed)
+        long s = lastV == Long.MIN_VALUE ? 0 : last + Math.max(1, Math.round((double) (v - lastV) / per));
+        lastV = v;
         if (last >= 0 && s > last + 1) {
             synchronized (this) {
                 late += (int) (s - last - 1);
@@ -279,7 +279,7 @@ final class FgRenderer implements GLSurfaceView.Renderer {
         int m = mult, md = mode;
         double budget = 1000.0 * m / hz;
         StringBuilder b = new StringBuilder();
-        b.append(String.format(Locale.ROOT, "Screen %.1f Hz. Game %.1f fps; %s.%n", hz, hz / m,
+        b.append(String.format(Locale.ROOT, "Screen %.1f Hz. Game %.1f fps; %s.%n", hz, md == FULL_RATE ? hz : hz / m,
                 md == GENERATED ? String.format(Locale.ROOT, "%dx frame generation on the NPU", m)
                         : md == GAME_RATE ? "no frame generation (each game frame held " + m + " refreshes)" : "every refresh drawn by the game (the truth to compare with)"));
         b.append(String.format(Locale.ROOT, "Shown: %.0f a second, %.0f of them generated", shown / seconds, generatedShown / seconds));

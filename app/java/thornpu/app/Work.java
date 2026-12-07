@@ -155,14 +155,17 @@ final class Work {
             new File(dir, "thor-npu-test.png").delete();
         }
         fresh(new File(dir, step + ".log"));
-        write(new File(dir, step + ".start"), boot + " " + System.currentTimeMillis());
+        // The start record (what shows a step as running) is written only once the step answered that it started: a refused, failed or
+        // interrupted start, or the app ending in between, never leaves a step shown as running for its minutes
+        File start = new File(dir, step + ".start");
+        start.delete();
         String reply = runWaiting("sh " + path() + "/go.sh " + step);
         if (!reply.equals("started " + step)) {
-            new File(dir, step + ".start").delete();
             throw new IOException(reply.equals("busy demo") ? "A live demo is running. Stop it first."
                     : reply.startsWith("busy ") ? "This step is at work already."
                     : "the step did not start (" + (reply.isEmpty() ? "no answer from the root service" : reply) + ")");
         }
+        write(start, boot + " " + System.currentTimeMillis());
     }
 
     /**

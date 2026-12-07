@@ -149,7 +149,9 @@ Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-Xlint:all
 $cls = (Get-ChildItem -LiteralPath $classes -Filter '*.class' -Recurse).FullName
 Invoke-AndroidD8 $jdk $buildTools.FullName (@('--release', '--min-api', '31', '--lib', (J $platform), '--output', (J $dex)) + (J $cls))
 
-$unaligned = Join-Path $out 'unaligned.apk'; $aligned = Join-Path $out 'aligned.apk'; $signed = Join-Path $out "thor-npu-$version.apk"
+# (without -Qairt, as CI builds it, the app carries no QNN runtime: its name says so)
+$unaligned = Join-Path $out 'unaligned.apk'; $aligned = Join-Path $out 'aligned.apk'
+$signed = Join-Path $out ("thor-npu-$version" + $(if ($Qairt) { '' } else { '-noqnn' }) + '.apk')
 Copy-Item -LiteralPath $base -Destination $unaligned -Force
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::Open($unaligned, [IO.Compression.ZipArchiveMode]::Update)
@@ -172,6 +174,8 @@ Invoke-AndroidApkSigner $jdk $buildTools.FullName @('sign', '--ks', (J $key), '-
     '--key-pass', 'pass:android', '--out', (J $signed), (J $aligned))
 Invoke-AndroidApkSigner $jdk $buildTools.FullName @('verify', (J $signed))
 
+if ($Qairt) { "build: with QNN (QAIRT 2.52.0.261104's runtime and its licence files inside)" }
+else { "build: without QNN (no -Qairt): Check QNN and the Upscaling demo say the runtime is missing" }
 $perm = (& $aapt2 dump permissions $signed | Out-String)
 if ($perm -match 'uses-permission') { throw "the app must request no permission:`n$perm" }
 "permissions: none"

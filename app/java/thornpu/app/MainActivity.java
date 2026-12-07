@@ -70,6 +70,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     }
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private boolean destroyed;   // (the UI thread's: after onDestroy no job starts and no job's result is used, the worker being shut down)
     // AYN's maker and model, read without root: off the Thor the app asks the root service for nothing and only reads (Device, Root)
     private final boolean thor = Root.onThor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -199,9 +200,26 @@ public final class MainActivity extends Activity implements SettingsView.Actions
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
         dropLower();
         worker.shutdown();
         super.onDestroy();
+    }
+
+    /** Work for the worker thread (from the UI thread); none once the activity is destroyed. */
+    private void inBackground(Runnable r) {
+        if (!destroyed) {
+            worker.execute(r);
+        }
+    }
+
+    /** A worker job's result, back on the UI thread; dropped once the activity is destroyed (it would start more work on a shut-down worker). */
+    private void onUi(Runnable r) {
+        ui.post(() -> {
+            if (!destroyed) {
+                r.run();
+            }
+        });
     }
 
     // ---- one screen or both
@@ -636,7 +654,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             render();
             return;
         }
-        worker.execute(() -> {
+        inBackground(() -> {
             Map<String, String> s = null;
             String error = null;
             try {
@@ -646,7 +664,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             }
             final Map<String, String> got = s;
             final String why = error;
-            ui.post(() -> {
+            onUi(() -> {
                 statusRead = true;
                 status = got == null ? Collections.<String, String>emptyMap() : got;
                 statusError = why;
@@ -962,7 +980,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         startError.remove(step);
         reportStep = null;
         render();
-        worker.execute(() -> {
+        inBackground(() -> {
             String error = null;
             try {
                 work.start(step);
@@ -970,7 +988,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                 error = message(e);
             }
             final String why = error;
-            ui.post(() -> {
+            onUi(() -> {
                 starting = false;
                 if (why != null) {
                     running = null;
@@ -1013,7 +1031,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             render();
             return;
         }
-        worker.execute(() -> {
+        inBackground(() -> {
             String error = null;
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 work.putDll(in);
@@ -1021,7 +1039,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                 error = message(e);
             }
             final String why = error;
-            ui.post(() -> {
+            onUi(() -> {
                 dllError = why == null ? null : "Lossless.dll not taken: " + why;
                 render();
             });
@@ -1193,9 +1211,10 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         }
         saveNote = "Saving...";
         render();
-        worker.execute(() -> {
+        inBackground(() -> {
             int saved = 0;
             String error = null;
+            java.util.List<String> renamed = new java.util.ArrayList<>();
             for (String name : new String[] {"thor-npu-check.sh", "thor-npu-on.sh", "thor-npu-test.sh"}) {
                 try {
                     // (without a storage permission, Android shows an app only the files it put there itself)
@@ -1214,13 +1233,22 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                             out.write(b, 0, n);
                         }
                     }
+                    // the name Android stored (a file of that name that this install does not own keeps it: the new one gets another)
+                    try (android.database.Cursor c = getContentResolver().query(u, new String[] {MediaStore.Downloads.DISPLAY_NAME}, null, null, null)) {
+                        String stored = c != null && c.moveToFirst() ? c.getString(0) : null;
+                        if (stored != null && !stored.equals(name)) {
+                            renamed.add(name + " as " + stored);
+                        }
+                    }
                     saved++;
                 } catch (Exception e) {
                     error = message(e);
                 }
             }
-            final String note = error == null ? "Saved: " + saved + " scripts in Download." : "Not all saved (" + error + ").";
-            ui.post(() -> {
+            String names = renamed.isEmpty() ? "" : " Another file had the name, so Android saved " + String.join(", ", renamed)
+                    + " (the settings menu runs it under that name too).";
+            final String note = (error == null ? "Saved: " + saved + " scripts in Download." : "Not all saved (" + error + ").") + names;
+            onUi(() -> {
                 saveNote = note;
                 render();
             });

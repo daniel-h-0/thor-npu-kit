@@ -97,10 +97,31 @@ final class DemoSession {
         }
     }
 
+    // The helper's own limit on a stalled NPU call is CALL_S = 10 s (demo/serve.c), after which it says why: the app waits past it
+    static final int CALL_MS = 12_000;
+
+    /**
+     * A stop before the link (a second tap on Start, or leaving at once): the helper demo.sh started waits 15 s for its connection, and a start
+     * meanwhile hears "busy demo". So connect once and say BYE (DemoLink.close), and it ends now.
+     */
+    private void goodbye() {
+        boolean interrupted = Thread.interrupted();   // (stop() interrupts this thread; the connection's short waits need it clear)
+        try {
+            DemoLink.connect(work.dir, 5_000).close();
+        } catch (IOException ignored) {
+            // (the helper is gone already, or never made its socket)
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private void run() {
         String why = null;
+        boolean started = false;
         try {
             work.startDemo();
+            started = true;
             if (stopped) {
                 return;
             }
@@ -122,7 +143,7 @@ final class DemoSession {
             while (!stopped) {
                 Job j = jobs.poll(10, TimeUnit.SECONDS);
                 if (j == null) {
-                    if (link.ask(new DemoLink.Msg(DemoLink.PING), 5_000).type != DemoLink.DONE) {
+                    if (link.ask(new DemoLink.Msg(DemoLink.PING), CALL_MS).type != DemoLink.DONE) {
                         why = "the demo's helper stopped answering";
                         return;
                     }
@@ -137,7 +158,7 @@ final class DemoSession {
                     m.c = j.bank;
                 }
                 j.sentNs = System.nanoTime();
-                DemoLink.Msg a = link.ask(m, j.type == DemoLink.NET ? 170_000 : 5_000);
+                DemoLink.Msg a = link.ask(m, j.type == DemoLink.NET ? 170_000 : CALL_MS);
                 j.doneNs = System.nanoTime();
                 j.answer = a;
                 j.done = true;
@@ -156,6 +177,8 @@ final class DemoSession {
             DemoLink l = link;
             if (l != null) {
                 l.close();
+            } else if (started) {
+                goodbye();
             }
             stopped = true;
             listener.ended(failure != null ? failure : why);
