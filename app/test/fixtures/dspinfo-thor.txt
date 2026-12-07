@@ -1,0 +1,15 @@
+library libcdsprpc.so: loaded
+symbol remote_handle_control: found
+attr 0 DOMAIN_SUPPORT: rc 0 value 0 us 32
+attr 1 UNSIGNED_PD_SUPPORT: rc 0 value 1 us 1703
+attr 2 HVX_SUPPORT_64B: rc 0 value 0 us 751
+attr 3 HVX_SUPPORT_128B: rc 0 value 4 us 666
+attr 4 VTCM_PAGE: rc 0 value 8388608 us 480
+attr 5 VTCM_COUNT: rc 0 value 1 us 752
+attr 6 ARCH_VER: rc 0 value 16813171 us 321
+attr 7 HMX_SUPPORT_DEPTH: rc 0 value 0 us 833
+attr 8 HMX_SUPPORT_SPATIAL: rc 0 value 0 us 1512
+attr 9 ASYNC_FASTRPC_SUPPORT: rc 0 value 1 us 444
+attr 10 STATUS_NOTIFICATION_SUPPORT: rc 0 value 1 us 394
+attr 11 MCID_MULTICAST: rc 14 value 0 us 525
+attr 14 DSP_IMAGE_CONFIG: rc 14 value 0 us 24
