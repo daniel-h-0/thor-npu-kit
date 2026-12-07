@@ -9,13 +9,12 @@ is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || { echo "
 mkdir /dev/thor-npu-on 2>/dev/null || exit 1   # (a second tap while the first one is still at work; /dev is empty again after a restart)
 trap 'rmdir /dev/thor-npu-on' EXIT
 H=/data/local/thor-npu            # its own folder: the module, and a note of the last start
+@FRESH@
 here=$(cd "$(dirname "$0")" && pwd); out=""
 for d in "$here" /data/media/0/Download /sdcard/Download; do
-  if ( : > "$d/thor-npu-on.txt" ) 2>/dev/null; then out="$d/thor-npu-on.txt"; break; fi
+  fresh 3 "$d" thor-npu-on.txt && { out="$d/thor-npu-on.txt"; break; }
 done
-# AYN's root service makes its files readable by root alone: make the report an ordinary file of its folder, which the Files app can open
-[ -n "$out" ] && { chmod 664 "$out"; chown "$(stat -c %u:%g "$(dirname "$out")")" "$out"; } 2>/dev/null
-say() { echo "$*"; [ -n "$out" ] && echo "$*" >> "$out"; }
+say() { echo "$*"; [ -n "$out" ] && echo "$*" >&3; }
 stop() { say "NOT ON: $*"; exit 1; }
 cdsp() { for q in /sys/class/remoteproc/remoteproc*; do case "$(cat $q/name 2>/dev/null)" in 32300000.*) echo $q ;; esac; done | head -n 1; }
 

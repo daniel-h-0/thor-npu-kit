@@ -6,12 +6,11 @@ VERSION=4
 # (not an AYN Thor: nothing is written, not even the report; this one line is the whole answer, and the root service reads one line)
 is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || {
   echo "RESULT: not-thor: this is not an AYN Thor ($(prop ro.product.manufacturer), $(prop ro.product.model)): nothing was written or changed"; exit 0; }
+@FRESH@
 here=$(cd "$(dirname "$0")" && pwd); out=""
 for d in "$here" /data/media/0/Download /sdcard/Download /data/local/tmp; do
-  if ( : > "$d/thor-npu-check.txt" ) 2>/dev/null; then out="$d/thor-npu-check.txt"; break; fi
+  fresh 3 "$d" thor-npu-check.txt && { out="$d/thor-npu-check.txt"; break; }
 done
-# AYN's root service makes its files readable by root alone: make the answer an ordinary file of its folder, which the Files app can open
-mine() { chmod 664 "$1"; chown "$(stat -c %u:%g "$(dirname "$1")")" "$1"; } 2>/dev/null
 @PREFLIGHT@
 
 report() {
@@ -30,6 +29,5 @@ report() {
   echo "ANSWER: $reason."
 }
 [ -n "$out" ] || { echo "Could not create the report"; exit 1; }
-report > "$out" 2>&1 || exit 1
-mine "$out"
-cat "$out"
+report >&3 2>&1 || exit 1
+cat "/proc/$$/fd/3"

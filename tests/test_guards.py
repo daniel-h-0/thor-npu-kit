@@ -52,7 +52,7 @@ fw=found; security=Permissive; fits=yes; modules=yes; miss=
         name = "thor-npu-check"
         code = menu_safe.unwrap(menu_safe.wrap(name, menu_safe.source(name)))
         code = code.replace('here=$(cd "$(dirname "$0")" && pwd)', 'here=.')
-        code = re.sub(r"(?<![\w.])/(?:sys|proc|vendor|vendor_dlkm|data|sdcard)/", r".\g<0>", code)
+        code = re.sub(r"(?<![\w.])/(?:sys|proc(?!/\$\$/)|vendor|vendor_dlkm|data|sdcard)/", r".\g<0>", code)
         code = code.replace("kcrc() {", "unused_crc() {")
         code = """id() { echo 0; }
 getprop() { case "$1" in ro.product.manufacturer) echo "${MAKER-AYN}" ;; ro.product.model) echo "${MODEL-AYN Thor}" ;; *) echo 'AYN Thor' ;; esac; }
@@ -94,7 +94,7 @@ chmod() { :; }
         the run left."""
         code = menu_safe.unwrap(menu_safe.wrap(name, menu_safe.source(name)))
         code = code.replace('here=$(cd "$(dirname "$0")" && pwd)', 'here=.').replace("/dev/thor-npu-", "./dev/thor-npu-")
-        code = re.sub(r"(?<![\w.])/(?:sys|proc|vendor|vendor_dlkm|data|sdcard)/", r".\g<0>", code)
+        code = re.sub(r"(?<![\w.])/(?:sys|proc(?!/\$\$/)|vendor|vendor_dlkm|data|sdcard)/", r".\g<0>", code)
         fakes = f"""id() {{ echo 0; }}
 getprop() {{ case "$1" in ro.product.manufacturer) echo '{maker}' ;; ro.product.model) echo '{model}' ;; sys.boot_completed) echo 0 ;; esac; }}
 chown() {{ :; }}
@@ -130,6 +130,32 @@ insmod() {{ echo loaded > insmod-called; }}
         self.assertEqual(r.returncode, 1, r)
         self.assertIn("ANSWER: the NPU is off.", r.stdout)
         self.assertEqual(left, ["thor-npu-test.txt"])
+
+    def test_reports_never_follow_a_planted_link(self):
+        # a link at the report's name (as the shell user could put in /data/local/tmp) is removed, never written through; an old report
+        # is replaced; the new one is a plain file holding what the script said
+        for name, said in [("thor-npu-check", "RESULT: "), ("thor-npu-on", "NOT ON: Android is still starting"),
+                           ("thor-npu-test", "ANSWER: the NPU is off.")]:
+            for planted in ("link", "file"):
+                with self.subTest(script=name, planted=planted):
+                    self.setUp()
+                    secret, report = self.d / "secret", self.d / (name + ".txt")
+                    secret.write_bytes(b"keep\n")
+                    if planted == "link":
+                        try:
+                            report.symlink_to(secret)
+                        except OSError:
+                            self.skipTest("no symbolic links on this host")
+                    else:
+                        report.write_bytes(b"an old report\n")
+                    r, left = self.packed_run(name, "AYN", "AYN Thor")
+                    self.assertEqual(secret.read_bytes(), b"keep\n", r)
+                    self.assertFalse(report.is_symlink())
+                    self.assertIn(said, report.read_text(), r)
+                    self.assertNotIn("an old report", report.read_text())
+                    if name == "thor-npu-check":
+                        self.assertEqual(r.stdout, report.read_text(), r)   # (the answer printed is the file's, read back through it)
+                    self.assertEqual(left, [], r)
 
     def test_loader_wait_does_not_match_own_script(self):
         self.assertNotIn("boot_cdsp/boot", menu_safe.source("thor-npu-on"))

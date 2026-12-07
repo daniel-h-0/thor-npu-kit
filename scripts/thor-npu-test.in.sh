@@ -13,14 +13,12 @@
 is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || { echo "ANSWER: not tested: this is not an AYN Thor: nothing was done"; exit 1; }
 mkdir /dev/thor-npu-test 2>/dev/null || exit 1   # (a second tap while the first one is still at work; /dev is empty again after a restart)
 trap 'rmdir /dev/thor-npu-test' EXIT
+@FRESH@
 here=$(cd "$(dirname "$0")" && pwd); to=""
 for d in "$here" /data/media/0/Download /sdcard/Download; do
-  if ( : > "$d/thor-npu-test.txt" ) 2>/dev/null; then to=$d; break; fi
+  fresh 3 "$d" thor-npu-test.txt && { to=$d; break; }
 done
-# AYN's root service makes its files readable by root alone: make what it writes ordinary files of their folder, which the Files app can open
-mine() { chmod 664 "$1"; chown "$(stat -c %u:%g "$(dirname "$1")")" "$1"; } 2>/dev/null
-[ -n "$to" ] && mine "$to/thor-npu-test.txt"
-say() { echo "$*"; [ -n "$to" ] && echo "$*" >> "$to/thor-npu-test.txt"; }
+say() { echo "$*"; [ -n "$to" ] && echo "$*" >&3; }
 val() { tr -d '\000' < "$1" 2>/dev/null; }
 
 say "Thor NPU test 4 (it takes about a minute; the answer is at the end)"
@@ -55,7 +53,7 @@ cd "$D" || fail "cannot enter the test folder"
 { ./thor-npu-test "$D" "$dll" "$D/picture.png"; echo "$?" > "$D/exit"; } 2>&1 | while IFS= read -r l; do say "$l"; done
 rc=$(cat "$D/exit") || fail "missing program exit status"
 case "$rc" in 0|1|2) ;; *) fail "test process ended unexpectedly (exit $rc)" ;; esac
-if [ -f $D/picture.png ] && [ -n "$to" ] && cp $D/picture.png "$to/thor-npu-test.png"; then
-  mine "$to/thor-npu-test.png"; say "  (the picture is thor-npu-test.png, beside this report)"
+if [ -f $D/picture.png ] && [ -n "$to" ] && fresh 4 "$to" thor-npu-test.png && cat $D/picture.png >&4; then
+  say "  (the picture is thor-npu-test.png, beside this report)"
 fi
 exit "$rc"

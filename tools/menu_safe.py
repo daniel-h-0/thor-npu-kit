@@ -33,6 +33,10 @@ def source(name: str) -> str:
     if text.count("@IDENTITY@") != 1:
         raise ValueError("missing shared identity")
     text = text.replace("@IDENTITY@", (scripts / "identity.sh").read_text(encoding="utf-8").rstrip("\n"))
+    # every script: its report made by fresh() alone, after the identity check
+    if text.count("@FRESH@") != 1 or text.index("@FRESH@") < text.index("is_thor \"$(prop"):
+        raise ValueError("missing shared report maker, or before the identity check")
+    text = text.replace("@FRESH@", (scripts / "fresh.sh").read_text(encoding="utf-8").rstrip("\n"))
     if name in ("thor-npu-check", "thor-npu-on"):
         if text.count("@PREFLIGHT@") != 1:
             raise ValueError("missing shared preflight")

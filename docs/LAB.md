@@ -102,7 +102,8 @@ settings app (OdinSettings 2.0 of 2026-02-05, `RunScriptActivity`) and seen on t
   the root service, most likely a Play Integrity check at the same moment. The scripts here have nothing to do with it. What it does on a Thor
   without root is not known.
 - **The service makes its files readable by root alone.** The scripts make their reports ordinary files of their folder (mode 664, the folder's owner),
-  so the Files app can open them.
+  so the Files app can open them. Each report is made anew and written only through the file it opened (`scripts/fresh.sh`): a link left at its
+  name is removed, never written through.
 
 So the scripts are packed (`tools/menu_safe.py`). Every line of a packed file is a comment except one, of 188 characters, and no line is longer than 190.
 That line reads the `#: ` lines out of each `.sh` file in `/data/media/0/Download`, the Download folder of the Thor's first user, and runs them as one
