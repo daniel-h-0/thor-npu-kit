@@ -53,11 +53,11 @@ class AppGate(unittest.TestCase):
 
     def test_the_activity_starts_nothing_off_the_thor(self):
         self.assertIn("private final boolean thor = Root.onThor();", self.main)
-        for signature in ("public String blocked(int kind)", "private void readStatus()", "public void saveScripts()"):
+        for signature in ("public String blocked(int kind)", "private void readStatus()", "public void saveScripts()", "public String qnnBlocked()"):
             with self.subTest(method=signature):
                 self.assertEqual(first_statement(self.main, signature), "if (!thor) {")
         steps = body(self.main, "private void renderSteps()")
-        self.assertIn("boolean ok = thor && rootOk() && running == null && !demoOn;", steps)
+        self.assertIn("boolean ok = thor && rootOk() && running == null && !demoOn && !deviceBusy;", steps)
         self.assertIn("fallback.setVisibility(thor && statusRead && !rootOk()", steps)
         # every step button needs `ok` (and so the Thor), switch-on through `checked`
         self.assertIn("check.button.setEnabled(ok);", steps)

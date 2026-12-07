@@ -112,10 +112,12 @@ class Source(unittest.TestCase):
                 declared = re.findall(r"\bnative\s+(?:String|int|long|void|boolean|byte\[\]|int\[\])\s+\w+\(", text)
                 if f.name == "ProbeService.java":
                     self.assertEqual(text.count('System.loadLibrary("thornpu_probe")'), 1)
-                    self.assertEqual(declared, ["native String dspInfo("])
+                    self.assertEqual(text.count('System.loadLibrary("thornpu_qnn")'), 1)
+                    self.assertEqual(declared, ["native String dspInfo(", "native String qnnCheck("])
                 else:
                     self.assertNotIn("loadLibrary", text)
                     self.assertNotIn("dspInfo(", text)
+                    self.assertNotIn("qnnCheck(", text)
                     self.assertEqual(declared, [])
 
     def test_the_thor_is_asked_only_while_its_npu_is_on(self):
@@ -126,7 +128,14 @@ class Source(unittest.TestCase):
         self.assertEqual(order, sorted(order))
         view = (self.app / "DeviceView.java").read_text(encoding="utf-8")
         ask = view[view.index("private void ask(Context c)"):]
-        self.assertIn("if (asking || host.probeBlocked() != null) {", ask[:200])
+        self.assertIn("if (busy() || host.probeBlocked() != null) {", ask[:200])
+        check = view[view.index("private void check(Context c)"):]
+        self.assertIn("if (busy() || host.qnnBlocked() != null) {", check[:200])
+        # QNN's check: the Thor only, a build with QNN, then everything Ask the DSP needs (the NPU on, nothing at work)
+        at = main.index("public String qnnBlocked()")
+        q = main[at:main.index("public void deviceBusy", at)]
+        order = [q.index(s) for s in ("if (!thor)", "if (!BuildInfo.QNN)", "return probeBlocked();")]
+        self.assertEqual(order, sorted(order))
 
     def test_other_ayn_devices_are_not_asked(self):
         # off the Thor the only refusal is another AYN device's (Device.isOtherAyn, DeviceTest); every other maker is asked on a tap

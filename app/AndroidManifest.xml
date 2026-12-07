@@ -2,8 +2,8 @@
 <!-- Thor NPU Kit: the kit's own scripts from buttons. No permissions. The package id is a placeholder until the owner picks one (with the signing key). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="thornpu.app"
-    android:versionCode="14"
-    android:versionName="0.5.1">
+    android:versionCode="15"
+    android:versionName="0.6.0">
 
     <uses-sdk
         android:minSdkVersion="31"
@@ -18,7 +18,8 @@
         android:usesCleartextTraffic="false"
         android:extractNativeLibs="true">
 
-        <!-- The vendor's FastRPC library, for This device's capability query (ProbeService). Optional: a device without it still installs. -->
+        <!-- The vendor's FastRPC library, for This device's capability query and QNN in the app (ProbeService; QNN's V73 stub needs it).
+             Optional: a device without it still installs. -->
         <uses-native-library
             android:name="libcdsprpc.so"
             android:required="false" />
@@ -33,7 +34,7 @@
             </intent-filter>
         </activity>
 
-        <!-- The capability query in a process of its own, started for each question and ended after it. -->
+        <!-- This device's questions (the DSP's capability query, QNN's check) in a process of its own, started for each and ended after it. -->
         <service
             android:name=".ProbeService"
             android:exported="false"

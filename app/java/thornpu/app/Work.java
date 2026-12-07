@@ -58,6 +58,44 @@ final class Work {
                 throw new IOException("could not put " + a[0] + " in place");
             }
         }
+        // QNN's ARM libraries came as files of this folder up to 0.5.x; since 0.6.0 they are the app's native libraries (BuildInfo.NATIVE).
+        // An old copy goes, so that nothing can run from it.
+        File[] old = dir.listFiles((d, name) -> name.startsWith("libQnn") && name.endsWith(".so") && !bundled(name));
+        if (old != null) {
+            for (File f : old) {
+                if (!f.delete()) {
+                    throw new IOException("could not remove the old " + f.getName());
+                }
+            }
+        }
+    }
+
+    private static boolean bundled(String name) {
+        for (String[] a : BuildInfo.ASSETS) {
+            if (a[0].equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The app's native library folder (the APK's lib/arm64-v8a, extracted at install: not writable by the app), as a root command may read it. */
+    String nativeDir() throws IOException {
+        String p = context.getApplicationInfo().nativeLibraryDir;
+        if (p == null || !p.matches("/data/app/[A-Za-z0-9/._=~+-]+/lib/arm64") || p.contains("..")) {
+            throw new IOException("unexpected native library folder: " + p);
+        }
+        return p;
+    }
+
+    /** Throws unless each of QNN's ARM libraries is in the native library folder with the hash built into the app. */
+    void verifyNative() throws IOException {
+        for (String[] a : BuildInfo.NATIVE) {
+            File f = new File(nativeDir(), a[0]);
+            if (!f.isFile() || !a[1].equals(sha256(f))) {
+                throw new IOException(a[0] + " in the app's native libraries is not the file the app was built with");
+            }
+        }
     }
 
     /** Throws unless the file is there with the hash built into the app. */
@@ -140,9 +178,17 @@ final class Work {
         verify("thor-npu-demo");
         verify("libthorflow_skel.so");
         for (String[] a : BuildInfo.ASSETS) {
-            if (a[0].endsWith(".net") || a[0].startsWith("libQnn")) {   // (the networks, and Qualcomm's QNN runtime when the app carries it)
+            if (a[0].endsWith(".net") || a[0].startsWith("libQnn")) {   // (the networks, and QNN's V73 skel when the app carries QNN)
                 verify(a[0]);
             }
+        }
+        // QNN's ARM libraries: demo.sh copies them from the native library folder named in qnn.dir (none without QNN)
+        File qnnDir = new File(dir, "qnn.dir");
+        if (BuildInfo.QNN) {
+            verifyNative();
+            write(qnnDir, nativeDir() + "\n");
+        } else {
+            qnnDir.delete();
         }
         new File(dir, "demo.sock").delete();
         fresh(new File(dir, "demo.log"));

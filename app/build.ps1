@@ -40,6 +40,13 @@ New-Item -ItemType Directory -Force -Path (Split-Path $probe) | Out-Null
 & $cc --target=aarch64-linux-android31 -std=gnu11 -O2 -fPIC -shared -s -Wall -Wextra -Werror '-Wl,-z,max-page-size=16384' -o $probe `
     (Join-Path $PSScriptRoot 'native\dspinfo.c') -ldl
 if ($LASTEXITCODE -ne 0) { throw "the probe library failed to build: $LASTEXITCODE" }
+# ---- QNN in this app (native\qnncheck.c): the demos' helper's own upscaler check (demo\check.c with demo\net.c, unchanged, built with the
+# helper's flags), loaded only in ProbeService's process. It links nothing of Qualcomm's: it loads the QNN runtime the app carries at run time.
+$qnnCheck = Join-Path $lib 'arm64-v8a\libthornpu_qnn.so'
+& $cc --target=aarch64-linux-android31 -std=gnu11 -O2 -ffp-contract=off -fPIC -shared -s -Wall -Wextra -Wno-unused-parameter -Wno-unused-function `
+    '-Wl,-z,max-page-size=16384' -I (Join-Path $repo 'selftest') -I (Join-Path $repo 'demo') -o $qnnCheck `
+    (Join-Path $PSScriptRoot 'native\qnncheck.c') (Join-Path $repo 'demo\check.c') (Join-Path $repo 'demo\net.c') -lm -ldl
+if ($LASTEXITCODE -ne 0) { throw "the QNN check library failed to build: $LASTEXITCODE" }
 
 # ---- the files the app runs, and their hashes
 $files = @()
@@ -52,7 +59,10 @@ $files += Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -Filter 
 $files += Get-ChildItem -LiteralPath (Join-Path $repo 'demo\nets') -Filter '*.net'
 # The live demos' helper and the engine's DSP library: binary, so not checked for line ends
 $binary = @((Get-Item -LiteralPath (Join-Path $repo 'demo\out\thor-npu-demo')), (Get-Item -LiteralPath $Dsp))
-# QNN's runtime: the files the Thor workspace's NPU upscaler runs (nnupd, whose times are the reference), checked byte for byte
+$native = @()
+# QNN's runtime: the files the Thor workspace's NPU upscaler runs (nnupd, whose times are the reference), checked byte for byte. The three ARM
+# libraries are the app's native libraries (lib/arm64-v8a, extracted at install, where an app may load code from and no app may write); the
+# helper copies them from there (app\assets\demo.sh). The V73 skel, which the DSP loads, is a file of the work folder as before.
 $qnn = [ordered]@{
     'lib\aarch64-android\libQnnHtp.so'              = '1f39073711e87bca212fef7a1d3dc21a5aa18ba4ab60f2750639eff4e6bfbb52'
     'lib\aarch64-android\libQnnHtpPrepare.so'       = '4687fda3c4aef8793bdcd0d768d06572c6c4184f4b15782be6beec857bfe3cb8'
@@ -64,7 +74,7 @@ if ($Qairt) {
     foreach ($rel in $qnn.Keys) {
         $f = Get-Item -LiteralPath (Join-Path $root $rel)
         if ((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower() -ne $qnn[$rel]) { throw "$rel is not QAIRT 2.52.0.261104's" }
-        $binary += $f
+        if ($rel -like 'lib\aarch64-android\*') { $native += $f } else { $binary += $f }
     }
     Copy-Item -LiteralPath (Join-Path $root 'LICENSE.pdf') -Destination (Join-Path $assets 'QAIRT-LICENSE.pdf')
     Copy-Item -LiteralPath (Join-Path $root 'QNN_NOTICE.txt') -Destination (Join-Path $assets 'QAIRT-NOTICE.txt')
@@ -75,6 +85,11 @@ $rows = foreach ($f in @($files) + $binary) {
     $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower()
     "        {`"$($f.Name)`", `"$h`"},"
     "  $h  $($f.Name)" | Write-Host
+}
+$nativeRows = foreach ($f in $native) {
+    $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower()
+    "        {`"$($f.Name)`", `"$h`"},"
+    "  $h  lib/arm64-v8a/$($f.Name)" | Write-Host
 }
 $version = ([xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'AndroidManifest.xml') -Raw)).manifest.versionName
 $commit = (git -C $repo rev-parse --short=12 HEAD).Trim()
@@ -94,6 +109,10 @@ final class BuildInfo {
     static final String[][] ASSETS = {
 $($rows -join "`n")
     };
+    /** QNN's ARM libraries, the app's native libraries (empty without QNN): name and sha256. */
+    static final String[][] NATIVE = {
+$($nativeRows -join "`n")
+    };
 
     private BuildInfo() {}
 }
@@ -101,10 +120,11 @@ $($rows -join "`n")
 
 # ---- the report parser's tests (plain Java, on this PC)
 $src = Join-Path $PSScriptRoot 'java\thornpu\app'
-Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java')))) 'test compilation failed'
+Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $src 'QnnCheck.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\QnnCheckTest.java')))) 'test compilation failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.ReportTest', (J (Join-Path $PSScriptRoot 'test\fixtures'))) 'the report parser tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DeviceTest') 'the identity tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DspInfoTest') 'the DSP answer tests failed'
+Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.QnnCheckTest') 'the QNN check tests failed'
 
 # ---- the APK
 $res = Join-Path $out 'res.zip'
@@ -126,6 +146,8 @@ $zip = [IO.Compression.ZipFile]::Open($unaligned, [IO.Compression.ZipArchiveMode
 try {
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $dex 'classes.dex'), 'classes.dex') | Out-Null
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $probe, 'lib/arm64-v8a/libthornpu_probe.so') | Out-Null
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $qnnCheck, 'lib/arm64-v8a/libthornpu_qnn.so') | Out-Null
+    foreach ($f in $native) { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, "lib/arm64-v8a/$($f.Name)") | Out-Null }
 } finally { $zip.Dispose() }
 & $zipalign -P 16 -f 4 $unaligned $aligned
 if ($LASTEXITCODE -ne 0) { throw "zipalign failed: $LASTEXITCODE" }

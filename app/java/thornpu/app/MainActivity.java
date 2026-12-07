@@ -115,6 +115,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private DemoPage fgPage, upPage;
     private DeviceView device;
     private boolean demoOn;
+    private boolean deviceBusy;   // (This device has a question out: the DSP's, or QNN's check)
 
     private final Runnable poll = new Runnable() {
         @Override
@@ -470,6 +471,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         if (running != null || status.containsKey("busy_on") || status.containsKey("busy_test")) {
             return "A step is at work. The demo waits for it.";
         }
+        if (deviceBusy) {
+            return "This device has a question out to the NPU. The demo waits for its answer.";
+        }
         if (kind == DemoLink.UP && !BuildInfo.QNN) {
             return "This build of the app carries no Qualcomm QNN runtime, which the upscaler runs on (built without app\\build.ps1 -Qairt).";
         }
@@ -508,6 +512,25 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             return "A step or demo is at work. Ask when it is done.";
         }
         return null;
+    }
+
+    @Override
+    public String qnnBlocked() {
+        if (!thor) {
+            return "On the AYN Thor only in this version: the check puts code on the compute DSP.";
+        }
+        if (!BuildInfo.QNN) {
+            return "This build of the app carries no Qualcomm QNN runtime (built without app\\build.ps1 -Qairt).";
+        }
+        return probeBlocked();   // (the NPU on, its state read through the root service, nothing at work)
+    }
+
+    @Override
+    public void deviceBusy(boolean on) {
+        deviceBusy = on;
+        if (header != null && !isDestroyed()) {   // (an answer may come after the app was closed)
+            render();
+        }
     }
 
     @Override
@@ -741,7 +764,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         }
         fallback.setVisibility(thor && statusRead && !rootOk() ? View.VISIBLE : View.GONE);
         fallbackNote.setText(saveNote == null ? "" : saveNote);
-        boolean ok = thor && rootOk() && running == null && !demoOn;
+        boolean ok = thor && rootOk() && running == null && !demoOn && !deviceBusy;
         for (String step : Work.STEPS) {
             renderStep(step, steps.get(step));
         }
@@ -762,6 +785,10 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         if (demoOn && running == null) {
             for (StepView v : steps.values()) {
                 v.setNote("A live demo is running" + (dual ? " on the upper screen" : "") + ". Stop it first.");
+            }
+        } else if (deviceBusy && running == null) {
+            for (StepView v : steps.values()) {
+                v.setNote("This device has a question out to the NPU" + (dual ? " on the upper screen" : "") + ". The steps wait for its answer.");
             }
         }
         for (StepView v : steps.values()) {
@@ -927,7 +954,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     }
 
     private void start(String step) {
-        if (running != null || demoOn) {
+        if (running != null || demoOn || deviceBusy) {
             return;
         }
         running = step;
