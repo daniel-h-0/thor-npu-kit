@@ -87,7 +87,7 @@ class Protocol(unittest.TestCase):
             self.assertNotIn(b"\r", f.read_bytes(), f.name)
 
 
-@unittest.skipUnless(shutil.which("cc"), "no C compiler here")
+@unittest.skipUnless(shutil.which("cc") and os.name == "posix", "no C compiler here, or not Linux")   # (net.c needs dlfcn.h)
 class Reference(unittest.TestCase):
     H, W = 40, 40
 
