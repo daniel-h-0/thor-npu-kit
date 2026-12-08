@@ -50,6 +50,8 @@ final class DeviceView extends LinearLayout {
         void checkQnn();
 
         void shareDevice(String text);
+
+        void openContribute();
     }
 
     private final Host host;
@@ -82,7 +84,8 @@ final class DeviceView extends LinearLayout {
         row.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 4));
         ask = Ui.primary(c, "Ask the DSP", v -> host.askDsp());
         row.addView(ask, Ui.gapRight(c, 12));
-        row.addView(Ui.secondary(c, "Share", v -> host.shareDevice(shareText())));
+        row.addView(Ui.secondary(c, "Share", v -> host.shareDevice(shareText())), Ui.gapRight(c, 8));
+        row.addView(Ui.secondary(c, "Contribute", v -> host.openContribute()));
         Ui.spacer(row);
         dsp.addView(row);
         dspNote = Ui.text(c, "", 13, Ui.DIM, false);
@@ -100,7 +103,8 @@ final class DeviceView extends LinearLayout {
         qrow.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 4));
         check = Ui.primary(c, "Check QNN", v -> host.checkQnn());
         qrow.addView(check, Ui.gapRight(c, 12));
-        qrow.addView(Ui.secondary(c, "Share", v -> host.shareDevice(shareText())));
+        qrow.addView(Ui.secondary(c, "Share", v -> host.shareDevice(shareText())), Ui.gapRight(c, 8));
+        qrow.addView(Ui.secondary(c, "Contribute", v -> host.openContribute()));
         Ui.spacer(qrow);
         q.addView(qrow);
         qnnNote = Ui.text(c, "", 13, Ui.DIM, false);
@@ -254,6 +258,25 @@ final class DeviceView extends LinearLayout {
     }
 
     // ---- the facts, read once
+
+    /** Structured static device facts shared between This device and Contribute. */
+    static Submission.DeviceFacts collectFacts() {
+        return new Submission.DeviceFacts(
+                Build.MANUFACTURER,
+                Build.MODEL,
+                known(Build.SOC_MANUFACTURER),
+                known(Build.SOC_MODEL),
+                Build.BOARD,
+                Build.HARDWARE,
+                Build.VERSION.RELEASE,
+                Build.VERSION.SDK_INT,
+                line("/sys/devices/soc0/machine"),
+                line("/sys/devices/soc0/soc_id"),
+                line("/sys/devices/soc0/revision"),
+                node("/dev/fastrpc-cdsp"),
+                node("/dev/adsprpc-smd"),
+                listed("/vendor/etc/public.libraries.txt", "libcdsprpc.so"));
+    }
 
     private static List<String[]> facts() {
         List<String[]> f = new ArrayList<>();

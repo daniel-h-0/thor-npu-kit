@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Thor NPU Kit: the kit's own scripts from buttons. No permissions. package is the classes' Java package; the app's id on Android is
+<!-- Thor NPU Kit: the kit's own scripts from buttons. Requests only INTERNET (used solely when the user explicitly submits an anonymized
+     report on the Contribute tab; HTTPS only). package is the classes' Java package; the app's id on Android is
      io.github.daniel_h_0.thornpukit, which app/build.ps1 gives it (aapt2 rename-manifest-package). 0.7.2 and earlier had the id thornpu.app. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="thornpu.app"
@@ -9,6 +10,9 @@
     <uses-sdk
         android:minSdkVersion="31"
         android:targetSdkVersion="33" />
+
+    <!-- Used solely for opt-in HTTPS submission of anonymized results on the Contribute tab. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"

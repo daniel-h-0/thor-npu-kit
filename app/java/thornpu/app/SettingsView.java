@@ -67,8 +67,9 @@ final class SettingsView extends LinearLayout {
 
         LinearLayout about = Ui.card(c, "About");
         about.addView(Ui.text(c, "Thor NPU Kit " + BuildInfo.VERSION, 15, Ui.TEXT, true));
-        about.addView(Ui.text(c, "Built from " + BuildInfo.COMMIT + ". No internet or storage permission; nothing starts at boot. The scripts run "
-                + "unchanged through the Thor's own root service.", 13, Ui.DIM, false));
+        about.addView(Ui.text(c, "Built from " + BuildInfo.COMMIT + ". Requests only Android's internet permission (used solely when you "
+                + "explicitly submit an anonymized report on the Contribute tab); no storage permission, nothing sent in the background, and "
+                + "nothing starts at boot. On a Thor, the scripts run unchanged through the Thor's own root service.", 13, Ui.DIM, false));
         TextView link = Ui.link(c, GITHUB.replace("https://", ""), v -> a.openGitHub());
         link.setPadding(0, Ui.dp(c, 8), 0, 0);
         about.addView(link);

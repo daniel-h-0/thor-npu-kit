@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.Presentation;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
@@ -21,6 +23,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -55,7 +58,7 @@ import java.util.concurrent.Executors;
  * results, and the lower one the steps and the settings, in a Presentation window owned by this activity. Nothing started from the lower screen
  * opens a dialog: a dialog would land on the upper screen. Otherwise everything is on one screen, in two tabs.
  */
-public final class MainActivity extends Activity implements SettingsView.Actions, DisplayManager.DisplayListener, DemoPage.Host, DeviceView.Host {
+public final class MainActivity extends Activity implements SettingsView.Actions, DisplayManager.DisplayListener, DemoPage.Host, DeviceView.Host, ContributeView.Host {
     private static final String TAG = "ThorNpuKit";
     private static final String BOTH = "both_screens";
     private static final int PICK_DLL = 1;
@@ -101,7 +104,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private boolean refused;   // (the second screen refused the window: no retry until the app is opened again)
     private String linkNote;
     private boolean onSettings;
-    private int page;   // the upper screen's page: 0 the results (with the steps on one screen), 1 frame generation, 2 upscaling, 3 this device
+    private int page;   // the upper screen's page: 0 results (steps+results on one screen), 1 frame gen, 2 upscaling, 3 this device, 4 contribute
     private boolean pageChosen;   // (until a tab is chosen, the app opens on This device off the Thor)
     private String reportStep;
 
@@ -110,12 +113,17 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private ResultsView results;
     private SettingsView settings;
     private LinearLayout fallback;
-    private TextView fallbackNote, dllLine;
+    private TextView fallbackNote, dllLine, contributeStepLink;
     private Button dllChoose, dllRemove;
     private final Map<String, StepView> steps = new HashMap<>();
     private View[] upperViews, lowerViews;
+    private Ui.Tabs upperTabs;
     private DemoPage fgPage, upPage;
     private DeviceView device;
+    private ContributeView contribute;
+    private Submission.DeviceFacts staticFacts;
+    private boolean submitting;
+    private SubmitClient.Outcome submitOutcome;
     private boolean demoOn;
     private boolean deviceBusy;   // (This device has a question out: the DSP's, or QNN's check)
     private DspInfo dspInfo;
@@ -164,6 +172,14 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         work = new Work(this);
+        staticFacts = DeviceView.collectFacts();
+        String savedDsp = work.dspReport();
+        if (!savedDsp.trim().isEmpty()) {
+            DspInfo parsedDsp = DspInfo.parse(savedDsp);
+            if (parsedDsp.loaded || parsedDsp.why != null) {
+                dspInfo = parsedDsp;
+            }
+        }
         if (thor) {
             String savedQnn = work.qnnReport();
             if (!savedQnn.trim().isEmpty()) {
@@ -384,6 +400,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         fgPage = new DemoPage(this, DemoLink.FG, this);
         upPage = new DemoPage(this, DemoLink.UP, this);
         device = new DeviceView(this, this);
+        contribute = new ContributeView(this, this);
         shownTest = -1;
         if (!thor && !pageChosen) {
             page = 3;
@@ -393,25 +410,29 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         root.setPadding(p, p, p, 0);
         root.addView(header);
         if (dual) {
-            upperViews = new View[] {scroll(this, results), fgPage, upPage, scroll(this, device)};
-            root.addView(tabbed(this, new String[] {"Results", "Frame generation", "Upscaling", "This device"}, upperViews, page, k -> {
+            upperViews = new View[] {scroll(this, results), fgPage, upPage, scroll(this, device), scroll(this, contribute)};
+            Ui.Tabs[] holder = new Ui.Tabs[1];
+            root.addView(tabbed(this, new String[] {"Results", "Frame generation", "Upscaling", "This device", "Contribute"}, upperViews, page, k -> {
                 page = k;
                 pageChosen = true;
                 showTabs();
-            }), fill());
+            }, holder), fill());
+            upperTabs = holder[0];
         } else {
             LinearLayout first = Ui.column(this);
             first.addView(stepsCard(this));
             first.addView(results);
             settings = new SettingsView(this, this, thor);
-            upperViews = new View[] {scroll(this, first), fgPage, upPage, scroll(this, device), scroll(this, settings)};
-            root.addView(tabbed(this, new String[] {"NPU", "Frame generation", "Upscaling", "This device", "Settings"}, upperViews,
-                    onSettings ? 4 : page, k -> {
-                onSettings = k == 4;
+            upperViews = new View[] {scroll(this, first), fgPage, upPage, scroll(this, device), scroll(this, contribute), scroll(this, settings)};
+            Ui.Tabs[] holder = new Ui.Tabs[1];
+            root.addView(tabbed(this, new String[] {"NPU", "Frame generation", "Upscaling", "This device", "Contribute", "Settings"}, upperViews,
+                    onSettings ? 5 : page, k -> {
+                onSettings = k == 5;
                 page = onSettings ? 0 : k;
                 pageChosen = true;
                 showTabs();
-            }), fill());
+            }, holder), fill());
+            upperTabs = holder[0];
             lowerViews = null;
         }
         setContentView(root);
@@ -429,18 +450,21 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         root.addView(tabbed(c, new String[] {"Steps", "Settings"}, lowerViews, onSettings ? 1 : 0, k -> {
             onSettings = k == 1;
             showTabs();
-        }), fill());
+        }, null), fill());
         return root;
     }
 
     /** A row of tabs over its pages, one shown at a time; the row scrolls sideways if the window is too narrow for it. */
-    private static View tabbed(Context c, String[] names, View[] views, int selected, java.util.function.IntConsumer chosen) {
+    private static View tabbed(Context c, String[] names, View[] views, int selected, java.util.function.IntConsumer chosen, Ui.Tabs[] outTabs) {
         LinearLayout root = Ui.column(c);
         FrameLayout pages = new FrameLayout(c);
         for (View v : views) {
             pages.addView(v);
         }
         Ui.Tabs tabs = new Ui.Tabs(c, names, chosen);
+        if (outTabs != null && outTabs.length > 0) {
+            outTabs[0] = tabs;
+        }
         tabs.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
         tabs.select(selected, false);
         HorizontalScrollView strip = new HorizontalScrollView(c);
@@ -453,7 +477,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
 
     /** Shows the chosen page of each window; a demo whose page is not shown stops. */
     private void showTabs() {
-        int up = dual ? page : onSettings ? 4 : page;
+        int up = dual ? page : onSettings ? 5 : page;
         if (upperViews != null) {
             for (int i = 0; i < upperViews.length; i++) {
                 upperViews[i].setVisibility(i == up ? View.VISIBLE : View.GONE);
@@ -607,6 +631,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             dspAsking = false;
             deviceBusy = qnnChecking;
             dspInfo = DspInfo.parse(text);
+            if (dspInfo.loaded || dspInfo.why != null) {
+                work.saveDspReport(text);
+            }
             if (!destroyed && header != null) {
                 render();
             }
@@ -635,7 +662,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             QnnCheck parsed = QnnCheck.parse(text);
             qnnCheck = parsed;
             if (parsed.of > 0) {
-                work.saveQnnReport(text);
+                work.saveQnnReport(text, status.get("firmware"));
                 qnnStamp = work.qnnReportFile().lastModified();
             } else {
                 qnnStamp = 0;
@@ -660,6 +687,120 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         i.putExtra(Intent.EXTRA_SUBJECT, "Thor NPU Kit: this device");
         i.putExtra(Intent.EXTRA_TEXT, text);
         startActivity(Intent.createChooser(i, "Share what this device said"));
+    }
+
+    @Override
+    public void openContribute() {
+        onSettings = false;
+        page = 4;
+        pageChosen = true;
+        if (upperTabs != null) {
+            upperTabs.select(4, false);
+        }
+        showTabs();
+        if (contribute != null) {
+            contribute.refresh();
+        }
+    }
+
+    // ---- community dataset contribution (ContributeView.Host)
+
+    @Override
+    public Submission.Bundle submissionBundle() {
+        Submission.Meta meta = new Submission.Meta(BuildInfo.VERSION, BuildInfo.COMMIT, BuildInfo.QNN, BuildInfo.ENGINE, "app");
+        Boolean modLoaded = statusRead && rootOk() ? Boolean.valueOf("loaded".equals(status.get("module"))) : null;
+        String checkText = thor && !"check".equals(running) ? work.report("check") : null;
+        String onText = thor && !"on".equals(running) ? work.report("on") : null;
+        String testText = thor && !"test".equals(running) && Work.finished(work.log("test")) ? work.report("test") : null;
+        return Submission.build(meta, staticFacts, checkText, onText, modLoaded, testText, dspInfo, thor ? qnnCheck : null, thor ? work.qnnFirmware() : null);
+    }
+
+    @Override
+    public int submittedMask(String firmwareKey) {
+        return prefs == null ? 0 : prefs.getInt("sub_mask_" + firmwareKey, 0);
+    }
+
+    @Override
+    public String submittedHash(String firmwareKey) {
+        return prefs == null ? null : prefs.getString("sub_hash_" + firmwareKey, null);
+    }
+
+    @Override
+    public String submittedKitVersion(String firmwareKey) {
+        return prefs == null ? null : prefs.getString("sub_ver_" + firmwareKey, null);
+    }
+
+    @Override
+    public boolean submitting() {
+        return submitting;
+    }
+
+    @Override
+    public SubmitClient.Outcome submitOutcome() {
+        return submitOutcome;
+    }
+
+    @Override
+    public void submitReport(Submission.Bundle bundle) {
+        if (submitting || bundle == null || !bundle.canSubmit()) {
+            return;
+        }
+        String androidId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        if (androidId == null || androidId.trim().isEmpty()) {
+            submitOutcome = new SubmitClient.Outcome(SubmitClient.Outcome.ERROR, 0, "Could not read Android's app-scoped ID for deduplication.");
+            render();
+            return;
+        }
+        final String dedupKey = Submission.clientDedupKey(androidId);
+        final String ua = "ThorNpuKit/" + BuildInfo.VERSION;
+        submitting = true;
+        submitOutcome = null;
+        render();
+        inBackground(() -> {
+            SubmitClient.Outcome res = SubmitClient.submit(BuildInfo.INTAKE_URL, ua, dedupKey, bundle);
+            onUi(() -> {
+                submitting = false;
+                submitOutcome = res;
+                if (res.accepted() || res.kind == SubmitClient.Outcome.DUPLICATE) {
+                    int merged = submittedMask(bundle.firmwareKey) | bundle.sectionMask;
+                    prefs.edit()
+                            .putInt("sub_mask_" + bundle.firmwareKey, merged)
+                            .putString("sub_hash_" + bundle.firmwareKey, bundle.contentHash)
+                            .putString("sub_ver_" + bundle.firmwareKey, BuildInfo.VERSION)
+                            .apply();
+                }
+                render();
+            });
+        });
+    }
+
+    @Override
+    public void copyReportJson(String json) {
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("Thor NPU Kit anonymous report", json));
+            submitOutcome = new SubmitClient.Outcome(SubmitClient.Outcome.CREATED, 0, "Anonymized JSON copied to clipboard.");
+            render();
+        }
+    }
+
+    @Override
+    public void shareReportJson(String json) {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_SUBJECT, "Thor NPU Kit anonymous report (v1)");
+        i.putExtra(Intent.EXTRA_TEXT, json);
+        startActivity(Intent.createChooser(i, "Share anonymized JSON report"));
+    }
+
+    @Override
+    public void openDatasetPage() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(BuildInfo.DATASET_URL)));
+        } catch (ActivityNotFoundException e) {
+            submitOutcome = new SubmitClient.Outcome(SubmitClient.Outcome.ERROR, 0, "No browser found. Address: " + BuildInfo.DATASET_URL);
+            render();
+        }
     }
 
     @Override
@@ -702,6 +843,14 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         });
         dll.addView(dllRemove);
         test.extra.addView(dll);
+
+        View sep = new View(c);
+        sep.setBackgroundColor(Ui.LINE);
+        card.addView(sep, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 1))));
+        contributeStepLink = Ui.link(c, "Contribute anonymous results to the public dataset →", v -> openContribute());
+        contributeStepLink.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 2));
+        contributeStepLink.setVisibility(View.GONE);
+        card.addView(contributeStepLink);
         return card;
     }
 
@@ -794,6 +943,13 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         }
         if (device != null) {
             device.refresh();
+        }
+        if (contribute != null) {
+            contribute.refresh();
+        }
+        if (contributeStepLink != null) {
+            boolean showLink = thor && Report.check(work.report("check")) != null;
+            contributeStepLink.setVisibility(showLink ? View.VISIBLE : View.GONE);
         }
     }
 

@@ -284,16 +284,46 @@ final class Work {
         return read(qnnReportFile());
     }
 
-    /** Persists a completed Check QNN report so Upscaling and This device remember this chip across restarts. */
-    void saveQnnReport(String text) {
+    File qnnMetaFile() {
+        return new File(dir, "qnn-check.meta");
+    }
+
+    /** Firmware string recorded when the saved Check QNN report ran, or null if unknown. */
+    String qnnFirmware() {
+        String s = read(qnnMetaFile()).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    /** Persists a completed Check QNN report and its firmware tag so Upscaling, This device, and Contribute remember it cleanly across restarts/OTAs. */
+    void saveQnnReport(String text, String firmware) {
+        saveFile(qnnReportFile(), text);
+        if (firmware != null && !firmware.trim().isEmpty()) {
+            saveFile(qnnMetaFile(), firmware.trim() + "\n");
+        }
+    }
+
+    File dspReportFile() {
+        return new File(dir, "dsp-info.txt");
+    }
+
+    String dspReport() {
+        return read(dspReportFile());
+    }
+
+    /** Persists a completed Ask the DSP probe answer so Contribute and This device retain it across restarts. */
+    void saveDspReport(String text) {
+        saveFile(dspReportFile(), text);
+    }
+
+    private void saveFile(File target, String text) {
         try {
             if (!dir.isDirectory() && !dir.mkdirs()) {
                 return;
             }
-            File tmp = new File(dir, "qnn-check.txt.new");
+            File tmp = new File(dir, target.getName() + ".new");
             write(tmp, text == null ? "" : text);
-            if (!tmp.renameTo(qnnReportFile())) {
-                write(qnnReportFile(), text == null ? "" : text);
+            if (!tmp.renameTo(target)) {
+                write(target, text == null ? "" : text);
                 tmp.delete();
             }
         } catch (IOException ignored) {

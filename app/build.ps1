@@ -8,8 +8,11 @@
 # -Keystore <the release key's .p12, where the maintainer keeps it>: sign with the release key instead of the local development key.
 # apksigner asks for its password in this console (nothing here takes, stores or prints it). The key file is read where it is, never
 # copied, and the build fails, deleting the APK, unless the signed APK carries exactly the release certificate below (docs/BUILD.md).
-param([string]$Python = 'python', [string]$Ndk = '', [string]$Qairt = '', [string]$Keystore = '', [string]$KeyAlias = 'thornpukit')
+param([string]$Python = 'python', [string]$Ndk = '', [string]$Qairt = '', [string]$Keystore = '', [string]$KeyAlias = 'thornpukit', [string]$IntakeUrl = '')
 $ErrorActionPreference = 'Stop'
+if ($IntakeUrl -and $IntakeUrl -notmatch '^https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?$') {
+    throw "-IntakeUrl must be a plain https:// URL (got: $IntakeUrl)"
+}
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 # The release key's certificate, as apksigner verify --print-certs prints its SHA-256 (docs/BUILD.md, "Release key").
 $ReleaseCertificate = '18c925478d058ae1bb082029a7948365362e7649d51d30006e318190f3784b23'
@@ -140,6 +143,10 @@ final class BuildInfo {
     static final String DSP = "$DspSHA256";
     /** Whether the app carries Qualcomm's QNN runtime (app/build.ps1 -Qairt), which the Upscaling demo runs on. */
     static final boolean QNN = $(if ($Qairt) { 'true' } else { 'false' });
+    /** Optional HTTPS intake worker URL baked at build time (app/build.ps1 -IntakeUrl https://...); empty disables online send while keeping preview/copy/share. */
+    static final String INTAKE_URL = "$IntakeUrl";
+    /** Public CC0 community dataset repository linked from the Contribute screen. */
+    static final String DATASET_URL = "https://github.com/daniel-h-0/thor-npu-data";
     static final String[][] ASSETS = {
 $($rows -join "`n")
     };
@@ -163,7 +170,7 @@ if ($LASTEXITCODE) { throw 'the licence notices failed' }
 
 # ---- the report parser's tests (plain Java, on this PC)
 $src = Join-Path $PSScriptRoot 'java\thornpu\app'
-Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $src 'QnnCheck.java'), (Join-Path $src 'Nets.java'), (Join-Path $src 'Licences.java'), (Join-Path $src 'Slots.java'), (Join-Path $src 'SavedName.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\QnnCheckTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\LicencesTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SlotsTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SavedNameTest.java')))) 'test compilation failed'
+Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $src 'QnnCheck.java'), (Join-Path $src 'Nets.java'), (Join-Path $src 'Licences.java'), (Join-Path $src 'Slots.java'), (Join-Path $src 'SavedName.java'), (Join-Path $src 'Submission.java'), (Join-Path $src 'SubmitClient.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\QnnCheckTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\LicencesTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SlotsTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SavedNameTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SubmissionTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SubmitClientTest.java')))) 'test compilation failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.ReportTest', (J (Join-Path $PSScriptRoot 'test\fixtures'))) 'the report parser tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DeviceTest') 'the identity tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DspInfoTest') 'the DSP answer tests failed'
@@ -171,6 +178,8 @@ Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.QnnCheckTest') 'the Q
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.SlotsTest') 'the frame-generation slot tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.SavedNameTest') 'the saved-name tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.LicencesTest', (J $licences), (J (Join-Path $PSScriptRoot 'licenses\index'))) 'the licence list tests failed'
+Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.SubmissionTest', (J (Join-Path $PSScriptRoot 'test\fixtures'))) 'the submission serializer tests failed'
+Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.SubmitClientTest') 'the submit client tests failed'
 
 # ---- the APK
 $res = Join-Path $out 'res.zip'
@@ -230,9 +239,11 @@ if ($LASTEXITCODE) { throw 'the licence check failed: a file of the APK, or a li
 
 if ($Qairt) { "build: with QNN (QAIRT 2.52.0.261104's runtime and its licence files inside)" }
 else { "build: without QNN (no -Qairt): Check QNN and the Upscaling demo say the runtime is missing" }
-$perm = (& $aapt2 dump permissions $signed | Out-String)
-if ($perm -match 'uses-permission') { throw "the app must request no permission:`n$perm" }
-"permissions: none"
+$permLines = @((& $aapt2 dump permissions $signed) -split "`r?`n" | Where-Object { $_ -match 'uses-permission' })
+$badPerms = @($permLines | Where-Object { $_ -notmatch "uses-permission: name='android\.permission\.INTERNET'$" })
+if ($badPerms.Count -gt 0) { throw "the app may request only android.permission.INTERNET:`n$($badPerms -join "`n")" }
+if ($permLines.Count -ne 1) { throw "expected exactly android.permission.INTERNET, got $($permLines.Count) permission(s)" }
+"permissions: android.permission.INTERNET only (explicit opt-in report submission)"
 $badging = (& $aapt2 dump badging $signed | Out-String)
 if ($badging -notmatch "(?m)^package: name='$([regex]::Escape($AppId))' ") { throw "the APK's id is not $AppId" }
 if ($badging -notmatch "(?m)^launchable-activity: name='thornpu\.app\.MainActivity' ") { throw 'the launcher activity is not thornpu.app.MainActivity' }

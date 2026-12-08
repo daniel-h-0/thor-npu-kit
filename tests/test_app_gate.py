@@ -114,6 +114,17 @@ class AppGate(unittest.TestCase):
         self.assertIn("test.button.setEnabled(ok && ", steps)
         self.assertEqual(self.main.count("new SettingsView("), self.main.count(", thor);"))
 
+    def test_permissions_and_https_submission_guards(self):
+        manifest = (R / "app" / "AndroidManifest.xml").read_text(encoding="utf-8")
+        perms = re.findall(r'<uses-permission\s+android:name="([^"]+)"', manifest)
+        self.assertEqual(perms, ["android.permission.INTERNET"])
+        self.assertIn('android:usesCleartextTraffic="false"', manifest)
+        client = (APP / "SubmitClient.java").read_text(encoding="utf-8")
+        self.assertIn('t.startsWith("https://")', client)
+        self.assertIn('throw new IOException("Refusing non-HTTPS URL")', client)
+        build = (R / "app" / "build.ps1").read_text(encoding="utf-8")
+        self.assertIn("uses-permission: name='android\\.permission\\.INTERNET'$", build)
+
 
 if __name__ == "__main__":
     unittest.main()
