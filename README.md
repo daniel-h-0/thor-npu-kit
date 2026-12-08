@@ -3,7 +3,7 @@
 
 **Unlock, verify, and benchmark the AYN Thor's dormant Snapdragon 8 Gen 2 Hexagon NPU at runtime—with no boot-partition flashing.**
 
-> **Status:** Experimental · **Release `0.8.1`** · Snapdragon 8 Gen 2 AYN Thor only *(not Thor Lite)* · Verified on 1 rooted unit (`Thor_V1.0.0.377`)
+> **Status:** Experimental · **Release `0.8.2`** · Snapdragon 8 Gen 2 AYN Thor only *(not Thor Lite)* · Verified on 1 rooted unit (`Thor_V1.0.0.377`)
 
 [Use the App](app/README.md) · [Check Compatibility](docs/VOLUNTEERS.md) · [How It Works](docs/FINDINGS.md) · [Build from Source](docs/BUILD.md) · [Releases](#releases)
 
@@ -82,12 +82,12 @@ All hardware numbers below come from one rooted AYN Thor (`Thor_V1.0.0.377`, And
 
 ## Releases
 
-Download signed APKs from the **[GitHub Releases page](https://github.com/daniel-h-0/thor-npu-kit/releases)** (first release: **`0.8.1`**).
+Download signed APKs from the **[GitHub Releases page](https://github.com/daniel-h-0/thor-npu-kit/releases)** (`0.8.2`; first public release: `0.8.1`).
 
 Every official release APK is signed with one release key. Verify any downloaded APK before installing:
 
 ```sh
-apksigner verify --print-certs thor-npu-0.8.1.apk
+apksigner verify --print-certs thor-npu-0.8.2.apk
 ```
 
 Confirm the **sole** signer certificate SHA-256 matches:
@@ -126,7 +126,7 @@ Thor NPU Kit is an independent open-source project, unaffiliated with AYN, Qualc
 | `demo/nets/fsrcnnx-16-0-4-1.net` & shader | [LGPL-3.0-or-later](LICENSES/LGPL-3.0.txt) | FSRCNNX 16-0-4-1 by igv (quantized to 8-bit) |
 | `demo/nets/artcnn-c4f16.net` & shader | [MIT](LICENSES/ArtCNN-MIT.txt) | ArtCNN C4F16 by Joao Chrisostomo & Kacper Michajłow (quantized to 8-bit) |
 | `demo/nets/sesr-*.net`, `quicksrnet-*.net` | [BSD-3-Clause](LICENSES/aimet-model-zoo-BSD-3-Clause.txt) | © 2022 Qualcomm Innovation Center, Inc. (AIMET model zoo; luminance-folded & requantized, incl. guarded S/M) |
-| **QNN runtime (`-Qairt` builds)**: 4 QAIRT 2.52 libraries | Qualcomm AI Stack License | Not in this repository. An APK built with `-Qairt` from a QAIRT 2.52 SDK carries them, as the 0.8.1 release APK does, with Qualcomm's licence and notice beside them (`assets/licenses/QAIRT-LICENSE.pdf`, `assets/licenses/QAIRT-NOTICE.txt`). Distributed only as part of the app, not on their own; builds without them leave the Upscaling demo off |
+| **QNN runtime (`-Qairt` builds)**: 4 QAIRT 2.52 libraries | Qualcomm AI Stack License | Not in this repository. An APK built with `-Qairt` from a QAIRT 2.52 SDK carries them, as official release APKs do, with Qualcomm's licence and notice beside them (`assets/licenses/QAIRT-LICENSE.pdf`, `assets/licenses/QAIRT-NOTICE.txt`). Distributed only as part of the app, not on their own; builds without them leave the Upscaling demo off |
 
 See [LICENSE](LICENSE) for the repository summary and [app/licenses/index](app/licenses/index) for the complete per-file APK inventory (also browsable offline inside the app under **Settings → Licences**).
 

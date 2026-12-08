@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # App Architecture
 
-Implementation reference for the Thor NPU Kit Android app (**0.8.1**, `io.github.daniel_h_0.thornpukit`). For installation and usage, see the [Android App Guide](../app/README.md).
+Implementation reference for the Thor NPU Kit Android app (**0.8.2**, `io.github.daniel_h_0.thornpukit`). For installation and usage, see the [Android App Guide](../app/README.md).
 
 ![Thor NPU Kit process and privilege boundaries: unprivileged UI process, Thor-only PServerBinder root path, and crash-isolated :probe process.](app-architecture.svg)
 
