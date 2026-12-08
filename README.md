@@ -74,7 +74,7 @@ All hardware numbers below come from one rooted AYN Thor (`Thor_V1.0.0.377`, And
 | **1080p LSFG motion (NPU time/frame)** | **11.1 ms** (2× / 16.7 ms budget) · **19.4 ms** (3× / 25.0 ms) · **27.5 ms** (4× / 33.3 ms) *(excludes CPU blend)* |
 | **Generated midpoint quality** | **36.6 dB PSNR** vs. ground truth (compared to **19.9 dB** repeating the previous frame); 25/25 runs identical |
 | **Tensor copy convolutions (HMX)** | Exact at **8 & 16 channels**; mismatches in the same few places at **24 & 32 channels** *(LSFG uses HVX vectors, not HMX)* |
-| **In-app Check QNN (10 models)** | **7/10 exact** (all five ≤16-ch models + both guarded QuickSRNet layouts; raw 32/64-ch QuickSRNet hit the >16-ch lane fault) |
+| **In-app Check QNN (10 models)** | **7/10 exact** (all five ≤16-ch models + both guarded QuickSRNet layouts; raw 32/64-ch QuickSRNet hit the >16-ch fault) |
 
 [Full self-test report](app/test/fixtures/test-report-4.txt) · [Technical findings](docs/FINDINGS.md) · [Compatibility reports](docs/REPORTS.md) · [Lab log](docs/LAB.md)
 
