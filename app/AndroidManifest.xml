@@ -3,8 +3,8 @@
      io.github.daniel_h_0.thornpukit, which app/build.ps1 gives it (aapt2 rename-manifest-package). 0.7.2 and earlier had the id thornpu.app. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="thornpu.app"
-    android:versionCode="22"
-    android:versionName="0.7.2">
+    android:versionCode="24"
+    android:versionName="0.8.0">
 
     <uses-sdk
         android:minSdkVersion="31"
