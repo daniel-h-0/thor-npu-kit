@@ -234,7 +234,7 @@ final class DemoPage extends LinearLayout {
     private static View option(Context c, String label, Ui.Choice choice) {
         LinearLayout row = Ui.row(c);
         row.addView(Ui.text(c, label, 13, Ui.DIM, false), new LayoutParams(Ui.dp(c, 76), LayoutParams.WRAP_CONTENT));
-        row.addView(choice);
+        row.addView(choice, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));   // (the rest of the row: the pills wrap within it)
         return row;
     }
 

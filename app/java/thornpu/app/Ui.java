@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -237,8 +238,92 @@ final class Ui {
         t.setTextColor(on ? 0xFFFFFFFF : TEXT);
     }
 
-    /** One of a few options, as a row of pills: the chosen one filled. Options can be switched off (faded, not chosen by a tap). */
-    static final class Choice extends LinearLayout {
+    /**
+     * Children left to right, a line at a time: a child that does not fit beside the ones before it starts the next line, as does one
+     * marked with breakBefore. (A plain row squeezes the last children to nothing when the labels are wider than the space: on the Thor's
+     * upper screen QuickSRNet L got no width at all, and "SESR M11" and "Every refresh" stood one letter wide.)
+     */
+    static class Flow extends ViewGroup {
+        private final int gapX, gapY;
+        private final java.util.BitSet breaks = new java.util.BitSet();
+
+        Flow(Context c, float gapXDp, float gapYDp) {
+            super(c);
+            gapX = dp(c, gapXDp);
+            gapY = dp(c, gapYDp);
+        }
+
+        /** The child at index i starts a new line. */
+        void breakBefore(int i) {
+            breaks.set(i);
+            requestLayout();
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int room = MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE
+                    : Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
+            int child = room == Integer.MAX_VALUE ? MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                    : MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST);
+            int x = 0, y = 0, line = 0, widest = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                if (v.getVisibility() == GONE) {
+                    continue;
+                }
+                v.measure(child, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                int w = v.getMeasuredWidth();
+                if (x > 0 && (breaks.get(i) || x + w > room)) {
+                    y += line + gapY;
+                    x = 0;
+                    line = 0;
+                }
+                widest = Math.max(widest, x + w);
+                x += w + gapX;
+                line = Math.max(line, v.getMeasuredHeight());
+            }
+            setMeasuredDimension(resolveSize(widest + getPaddingLeft() + getPaddingRight(), widthSpec),
+                    resolveSize(y + line + getPaddingTop() + getPaddingBottom(), heightSpec));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int room = r - l - getPaddingLeft() - getPaddingRight();
+            int n = getChildCount();
+            int i = 0, y = getPaddingTop();
+            while (i < n) {
+                // one line: the children that fit, then each placed at the line's vertical middle
+                int end = i, x = 0, line = 0;
+                for (; end < n; end++) {
+                    View v = getChildAt(end);
+                    if (v.getVisibility() == GONE) {
+                        continue;
+                    }
+                    int w = v.getMeasuredWidth();
+                    if (x > 0 && (breaks.get(end) || x + w > room)) {
+                        break;
+                    }
+                    x += w + gapX;
+                    line = Math.max(line, v.getMeasuredHeight());
+                }
+                x = getPaddingLeft();
+                for (int k = i; k < end; k++) {
+                    View v = getChildAt(k);
+                    if (v.getVisibility() == GONE) {
+                        continue;
+                    }
+                    int top = y + (line - v.getMeasuredHeight()) / 2;
+                    v.layout(x, top, x + v.getMeasuredWidth(), top + v.getMeasuredHeight());
+                    x += v.getMeasuredWidth() + gapX;
+                }
+                y += line + gapY;
+                i = end;
+            }
+        }
+    }
+
+    /** One of a few options, as pills that wrap onto more lines when they need to: the chosen one filled. Options can be switched off (faded, not chosen by a tap). */
+    static final class Choice extends Flow {
         private final TextView[] pills;
         private final boolean[] off;
         private final IntConsumer chosen;
@@ -248,31 +333,24 @@ final class Ui {
             this(c, labels, null, chosen);
         }
 
-        /** rows: each label's row, from 0 and in order (for more choices than one row holds); null: one row. */
+        /** rows: each label's group, from 0 and in order (a new group starts a new line; a group wider than the space wraps); null: one group. */
         Choice(Context c, String[] labels, int[] rows, IntConsumer chosen) {
-            super(c);
+            super(c, 6, 6);
             this.chosen = chosen;
-            boolean stacked = rows != null && rows.length == labels.length && rows.length > 0 && rows[rows.length - 1] > 0;
-            setOrientation(stacked ? VERTICAL : HORIZONTAL);
-            setGravity(Gravity.CENTER_VERTICAL);
             pills = new TextView[labels.length];
             off = new boolean[labels.length];
-            LinearLayout line = this;
             for (int i = 0; i < labels.length; i++) {
                 final int k = i;
-                if (stacked && (i == 0 || rows[i] != rows[i - 1])) {
-                    line = row(c);
-                    LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-                    lp.topMargin = i == 0 ? 0 : dp(c, 6);
-                    addView(line, lp);
-                }
                 pills[i] = pill(c, labels[i]);
                 pills[i].setOnClickListener(v -> {
                     if (!off[k] && isEnabled()) {
                         select(k, true);
                     }
                 });
-                line.addView(pills[i], gapRight(c, 6));
+                addView(pills[i], new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                if (rows != null && rows.length == labels.length && i > 0 && rows[i] != rows[i - 1]) {
+                    breakBefore(i);
+                }
             }
         }
 
