@@ -56,7 +56,7 @@ Save your work and close games first, then read the confirmation prompt carefull
 - **Midpoint flip-book:** Replays two synthetic scene frames alongside the NPU-interpolated midpoint (motion from the NPU, blend on the CPU). Use **Pause**, **Step**, speed (`2`/`4`/`8` fps), **Hide NPU frame**, or tap to zoom.
 - **Picture & repeatability:** Reports PSNR (dB) against the ground-truth midpoint alongside the baseline score of repeating the previous frame, plus repeatability across 25 runs.
 - **120 Hz NPU timing bars:** Shows mean and worst-case NPU motion time per game frame against the 120 Hz deadline: **16.7 ms** (2× / 60 fps), **25.0 ms** (3× / 40 fps), and **33.3 ms** (4× / 30 fps). Excludes scene rendering and CPU blending.
-- **Tensor unit grid:** Tests copy convolutions across 8, 16, 24, and 32 channels. Each `8 × 8` tile represents one output channel (red dots mark wrong values in the workload—not physical die coordinates). **A tensor fault does not fail the self-test**, because LSFG frame generation uses the HVX vector unit instead.
+- **Tensor unit grid:** Tests copy convolutions across 8, 16, 24, and 32 channels, checking whether any wrong values repeat identically across runs. Each `8 × 8` tile represents one output channel (red dots mark wrong values in the workload—not physical die coordinates). The card summarizes whichever widths passed or failed on **your** Thor without assuming a specific fault shape. **A tensor fault does not fail the self-test**, because LSFG frame generation uses the HVX vector unit instead.
 
 ![Self-test tensor unit card showing exact 8 and 16 channel layers and six repeatable red fault locations in channels 16 to 31.](../docs/images/tensor-fault-grid.png)
 
@@ -83,11 +83,13 @@ Renders the scene at `960 × 540` and doubles it to `1920 × 1080` on the NPU vi
 
 ![Live Neural upscaling demo showing split-screen neural versus bilinear comparison, network selection pills, wide-layer warning, and zoom controls.](../docs/images/demo-upscaling.png)
 
-| Category | Networks | Notes |
+| Category | Networks | Layout & empirical note |
 |---|---|---|
-| **≤ 16 channels** | `FSRCNNX 16-0-4-1`, `ArtCNN C4F16`, `SESR M5 / M7 / M11` | Exact on the tested Thor (~1.7–4.7 ms/frame) |
-| **Guarded 32-ch** | `QuickSRNet S, guarded`, `QuickSRNet M, guarded` | Leaves channel slots 7, 15, 23 and 31 idle, the slots the tested Thor gets wrong, so they are exact on that unit; another chip's faulty slots may differ |
-| **Raw > 16-ch** | `QuickSRNet S`, `QuickSRNet M`, `QuickSRNet L` | 32–64 channels wide; the picker warns that chips with the >16-ch defect may flicker (**Check QNN** tests your unit) |
+| **16-channel** | `FSRCNNX 16-0-4-1`, `ArtCNN C4F16`, `SESR M5 / M7 / M11` | Standard ≤16-ch layers (exact on the 1 tested Thor at ~1.7–4.7 ms/frame) |
+| **32–64 channel** | `QuickSRNet S`, `QuickSRNet M`, `QuickSRNet L` | Standard 32-ch / 64-ch layers (hit faults on the 1 tested Thor; another unit may compute them exactly) |
+| **Slot-masked 36-ch (`-guard`)** | `QuickSRNet S, guarded`, `QuickSRNet M, guarded` | Experimental layouts leaving channel slots `7, 15, 23, 31` idle—worked around the 1 tested Thor's fault pattern; another chip may not need them or may have faults in other slots |
+
+Before **Check QNN** has run, the picker shows neutral layout facts for each model. Once you run **Check QNN** under **This device**, its results stay saved and the picker immediately highlights which models are verified exact (green) or computed wrong outputs / varied between repeats (amber) on **your** Thor.
 
 - **Controls:** **Show** (`Split` with network left / bilinear right, `Network`, `Bilinear`, or native `1080p`), **Pixels** (`1:1` or `2:1`, drag to pan), and **Pause the scene**.
 - **Readout:** Reports pure QNN execute time, total helper time including copies, and live PSNR (dB) vs. native 1080p every second. *(See [App Architecture](../docs/APP.md#live-demos) for benchmark details.)*
@@ -100,8 +102,8 @@ Read-only chip and compute DSP inspection requiring **zero root access**—works
 
 - **Device facts:** Manufacturer, model, SoC (`Build.SOC_MODEL`), board, Android version, `/sys/devices/soc0` fields (where readable), FastRPC device node visibility, and whether `libcdsprpc.so` is exposed to apps.
 - **Ask the DSP:** Queries FastRPC capabilities (Hexagon architecture, unsigned PD support, HVX contexts, VTCM size, HMX) inside a crash-isolated `:probe` process (10 s timeout). Because querying a disabled cDSP is untested on AYN's kernel family, this button activates on a Thor **only while the NPU is on**, stays disabled on other AYN devices, and runs freely on non-AYN devices.
-- **Check QNN *(Thor only, NPU on, no root)*:** Runs the Upscaling networks directly inside the app's `:probe` process (up to 10 minutes), verifying every layer against reference arithmetic and measuring 540p execution speed.
-- **Share:** Exports the facts, decoded answers, raw probe lines, and QNN check results through Android's chooser.
+- **Check QNN *(Thor only, NPU on, no root)*:** Runs all 10 Upscaling networks directly inside the app's `:probe` process (up to 10 minutes), verifying every layer against reference arithmetic, checking repeat determinism, and measuring 540p execution speed. Completed results stay saved for this device and automatically update the **Upscaling** picker.
+- **Share:** Exports the facts, decoded DSP answers, raw probe lines, and QNN check results through Android's chooser (available on both the **Compute DSP** and **QNN in this app** cards).
 
 ---
 

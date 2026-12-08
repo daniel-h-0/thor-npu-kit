@@ -11,12 +11,12 @@
 
 ## Why unlock the NPU?
 
-The Snapdragon 8 Gen 2 inside the AYN Thor has a **Hexagon V73 NPU**, but the boot chain disables it at every boot because the chip reports that block as a "subset part", only partly good. Enabling it lets host apps offload heavy post-processing off the Adreno GPU:
+The Snapdragon 8 Gen 2 inside the tested AYN Thor has a **Hexagon V73 NPU**, disabled at every boot because the chip flags that block as a "subset part" (`subset_parts=8000`). Enabling it lets host apps offload heavy post-processing off the Adreno GPU:
 
 ![In a game, the GPU prepares frame inputs, the Hexagon NPU estimates motion, and the GPU blends and presents the generated frame.](docs/motion.svg)
 
 - **GPU time saved in a game:** In [DroidDeck's proposed NPU LSFG integration (#3674)](https://github.com/Droid-Deck/DroidDeck/pull/3674), offloading Lossless Scaling frame generation (LSFG) motion estimation to the NPU saved **2.5 ms/frame of GPU time at 2×** and **4.5 ms/frame at 3×** in a Skyrim comparison in which neither path waited for the GPU before showing a frame ([#3688](https://github.com/Droid-Deck/DroidDeck/pull/3688)). The same branch displayed **120 fps** in Skyrim's menu at 2×, 3× and 4×. *(Measured on a modified Thor with specific compositor settings; frame generation can add latency.)*
-- **Neural upscaling too:** Quantized 8-bit super-resolution models (ArtCNN, FSRCNNX, SESR, guarded QuickSRNet) run on the same NPU in **1.7–5.2 ms** at 540p→1080p.
+- **Neural upscaling too:** Quantized 8-bit super-resolution models (ArtCNN, FSRCNNX, SESR, slot-masked QuickSRNet) run on the same NPU in **1.7–5.2 ms** at 540p→1080p *(measured on 1 Thor; in-app **Check QNN** verifies which models are exact on your unit)*.
 - **What this kit does (and doesn't do):** Thor NPU Kit **enables, verifies, and demos** the processor on your handheld. Games themselves still need a host app integrating [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) or another compatible engine—installing this kit alone does not modify any games.
 
 ---
@@ -32,8 +32,8 @@ Designed for the AYN Thor's dual screens (with automatic single-screen fallback)
 | **1 · Check** | Read-only scan of firmware, kernel symbol CRCs, chip flags, and cDSP state. Writes a compatibility report. |
 | **2 · Switch on** | Starts the compute DSP (cDSP), loading a minimal runtime module (`thor_npu.ko`) if needed to enable it in RAM—boot partitions stay untouched. A restart clears the activation; the module file, boot markers and reports stay on disk. |
 | **3 · Self-test** | Tests the HVX vector unit and HMX tensor unit independently. Add your own `Lossless.dll` to test 1080p LSFG motion accuracy and 120 Hz timing budgets. |
-| **Live demos** | Real-time **Frame generation** (2×/3×/4× with a live NPU readout) and **Neural upscaling** (10 models, split view, 2× zoom) right on the NPU. |
-| **This device** | Rootless chip & FastRPC DSP query (works on any arm64 Android 12+ device) plus in-app **Check QNN** verification on the Thor. |
+| **Live demos** | Real-time **Frame generation** (2×/3×/4× with a live NPU readout) and **Neural upscaling** (10 models, split view, 2× zoom, per-model status from your unit's **Check QNN**). |
+| **This device** | Rootless chip & FastRPC DSP query (works on any arm64 Android 12+ device) plus persisted in-app **Check QNN** verification on the Thor. |
 
 *Prefer not to use the app?* The exact same three packed scripts can be exported (**Settings → Save to Download**) or built standalone and run through **Thor settings → Run script as Root**. See the [App Guide](app/README.md) or [Volunteer Check Guide](docs/VOLUNTEERS.md).
 
@@ -58,7 +58,7 @@ Read the deep dive in **[How It Works: Technical Findings](docs/FINDINGS.md)** a
 > - **Save your work before switching on:** A refused cDSP firmware start can panic and reboot the Thor. Three unexpected restarts occurred during earlier NPU experiments (cause unknown). Activation clears on every reboot; the module file, boot markers and reports can remain.
 > - **Only use packed scripts:** Raw files in [scripts/](scripts/) are build inputs—running them directly in Thor settings executes individual lines as root. Always use the app, **Settings → Save to Download**, or [build a packed check](docs/BUILD.md#standalone-check).
 > - **AYN Thor (Snapdragon 8 Gen 2) only:** Every script and the app gate strictly on `AYN` / `AYN Thor` ([identity.sh](scripts/identity.sh)). Off a Thor, the app asks for no root and keeps steps/demos disabled; scripts refuse immediately (`not-thor`) without writing anything.
-> - **Chips can differ:** The tested Thor reports a partially functional NPU. Its vector unit gave exact results in every test; its tensor unit gets some outputs of layers wider than 16 channels wrong. Other devices may have different flags or faults. A passing Check predicts compatibility—it cannot guarantee stability or correct arithmetic on your chip.
+> - **Chips can differ—measure your own unit:** The single Thor tested so far flags a partially functional NPU: its vector unit was exact in every test, while its tensor unit miscomputed some outputs in layers wider than 16 channels. Other Thors may have intact NPUs, different faulty tensor lanes, vector-unit faults, or a cDSP that refuses to start. A passing **Check** predicts compatibility only; run **Self-test** and **Check QNN** to measure your chip's actual arithmetic.
 
 ---
 
@@ -66,7 +66,7 @@ Read the deep dive in **[How It Works: Technical Findings](docs/FINDINGS.md)** a
 
 All hardware numbers below come from one rooted AYN Thor (`Thor_V1.0.0.377`, Android 13, SELinux permissive). Both the settings menu (2026-12-05) and the Android app (2026-12-06) completed the full cold-start unlock from the stock disabled NPU state.
 
-![Hexagon V73 HVX vector unit runs LSFG frame generation cleanly within 120 Hz budgets; HMX tensor unit is exact up to 16 channels and needs guarded layouts above 16 channels on the tested chip.](docs/npu-units.svg)
+![Reference profile from 1 tested AYN Thor: HVX vector unit runs LSFG frame generation within 120 Hz budgets while the HMX tensor unit is exact up to 16 channels and faults above 16 channels on that unit; other Thors may differ.](docs/npu-units.svg)
 
 | Workload | Result on tested Thor |
 |---|---|

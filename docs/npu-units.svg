@@ -1,14 +1,14 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 364" role="img" aria-labelledby="title desc">
   <title id="title">Hexagon V73 NPU: Vector Unit versus Tensor Unit</title>
-  <desc id="desc">Comparison of the two compute units inside the Snapdragon 8 Gen 2 Hexagon V73 NPU on the tested AYN Thor. The HVX vector unit runs LSFG frame generation motion estimation with exact outputs at 11.1, 19.4, and 27.5 ms per game frame within the 120 Hz budgets. The HMX tensor unit runs neural upscaling networks via QNN 2.52: layers up to 16 channels are exact, while the tested chip gets some outputs of layers wider than 16 channels wrong, differently from run to run, unless guarded layouts keep channel slots 7, 15, 23 and 31 idle. Times are QNN's execute for one 540p picture in the app's Check QNN (0.8.1).</desc>
+  <desc id="desc">Reference profile from 1 tested AYN Thor comparing the two compute units inside the Snapdragon 8 Gen 2 Hexagon V73 NPU; other units may differ. The HVX vector unit ran LSFG frame generation motion estimation with exact outputs at 11.1, 19.4, and 27.5 ms per game frame within the 120 Hz budgets. The HMX tensor unit ran neural upscaling networks via QNN 2.52: layers up to 16 channels were exact on that unit, while layers wider than 16 channels had errors differing from run to run unless experimental -guard layouts left channel slots 7, 15, 23 and 31 idle. Times are QNN's execute for one 540p picture in the app's Check QNN (0.8.1).</desc>
 
   <!-- Card background -->
   <rect width="960" height="364" rx="16" fill="#12212e"/>
 
   <!-- Header -->
   <text x="28" y="36" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="1.4" fill="#aecbdf">SNAPDRAGON 8 GEN 2 · HEXAGON V73 COMPUTE DSP (8 MiB VTCM)</text>
-  <text x="932" y="36" text-anchor="end" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="12" fill="#89a5b8">Measured on 1 AYN Thor</text>
+  <text x="932" y="36" text-anchor="end" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="12" fill="#89a5b8">1 tested AYN Thor · other units may differ</text>
 
   <!-- LEFT PANEL: Vector Unit (HVX) -->
   <g font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif">
@@ -18,7 +18,7 @@
 
     <!-- Status pill -->
     <rect x="318" y="86" width="132" height="24" rx="12" fill="#195c4e" stroke="#65dfbc" stroke-width="1"/>
-    <text x="384" y="102" text-anchor="middle" font-size="11" font-weight="700" fill="#aef7df">EXACT · PASSES</text>
+    <text x="384" y="102" text-anchor="middle" font-size="11" font-weight="700" fill="#aef7df">TESTED: EXACT</text>
 
     <text x="48" y="132" font-size="12.5" fill="#c7e6dd">1080p motion time vs. 120 Hz game-frame budget</text>
 
@@ -50,20 +50,20 @@
     <text x="512" y="106" font-size="19" font-weight="700" fill="#f5f8fa">Neural Upscaling</text>
 
     <!-- Status pill -->
-    <rect x="774" y="86" width="138" height="24" rx="12" fill="#3f2d14" stroke="#f2b84b" stroke-width="1"/>
-    <text x="843" y="102" text-anchor="middle" font-size="11" font-weight="700" fill="#ffd17a">PARTIAL ON UNIT</text>
+    <rect x="760" y="86" width="152" height="24" rx="12" fill="#3f2d14" stroke="#f2b84b" stroke-width="1"/>
+    <text x="836" y="102" text-anchor="middle" font-size="11" font-weight="700" fill="#ffd17a">TESTED: 7/10 EXACT</text>
 
     <!-- Sub-card 1: <= 16 ch -->
     <rect x="512" y="124" width="400" height="86" rx="9" fill="#12393b" stroke="#52d6af" stroke-width="1.2"/>
-    <text x="528" y="148" font-size="13.5" font-weight="700" fill="#84f0ce">≤ 16 channels · Exact every run</text>
+    <text x="528" y="148" font-size="13.5" font-weight="700" fill="#84f0ce">≤ 16 channels · Exact on tested unit</text>
     <text x="528" y="170" font-size="12.5" fill="#e6f2f0">ArtCNN C4F16 (1.73 ms) · FSRCNNX (2.32 ms)</text>
     <text x="528" y="191" font-size="12.5" fill="#bfece0">SESR M5 (2.24 ms) · M7 (2.69 ms) · M11 (4.71 ms)</text>
 
     <!-- Sub-card 2: > 16 ch -->
     <rect x="512" y="222" width="400" height="100" rx="9" fill="#322316" stroke="#f2b84b" stroke-width="1.2"/>
-    <text x="528" y="246" font-size="13.5" font-weight="700" fill="#ffd17a">&gt; 16 channels · Fault on the tested unit</text>
+    <text x="528" y="246" font-size="13.5" font-weight="700" fill="#ffd17a">&gt; 16 channels · Fault on tested unit</text>
     <text x="528" y="268" font-size="12" fill="#f0dcc0">Some outputs wrong, differing from run to run.</text>
-    <text x="528" y="288" font-size="12" fill="#84f0ce">-guard layouts idle slots 7, 15, 23, 31 → exact</text>
-    <text x="528" y="308" font-size="11.5" fill="#c7d5e0">QuickSRNet S/M guarded: 2.67 / 5.22 ms (540p)</text>
+    <text x="528" y="288" font-size="12" fill="#84f0ce">-guard idles slots 7, 15, 23, 31 → exact on this chip</text>
+    <text x="528" y="308" font-size="11.5" fill="#c7d5e0">QuickSRNet S/M guarded: 2.67 / 5.22 ms · Check QNN tests yours</text>
   </g>
 </svg>

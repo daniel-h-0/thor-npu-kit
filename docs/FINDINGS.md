@@ -42,13 +42,13 @@ To handle this safely:
 - These checks protect against mismatched bodies and payloads. A replaced launcher could carry a different digest: verify the full file against an independent trusted source.
 - When invoked from the **Android app**, [Work.java](../app/java/thornpu/app/Work.java) verifies all staged private assets against hashes baked into the APK rather than scanning `Download/`. *(See [App Architecture](APP.md).)*
 
-## Hexagon V73 units: why Frame Generation passes while >16-channel AI models fault
+## Hexagon V73 units: testing HVX and HMX independently
 
-The Snapdragon 8 Gen 2 Hexagon V73 compute DSP contains two distinct compute engines, and the self-test exercises both independently:
+The Snapdragon 8 Gen 2 Hexagon V73 compute DSP contains two distinct compute engines—the **HVX vector unit** and the **HMX tensor unit**—and Thor NPU Kit verifies both independently on each device. Because different binned chips may have fully intact NPUs, vector-unit faults, or arbitrary tensor-lane defects, the kit avoids hardcoding one unit's defect shape into its grading rules and instead reports what each Thor actually computes.
 
-![Comparison of the HVX vector unit running exact LSFG motion estimation versus the HMX tensor unit showing exact results up to 16 channels and faults above 16 channels on the tested chip.](npu-units.svg)
+![Reference profile from 1 tested AYN Thor comparing the HVX vector unit running exact LSFG motion estimation versus the HMX tensor unit showing exact results up to 16 channels and faults above 16 channels on that unit.](npu-units.svg)
 
-On the tested AYN Thor, **the HVX vector unit gave exact results on every input the tests use**, while **the HMX tensor unit got some outputs wrong in layers wider than 16 channels**. The observed output coordinates describe errors in the workload, without establishing a physical defect location:
+On the **single AYN Thor tested so far**, **the HVX vector unit gave exact results on every input the tests use**, while **the HMX tensor unit got some outputs wrong in layers wider than 16 channels**. The observed output coordinates describe errors in the workload, without establishing a physical defect location:
 
 ![Self-test tensor unit readout showing exact 8 and 16 channel layers and six repeatable red fault locations in channels 16 through 31.](images/tensor-fault-grid.png)
 
@@ -60,11 +60,11 @@ The [native supervisor](../selftest/main.c) runs each workload in an isolated ch
 |---|---|---|---|
 | **Vector & VTCM** | [exact.c](../selftest/exact.c) | Runs the LSFG engine on synthetic inputs/weights across 3 power corners and compares CRC-32 checksums of 3 output buffers against simulator references. No DLL needed. Matching checksums cover those inputs and outputs. | Exact across all 3 power levels (560M values) |
 | **Frame Generation** | [frame.c](../selftest/frame.c) | Uses your `Lossless.dll` to compute 1080p motion (25 repeat checksums + CPU midpoint blend vs. ground truth; passes at >4 dB PSNR over frame repeat) and times 50 frames after 10 warmups at 2×/3×/4×. | **36.6 dB** PSNR (vs. 19.9 dB repeat), 25/25 identical; **11.1 / 19.4 / 27.5 ms** per game frame |
-| **Tensor Unit** | [tensor_unit.c](../selftest/tensor_unit.c) | Runs 3 copy convolutions at 8, 16, 24, and 32 channels via the system QNN 2.0.1 library (spoofing `soc_id` `603`/`604` → `519` inside a private mount namespace so QNN 2.0.1 accepts the chip). | Exact at **8 & 16 ch**; repeatable errors at **24 ch** (1 in 19,356, in 3 of 4,608 places) and **32 ch** (1 in 12,813, in 6 of 6,144 places) |
+| **Tensor Unit** | [tensor_unit.c](../selftest/tensor_unit.c) | Runs 3 copy convolutions across 2 repeats at 8, 16, 24, and 32 channels via the system QNN 2.0.1 library (spoofing `soc_id` `603`/`604` → `519` inside a private mount namespace so QNN 2.0.1 accepts the chip), recording affected block positions and whether errors repeat identically. | Exact at **8 & 16 ch**; repeatable errors at **24 ch** (1 in 19,356, in 3 of 4,608 places) and **32 ch** (1 in 12,813, in 6 of 6,144 places) |
 
 A correctness pass does not guarantee every deadline or measure game latency.
 
-*(The live Upscaling demo and Check QNN run on Qualcomm's QNN 2.52 instead. There this unit gets some outputs of layers wider than 16 channels wrong too, and the wrong answers differ between repeats. QuickSRNet Small and Medium also ship as `-guard` layouts that leave channel slots 7, 15, 23 and 31 idle, the slots whose products this unit gets wrong; those layouts are exact on this chip. The raw QuickSRNet S, M and L ship unguarded, which is why Check QNN reads 7 of 10.)*
+*(The live Upscaling demo and Check QNN run on Qualcomm's QNN 2.52 instead, letting the standalone self-test stay free of proprietary QAIRT libraries while Check QNN tests real upscaling graphs without root. On the 1 tested unit, QNN 2.52 also hit faults in layers wider than 16 channels, with outputs differing between repeats. QuickSRNet Small and Medium also ship as experimental `-guard` layouts leaving channel slots `7, 15, 23, 31` idle—a workaround for that observed defect pattern that was exact on this chip, though another unit may not need it or may have faults in different slots. Check QNN grades every unit strictly from its own measured results and feeds those measurements straight into the Upscaling picker.)*
 
 ## Evidence summary and boundaries
 
