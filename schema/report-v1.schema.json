@@ -1,0 +1,359 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/daniel-h-0/thor-npu-kit/schema/report-v1.schema.json",
+  "$comment": "SPDX-License-Identifier: GPL-3.0-or-later",
+  "title": "Thor NPU Kit Anonymized Hardware & Benchmark Report (v1)",
+  "description": "Strict allow-listed schema for opt-in, anonymized hardware compatibility and NPU benchmark summaries contributed to the public CC0 dataset.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "meta", "device"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kit_version",
+        "kit_commit",
+        "modified_build",
+        "qnn_bundled",
+        "engine_revision",
+        "device_class",
+        "source"
+      ],
+      "properties": {
+        "kit_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9._-]+)?$", "maxLength": 32 },
+        "kit_commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "modified_build": { "type": "boolean" },
+        "qnn_bundled": { "type": "boolean" },
+        "engine_revision": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "device_class": { "enum": ["thor", "other"] },
+        "source": { "enum": ["app", "script"] }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manufacturer",
+        "model",
+        "soc_manufacturer",
+        "soc_model",
+        "board",
+        "hardware",
+        "android_release",
+        "sdk_int",
+        "soc0",
+        "fastrpc_cdsp_node",
+        "fastrpc_adsprpc_node",
+        "libcdsprpc_listed"
+      ],
+      "properties": {
+        "manufacturer": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9 ._+()/-]+$" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9 ._+()/-]+$" },
+        "soc_manufacturer": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9 ._+()/-]+$" },
+        "soc_model": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9 ._+()/-]+$" },
+        "board": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9 ._+()/-]+$" },
+        "hardware": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9 ._+()/-]+$" },
+        "android_release": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Za-z0-9 ._+-]+$" },
+        "sdk_int": { "type": "integer", "minimum": 31, "maximum": 99 },
+        "soc0": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["machine", "soc_id", "revision"],
+          "properties": {
+            "machine": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9 ._+-]+$" },
+            "soc_id": { "type": ["string", "null"], "maxLength": 32, "pattern": "^[A-Za-z0-9 ._+-]+$" },
+            "revision": { "type": ["string", "null"], "maxLength": 32, "pattern": "^[A-Za-z0-9 ._+-]+$" }
+          }
+        },
+        "fastrpc_cdsp_node": { "enum": ["there", "hidden", "not_there", "other"] },
+        "fastrpc_adsprpc_node": { "enum": ["there", "hidden", "not_there", "other"] },
+        "libcdsprpc_listed": { "enum": ["listed", "not_listed", "unreadable"] }
+      }
+    },
+    "check": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "result",
+        "firmware",
+        "vendor_build",
+        "kernel",
+        "selinux",
+        "root_context",
+        "bootloader_state",
+        "verified_boot",
+        "chip_machine",
+        "chip_soc_id",
+        "chip_revision",
+        "chip_sku",
+        "nsp",
+        "subset_parts",
+        "npu_dt_nodes",
+        "cdsp_state",
+        "cdsp_firmware_present",
+        "npu_thermal_sensors",
+        "kernel_symbols_ok",
+        "missing_kernel_symbols",
+        "module_crc_fit",
+        "mismatched_crc_symbols",
+        "loader_attached",
+        "loader_start_switch",
+        "modules_enabled",
+        "other_remoteprocs"
+      ],
+      "properties": {
+        "version": { "type": "integer", "minimum": 4, "maximum": 99 },
+        "result": { "enum": ["eligible", "offline", "running", "blocked", "unknown"] },
+        "firmware": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9 ._:/+-]+$" },
+        "vendor_build": { "type": ["string", "null"], "maxLength": 160, "pattern": "^[A-Za-z0-9 ._:/+-]+$" },
+        "kernel": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[A-Za-z0-9 ._+-]+$" },
+        "selinux": { "enum": ["Permissive", "Enforcing", "unknown"] },
+        "root_context": { "enum": ["pservice", "magisk", "su", "init", "shell", "other", "unknown"] },
+        "bootloader_state": { "enum": ["locked", "unlocked", "unknown"] },
+        "verified_boot": { "enum": ["green", "yellow", "orange", "red", "unknown"] },
+        "chip_machine": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9 ._+-]+$" },
+        "chip_soc_id": { "type": ["string", "null"], "maxLength": 32, "pattern": "^[A-Za-z0-9 ._+-]+$" },
+        "chip_revision": { "type": ["string", "null"], "maxLength": 32, "pattern": "^[A-Za-z0-9 ._+-]+$" },
+        "chip_sku": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9 ._+-]+$" },
+        "nsp": { "type": ["string", "null"], "maxLength": 32, "pattern": "^[A-Za-z0-9xX._-]+$" },
+        "subset_parts": { "type": ["string", "null"], "maxLength": 32, "pattern": "^[A-Za-z0-9xX._-]+$" },
+        "npu_dt_nodes": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node", "compatible", "status"],
+            "properties": {
+              "node": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._@+-]+$" },
+              "compatible": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9,._+-]+$" },
+              "status": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Za-z0-9._-]+$" }
+            }
+          }
+        },
+        "cdsp_state": { "enum": ["absent", "offline", "running", "attached", "suspended", "crashed", "unknown"] },
+        "cdsp_firmware_present": { "type": "boolean" },
+        "npu_thermal_sensors": { "type": ["integer", "null"], "minimum": 0, "maximum": 64 },
+        "kernel_symbols_ok": { "type": "boolean" },
+        "missing_kernel_symbols": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_]+$" }
+        },
+        "module_crc_fit": { "enum": ["yes", "no", "unknown"] },
+        "mismatched_crc_symbols": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_]+$" }
+        },
+        "loader_attached": { "type": ["boolean", "null"] },
+        "loader_start_switch": { "type": ["boolean", "null"] },
+        "modules_enabled": { "enum": ["yes", "no", "unknown"] },
+        "other_remoteprocs": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "state"],
+            "properties": {
+              "name": { "enum": ["spss", "adsp", "mss", "cdsp", "slpi", "wpss", "other"] },
+              "state": { "enum": ["running", "offline", "attached", "suspended", "crashed", "unknown"] }
+            }
+          }
+        }
+      }
+    },
+    "switch_on": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["status", "loaded_module"],
+      "properties": {
+        "status": { "enum": ["on", "not_on", "not_run"] },
+        "loaded_module": { "type": ["boolean", "null"] }
+      }
+    },
+    "selftest": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["version", "vector", "frame", "tensor"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 4, "maximum": 99 },
+        "firmware_matches_check": { "type": ["boolean", "null"] },
+        "vector": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "corners"],
+          "properties": {
+            "status": { "enum": ["exact_all", "exact_default", "incomplete", "fault", "not_run"] },
+            "corners": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["speed", "status"],
+                "properties": {
+                  "speed": { "enum": ["highest", "high", "normal", "default"] },
+                  "status": { "enum": ["exact", "wrong", "failed", "skipped"] },
+                  "answers": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000000 },
+                  "millions": { "type": ["number", "null"], "minimum": 0, "maximum": 100000 },
+                  "wrong_pictures": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000000 },
+                  "same_every_time": { "type": ["boolean", "null"] }
+                }
+              }
+            }
+          }
+        },
+        "frame": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "timings"],
+          "properties": {
+            "status": { "enum": ["works", "fault", "incomplete", "skipped_no_dll", "not_run"] },
+            "hvx_units": { "type": ["integer", "null"], "minimum": 0, "maximum": 64 },
+            "vtcm_mb": { "type": ["integer", "null"], "minimum": 0, "maximum": 1024 },
+            "timings": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["multiplier", "from_fps", "to_fps", "mean_ms", "budget_ms", "longest_ms", "verdict"],
+                "properties": {
+                  "multiplier": { "type": "integer", "enum": [2, 3, 4] },
+                  "from_fps": { "type": "integer", "minimum": 1, "maximum": 240 },
+                  "to_fps": { "type": "integer", "minimum": 1, "maximum": 480 },
+                  "mean_ms": { "type": "number", "minimum": 0, "maximum": 5000 },
+                  "budget_ms": { "type": "number", "minimum": 0, "maximum": 5000 },
+                  "longest_ms": { "type": "number", "minimum": 0, "maximum": 5000 },
+                  "verdict": { "enum": ["fast_enough", "too_slow", "other"] }
+                }
+              }
+            },
+            "psnr_db": { "type": ["number", "null"], "minimum": 0, "maximum": 120 },
+            "repeat_baseline_db": { "type": ["number", "null"], "minimum": 0, "maximum": 120 },
+            "picture_verdict": { "enum": ["good", "bad", null] },
+            "repeats_same": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000 },
+            "repeats_total": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000 },
+            "motion_checksum": { "type": ["string", "null"], "pattern": "^[0-9a-f]{8}$" }
+          }
+        },
+        "tensor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "widths"],
+          "properties": {
+            "status": { "enum": ["exact", "fault", "partial", "not_run"] },
+            "system_qnn_interface": { "type": ["string", "null"], "maxLength": 32, "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+            "system_qnn_build": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$" },
+            "widths": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["channels", "status"],
+                "properties": {
+                  "channels": { "type": "integer", "enum": [8, 16, 24, 32] },
+                  "status": { "enum": ["exact", "wrong", "failed", "crashed"] },
+                  "checked_millions": { "type": ["number", "null"], "minimum": 0, "maximum": 10000 },
+                  "wrong_count": { "type": ["integer", "null"], "minimum": 0, "maximum": 100000000000 },
+                  "one_in": { "type": ["integer", "null"], "minimum": 1, "maximum": 100000000000 },
+                  "affected_places": { "type": ["integer", "null"], "minimum": 0, "maximum": 100000 },
+                  "total_places": { "type": ["integer", "null"], "minimum": 0, "maximum": 100000 },
+                  "repeat_status": { "enum": ["same", "varied", "unknown", null] },
+                  "channel_mod8_mask": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+                  "bit_pattern": { "type": ["string", "null"], "pattern": "^(and|or):[0-7],[0-7]$" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "dsp": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["library_loaded", "symbol_found", "answered", "generation", "refused_attrs"],
+      "properties": {
+        "library_loaded": { "type": "boolean" },
+        "symbol_found": { "type": ["boolean", "null"] },
+        "answered": { "type": "boolean" },
+        "generation": { "type": ["string", "null"], "pattern": "^V[6-9][0-9]$" },
+        "arch_ver": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "unsigned_pd": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "hvx_64b": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "hvx_128b": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "vtcm_page_bytes": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "vtcm_count": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "hmx_depth": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "hmx_spatial": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "async_fastrpc": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "status_notification": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "dsp_image": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "domain_support": { "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
+        "refused_attrs": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "type": "integer", "minimum": 0, "maximum": 64 }
+        },
+        "mean_query_ms": { "type": ["number", "null"], "minimum": 0, "maximum": 60000 }
+      }
+    },
+    "qnn_upscalers": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["qnn_interface", "qnn_build", "ok", "of", "networks"],
+      "properties": {
+        "qnn_interface": { "type": ["string", "null"], "maxLength": 32, "pattern": "^2\\.[0-9]+$" },
+        "qnn_build": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$" },
+        "firmware_matches_check": { "type": ["boolean", "null"] },
+        "ok": { "type": "integer", "minimum": 0, "maximum": 32 },
+        "of": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "networks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "status"],
+            "properties": {
+              "id": {
+                "enum": [
+                  "artcnn-c4f16",
+                  "fsrcnnx-16-0-4-1",
+                  "sesr-m5",
+                  "sesr-m7",
+                  "sesr-m11",
+                  "quicksrnet-small",
+                  "quicksrnet-medium",
+                  "quicksrnet-large",
+                  "quicksrnet-small-guard",
+                  "quicksrnet-medium-guard"
+                ]
+              },
+              "status": { "enum": ["ok", "failed", "refused", "not_tested"] },
+              "prepare_ms": { "type": ["number", "null"], "minimum": 0, "maximum": 600000 },
+              "exec_mean_ms": { "type": ["number", "null"], "minimum": 0, "maximum": 10000 },
+              "exec_longest_ms": { "type": ["number", "null"], "minimum": 0, "maximum": 10000 },
+              "copy_in_ms": { "type": ["number", "null"], "minimum": 0, "maximum": 10000 },
+              "copy_out_ms": { "type": ["number", "null"], "minimum": 0, "maximum": 10000 },
+              "whole_run_ms": { "type": ["number", "null"], "minimum": 0, "maximum": 10000 },
+              "psnr_npu_db": { "type": ["number", "null"], "minimum": 0, "maximum": 120 },
+              "psnr_ref_db": { "type": ["number", "null"], "minimum": 0, "maximum": 120 },
+              "psnr_bilinear_db": { "type": ["number", "null"], "minimum": 0, "maximum": 120 },
+              "pct_over_1_from_ref": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+              "largest_layer_diff": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+              "repeats_differ": { "type": ["boolean", "null"] }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -61,6 +61,12 @@ public final class QnnCheckTest {
         QnnCheck.Entry art = c.entry("artcnn-c4f16");
         check(art != null && art.status == QnnCheck.Entry.OK && "1.90".equals(art.ms) && art.largestDiff == 1 && !art.repeatsDiffer,
                 "both: entry parsed");
+        check("2.29".equals(c.qnnInterface) && "v2.52.0.261104".equals(c.qnnBuild),
+                "both: clean qnn interface and build without path");
+        check(art != null && art.prepareMs == 433.0 && art.execMeanMs == 1.90 && art.execLongestMs == 2.04
+                && art.copyInMs == 0.10 && art.copyOutMs == 0.08 && art.wholeRunMs == 2.31
+                && art.psnrNpuDb == 36.60 && art.psnrBilinearDb == 33.12,
+                "both: numeric timing and PSNR fields parsed");
 
         // one refused at preparing, the other not tested (its file unreadable: no "network" line before it)
         String bad = "skel folder: /x\n"

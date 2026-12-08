@@ -139,12 +139,16 @@ class Lines(unittest.TestCase):
 
     def test_check_prints_what_the_reader_reads(self):
         for fmt in ('"network %s: %d operations', "\"Qualcomm's QNN: interface 2.%u, %s, from %s; performance vote in place",
-                    '"prepared as the demo runs it in %.0f ms', '"repeats: %s\\n"', '"SOME ANSWERS DIFFERED"',
+                    '"prepared as the demo runs it in %.0f ms',
+                    "\"time: QNN's execute %.2f ms a picture (mean of %d after the first), longest %.2f; copying in %.2f and out %.2f; the whole run %.2f",
+                    '"brightness against the 1080p truth: NPU %.2f dB, reference %.2f dB, bilinear %.2f dB (%.2f %% of the answer more than one level from the reference)',
+                    '"repeats: %s\\n"', '"SOME ANSWERS DIFFERED"',
                     '"RESULT %s: %s, %.2f ms, %.2f dB (bilinear %.2f), largest layer difference %d',
                     '"RESULT not tested: ', '"RESULT refused: '):
             self.assertIn(fmt, CHECK_C, fmt)
         reader = (JAVA / "QnnCheck.java").read_text(encoding="utf-8")
-        for start in ('"QNN-CHECK "', "\"Qualcomm's QNN: \"", '"network "', '"prepared as the demo runs it in "', '"repeats: "', '"RESULT "'):
+        for start in ('"QNN-CHECK "', "\"Qualcomm's QNN: \"", '"network "', '"prepared as the demo runs it in "',
+                      '"time: "', '"brightness against the 1080p truth: "', '"repeats: "', '"RESULT "'):
             self.assertIn(start, reader, start)
         self.assertIn('printf("QNN-CHECK %d of %d ok\\n", ok, NETS_N)', WRAPPER)
 
