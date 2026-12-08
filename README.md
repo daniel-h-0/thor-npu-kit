@@ -23,7 +23,7 @@ The Snapdragon 8 Gen 2 inside the tested AYN Thor has a **Hexagon V73 NPU**, dis
 
 ## Inside the Android app
 
-Designed for the AYN Thor's dual screens (with automatic single-screen fallback), the app walks through compatibility checking, volatile activation, self-testing, and live NPU demos—using zero Android permissions.
+Designed for the AYN Thor's dual screens (with automatic single-screen fallback), the app walks through compatibility checking, volatile activation, self-testing, live NPU demos, and optional anonymized result submission—requesting only Android's `INTERNET` permission (used solely when you explicitly submit on the **Contribute** tab).
 
 ![Thor NPU Kit across both AYN Thor screens: self-test results and 120 Hz timing bars on the upper screen, setup steps on the lower screen.](docs/images/app-dual-screen.png)
 
@@ -34,6 +34,7 @@ Designed for the AYN Thor's dual screens (with automatic single-screen fallback)
 | **3 · Self-test** | Tests the HVX vector unit and HMX tensor unit independently. Add your own `Lossless.dll` to test 1080p LSFG motion accuracy and 120 Hz timing budgets. |
 | **Live demos** | Real-time **Frame generation** (2×/3×/4× with a live NPU readout) and **Neural upscaling** (10 models, split view, 2× zoom, per-model status from your unit's **Check QNN**). |
 | **This device** | Rootless chip & FastRPC DSP query (works on any arm64 Android 12+ device) plus persisted in-app **Check QNN** verification on the Thor. |
+| **Contribute** | Strictly opt-in submission of an anonymized summary (Check + whichever HVX/LSFG/HMX/DSP/QNN benchmarks you ran) to the public CC0 dataset, with full JSON preview before sending. See [Privacy & Dataset Policy](docs/PRIVACY.md). |
 
 *Prefer not to use the app?* The exact same three packed scripts can be exported (**Settings → Save to Download**) or built standalone and run through **Thor settings → Run script as Root**. See the [App Guide](app/README.md) or [Volunteer Check Guide](docs/VOLUNTEERS.md).
 
@@ -109,6 +110,7 @@ An APK carrying any other certificate did not come from this project's releases.
 | [docs/APP.md](docs/APP.md) | App internals: integrity checks, IPC, `:probe` isolation |
 | [docs/BUILD.md](docs/BUILD.md) | Building check scripts, APKs, `-Qairt` bundles, and running test suites |
 | [docs/REPORTS.md](docs/REPORTS.md) & [docs/LAB.md](docs/LAB.md) | Recorded compatibility matrix & original experiment archive |
+| [docs/PRIVACY.md](docs/PRIVACY.md) & [intake/README.md](intake/README.md) | Anonymization rules, duplicate-prevention hash, CC0 public dataset & Cloudflare Worker intake |
 
 Contributions follow each area's licence below. Any new file packaged into the APK must also be declared in [app/licenses/index](app/licenses/index) (enforced by CI).
 
@@ -121,7 +123,7 @@ Thor NPU Kit is an independent open-source project, unaffiliated with AYN, Qualc
 | Component | Licence | Notes |
 |---|---|---|
 | [module/](module/) (kernel module) | [GPL-2.0](LICENSES/GPL-2.0.txt) | Not covered by the GPL-3 section 7 permission below |
-| [app/](app/), [demo/](demo/), [selftest/](selftest/), [scripts/](scripts/), [tools/](tools/), [tests/](tests/), `.github/`, top-level files | [GPL-3.0-or-later](LICENSES/GPL-3.0.txt) + **Section 7 permission** | Copyright the Thor NPU Kit contributors; matches external [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) |
+| [app/](app/), [demo/](demo/), [selftest/](selftest/), [scripts/](scripts/), [tools/](tools/), [tests/](tests/), [schema/](schema/), [intake/](intake/), `.github/`, top-level files | [GPL-3.0-or-later](LICENSES/GPL-3.0.txt) + **Section 7 permission** | Copyright the Thor NPU Kit contributors; matches external [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) |
 | [docs/](docs/) (documentation, diagrams, screenshots) | [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt) | Copyright the Thor NPU Kit contributors |
 | `demo/nets/fsrcnnx-16-0-4-1.net` & shader | [LGPL-3.0-or-later](LICENSES/LGPL-3.0.txt) | FSRCNNX 16-0-4-1 by igv (quantized to 8-bit) |
 | `demo/nets/artcnn-c4f16.net` & shader | [MIT](LICENSES/ArtCNN-MIT.txt) | ArtCNN C4F16 by Joao Chrisostomo & Kacper Michajłow (quantized to 8-bit) |

@@ -16,7 +16,7 @@ Check your AYN Thor's Hexagon NPU, enable it for the current boot without flashi
 2. Download `thor-npu-0.8.2.apk` from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and verify its [release signing certificate](../README.md#releases)—or [build your own development APK](../docs/BUILD.md#development-apk).
    - **Upgrading from an older development build?** The app's id is `io.github.daniel_h_0.thornpukit` (since 0.8.0; 0.8.1 is the first release). Older builds (`0.7.2` and earlier) used `thornpu.app`; Android treats them as separate apps, so uninstall `thornpu.app` first *(its private reports and copied DLL will be removed)*.
 3. Open the APK on your Thor in **Files** and install it (allowing unknown sources if prompted). Keep the same signing key for future in-place upgrades.
-4. Launch **Thor NPU Kit** on the upper screen. The app declares **zero Android permissions**; on a Thor it reads live NPU status through AYN's built-in root service.
+4. Launch **Thor NPU Kit** on the upper screen. The app declares **only Android's `INTERNET` permission** (used strictly when you explicitly tap Submit on the **Contribute** tab—no storage permission, nothing sent in the background); on a Thor it reads live NPU status through AYN's built-in root service.
 
 ---
 
@@ -28,8 +28,9 @@ Check your AYN Thor's Hexagon NPU, enable it for the current boot without flashi
 | **Results** — live step logs, visual scores, saved reports | **Settings** — Use both screens, Save to Download, About, Licences |
 | **Frame generation** & **Upscaling** — [live NPU demos](#live-demos) | Confirmations stay on the lower screen; file picker and full reports open on the upper screen |
 | **This device** — [rootless chip & DSP inspection](#this-device) | |
+| **Contribute** — [opt-in anonymized dataset submission](#contribute-anonymous-results) | |
 
-Toggle **Use both screens** off in Settings (or launch on the lower panel) to collapse everything into a single-screen tabbed layout (**NPU**, **Frame generation**, **Upscaling**, **This device**, **Settings**).
+Toggle **Use both screens** off in Settings (or launch on the lower panel) to collapse everything into a single-screen tabbed layout (**NPU**, **Frame generation**, **Upscaling**, **This device**, **Contribute**, **Settings**).
 
 ---
 
@@ -104,6 +105,19 @@ Read-only chip and compute DSP inspection requiring **zero root access**—works
 - **Ask the DSP:** Queries FastRPC capabilities (Hexagon architecture, unsigned PD support, HVX contexts, VTCM size, HMX) inside a crash-isolated `:probe` process (10 s timeout). Because querying a disabled cDSP is untested on AYN's kernel family, this button activates on a Thor **only while the NPU is on**, stays disabled on other AYN devices, and runs freely on non-AYN devices.
 - **Check QNN *(Thor only, NPU on, no root)*:** Runs all 10 Upscaling networks directly inside the app's `:probe` process (up to 10 minutes), verifying every layer against reference arithmetic, checking repeat determinism, and measuring 540p execution speed. Completed results stay saved for this device and automatically update the **Upscaling** picker.
 - **Share:** Exports the facts, decoded DSP answers, raw probe lines, and QNN check results through Android's chooser (available on both the **Compute DSP** and **QNN in this app** cards).
+
+---
+
+## Contribute anonymous results
+
+Open the **Contribute** tab (or tap **Contribute** on **This device** / the link under **Steps** once Check finishes) to optionally contribute your anonymized results to the public CC0 hardware & benchmark dataset:
+
+- **Submit anytime after Check (or enrich later):** You can submit right after Step 1 (**Check**), or run **Self-test**, **Ask the DSP**, and **Check QNN** first to include HVX, LSFG 1080p, HMX, and 10-model QNN upscaler performance metrics. Submitting Check first and running benchmarks later updates your device's single record in place rather than creating a duplicate. Non-Thor devices can also contribute rootless chip & DSP facts (public summaries spotlight the AYN Thor dataset).
+- **Full transparency before sending:** The screen lists what is and isn't included, displays the complete exact JSON preview, and requires an unchecked-by-default consent box acknowledging publication under **CC0 1.0 (Public Domain)** and irreversibility.
+- **Duplicate prevention:** Sends a separate one-way SHA-256 hash derived from Android's app-scoped `ANDROID_ID` (never published, stored privately as an HMAC on the intake server) to block repeat submissions of unchanged results while letting new benchmarks enrich your entry.
+- **Offline option:** Use **Copy JSON** or **Share JSON** if you prefer inspecting or exporting the anonymized payload without using the network.
+
+Read the full details in **[Privacy, Anonymization & Public Dataset Policy](../docs/PRIVACY.md)**.
 
 ---
 

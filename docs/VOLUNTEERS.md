@@ -51,6 +51,6 @@ Nothing is uploaded automatically. Before sharing `thor-npu-check.txt`, review t
 - **Included:** Model, firmware/vendor build strings, kernel version, SoC/subset flags, bootloader state/slot, root-service context, SELinux mode, cDSP device-tree/firmware status, each remote processor's state and firmware name, NPU sensor count, whether the kernel functions the unlock calls are there, kernel module CRC match results, the NPU loader's state, and whether modules may be loaded.
 - **Never collected:** Device serial numbers, accounts, Wi-Fi/network info, installed app lists, or personal files.
 
-If you consent to adding an anonymous row to the [compatibility table](REPORTS.md), share only `thor-npu-check.txt` (and mention if you previously tested the same unit or modified its boot image). Keep `Lossless.dll`, logs, and screenshots private.
+If you consent to adding an anonymous row to the [compatibility table](REPORTS.md) or public CC0 dataset, either use the in-app **Contribute** tab (which previews the exact anonymized JSON before you consent — see [Privacy & Dataset Policy](PRIVACY.md)), or share only `thor-npu-check.txt` (and mention if you previously tested the same unit or modified its boot image). Keep `Lossless.dll`, logs, and screenshots private.
 
 [View compatibility reports](REPORTS.md) · [Use the Android app](../app/README.md) · [← Back to Thor NPU Kit](../README.md)

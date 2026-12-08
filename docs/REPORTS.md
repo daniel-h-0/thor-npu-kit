@@ -31,4 +31,6 @@
 2. Inspect the generated row for unexpected text or personal data. Replace both `pending` placeholders with the next run number and an anonymous unit alias (reusing the same alias for repeat checks from the same handheld).
 3. Note the date and any known boot modifications, then update the distinct-unit count at the top.
 
+For automated in-app opt-in submissions (including HVX, LSFG, HMX, DSP, and 10-model QNN benchmarks), see the Cloudflare Worker intake in [intake/README.md](../intake/README.md), [tools/publish_dataset.py](../tools/publish_dataset.py), and [docs/PRIVACY.md](PRIVACY.md).
+
 [Run the compatibility check](VOLUNTEERS.md) · [How the kit works](FINDINGS.md) · [← Back to Thor NPU Kit](../README.md)
