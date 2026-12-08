@@ -2,7 +2,7 @@
 # Lab Log · December 4–8, 2026
 
 > [!NOTE]
-> **Historical experiment record (initial unlock through app 0.8.1).**
+> **Historical experiment record (initial unlock through app 0.8.2).**
 > Instructions, limits, and file names below reflect the builds tested on those dates. For current documentation, see [How It Works](FINDINGS.md), [App Architecture](APP.md), and the [Android App Guide](../app/README.md).
 
 <details>
@@ -20,6 +20,7 @@
 - [The identity gate on this Thor (2026-12-07)](#the-identity-gate-on-this-thor-2026-12-07)
 - [This device and Check QNN on this Thor (2026-12-07)](#this-device-and-check-qnn-on-this-thor-2026-12-07)
 - [The first release on this Thor (2026-12-08)](#the-first-release-on-this-thor-2026-12-08)
+- [0.8.2 on this Thor (2026-12-08)](#082-on-this-thor-2026-12-08)
 - [Test plan](#test-plan)
 
 </details>
@@ -359,6 +360,17 @@ Not yet tried on hardware:
 - **Check QNN.** It read 7 of 10 ok, as 0.7.0 and 0.8.0 did. Exact, with every layer within one level: ArtCNN 1.73 ms, FSRCNNX 2.32, SESR M5 2.24, M7 2.69, M11 4.71, QuickSRNet S guarded 2.67, M guarded 5.22. The raw QuickSRNet S, M and L failed (largest layer differences 18, 34 and 25 levels; L took 11.59 ms): this unit's fault on layers wider than 16 channels.
 - **Frame generation at 2×.** At 1080p, SurfaceFlinger's present times for the app's surface showed 996 presents over 8.29 s at 120.00 Hz and no refresh missed. Each whole second counted 120 presented, except one that counted 119 with none missed (a second's boundary falling between two presents). The app read 120 shown a second, 60 of them generated, NPU 11.25 ms a game frame (longest 11.66), as 0.8.0's 11.25 ms. No game frame was shown again, none went unsent and no refresh was late.
 - **Closing.** Stopping the app ended its process and closing removed its task. The system log had no crash or fatal line from the run. The readings at the end: CPU 47.3 °C, GPU 40.8, NPU 41.6.
+
+## 0.8.2 on this Thor (2026-12-08)
+
+**0.8.2 on the Thor (as built at 91ae677, versionCode 27, 2026-12-08 11:12Z to 11:36Z).** The release APK (`thor-npu-0.8.2.apk`, SHA-256 `6837fa7ee06c…1812f`) was installed over 0.8.1 (`vc25`) as an in-place update: the same package id (`io.github.daniel_h_0.thornpukit`) and release key (`18c925478d05…4b23`), keeping the app's private data and copied `Lossless.dll`. The installed `base.apk` read back with the release APK's hash and carried solely the release key's certificate; its native library folder held the APK's five libraries byte for byte and nothing else. The copied DLL kept its hash (`626b196d7996…f0eb`), uid, mode 600 and SELinux context. The NPU was on and the other app's resident LSFG service ran beside it throughout, untouched.
+- **Open & pre-measurement upscaling.** Cold start in 182 ms on the upper screen. Settings → About read "Thor NPU Kit 0.8.2" and "Built from 91ae67786988". Before Check QNN had run, the Upscaling tab showed neutral layout facts only ("Widest layer: 16 channels. Not yet verified on this device: run Check QNN under This device to test accuracy.") with no single-unit assumptions.
+- **Ask the DSP & Check QNN (persisted).** Ask the DSP answered Hexagon V73 (`0x1008c73`), unsigned PD yes, 4 × 128-byte HVX contexts, 8 MiB × 1 VTCM. Check QNN answered `QNN-CHECK 7 of 10 ok` (`7 of 10 ok (3 wrong)` chip, Share button present) and persisted `files/run/qnn-check.txt` (`65,547 B`, mode 600): exact (every layer within one level, identical across repeats) on ArtCNN C4F16 (1.72 ms), FSRCNNX 16-0-4-1 (2.31 ms), SESR M5 (2.24 ms), M7 (2.71 ms), M11 (4.54 ms), QuickSRNet S guarded (2.68 ms), and M guarded (5.21 ms); failed (differed between repeats) on raw QuickSRNet S (1.04 ms, diff 18), M (1.62 ms, diff 34), and L (11.61 ms, diff 22). Upscaling updated live to amber on raw QuickSRNet S (`largest layer diff 18; outputs differed between repeats`) and green on QuickSRNet S guarded (`Verified exact on this device (2.68 ms QNN execute). Masked layout (slots 7, 15, 23 and 31 idle).`).
+- **Save to Download (identical-bytes detection).** Before the run, `Download/` held three unowned scripts from an earlier install (`owner_package_name=NULL`): `thor-npu-check.sh` matched 0.8.2 byte for byte, while `thor-npu-on.sh` and `thor-npu-test.sh` differed. Tapping Save to Download reported `Saved: 0 scripts in Download; 1 already up to date. Not saved: thor-npu-on.sh, thor-npu-test.sh...` and left `Download/` untouched with no duplicate `(1)` files created.
+- **Layout toggle & cold-restart survival.** Toggling **Use both screens** off and back on preserved both Ask the DSP (`Hexagon V73`) and Check QNN (`7 of 10 ok (3 wrong)`) results in memory. Stopping the app, removing its task, and cold-starting it again (295 ms) reloaded the persisted QNN check automatically on both **This device** (`Measured on this device`) and **Upscaling** (`Verified exact on this device (2.31 ms QNN execute)`).
+- **Check & Self-test (post-0.6.1 script + tensor repeat check).** Check wrote a fresh report (mode 664, owned like its run folder): `RESULT: running`, `this Thor's NPU is on already`. Self-test ran end-to-end (`Works`): vector unit exact across all three speeds (560M values); frame generation 36.6 dB (vs. 19.9 dB repeat), 25 of 25 runs identical (`d4dfc9c6`), 11.2 / 19.4 / 27.6 ms (longest 11.5 / 20.1 / 28.8 ms) at 2× / 3× / 4×. The new repeat-determinism check in `tensor_unit.c` verified that even in QNN 2.0.1 copy convolutions, while 8 and 16 channels are exact and errors stay confined to the same 3 of 4,608 places at 24 channels (1 in 19,507) and 6 of 6,144 places at 32 channels (1 in 12,892, bits 5 and 6 both cleared when only one is set), **20 of 27 outputs differed between repeat runs** at both 24 and 32 channels. The Tensor unit card rendered this directly: `Exact at 8 and 16 ch; faults at 24 and 32 ch. At 32 ch: 1 in 12,892 wrong across 6 of 6,144 positions (varied between repeats).`
+- **Frame generation at 2×.** At 1080p, SurfaceFlinger's present times showed 1,013 presents over 8.43 s at 120.00 Hz with 120 presented and 0 refreshes missed in every whole second (8 of 8). The app read 120 shown a second, 60 generated, 0 shown again, 0 not sent, 0 late; NPU 11.15 ms a game frame (longest 11.54), engine 7.89 ms, answer after 12.4 ms on average.
+- **Closing.** Stopping the app ended its process and closing removed its task. Logcat since pre (9,606 lines) held 0 crash or fatal lines. Readings at end: CPU 56.4 °C, GPU 44.4, NPU 44.7.
 
 ## Test plan
 
