@@ -13,6 +13,9 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 # The release key's certificate, as apksigner verify --print-certs prints its SHA-256 (docs/BUILD.md, "Release key").
 $ReleaseCertificate = '18c925478d058ae1bb082029a7948365362e7649d51d30006e318190f3784b23'
+# The app's id on Android. The manifest's package stays the classes' Java package (thornpu.app, which 0.7.2 and earlier also took as the
+# id); aapt2 renames the id and keeps each class name full, so the activity is thornpu.app.MainActivity under either id.
+$AppId = 'io.github.daniel_h_0.thornpukit'
 if ($Keystore) {
     # Before the build's long steps: a refusal costs nothing.
     if ($KeyAlias -notmatch '^[a-z0-9_-]{1,32}$') { throw "KeyAlias: lower-case letters, digits, '_' and '-' only (1 to 32)." }
@@ -174,7 +177,8 @@ $res = Join-Path $out 'res.zip'
 & $aapt2 compile --dir (Join-Path $PSScriptRoot 'res') -o $res
 if ($LASTEXITCODE -ne 0) { throw "aapt2 compile failed: $LASTEXITCODE" }
 $base = Join-Path $out 'base.apk'
-& $aapt2 link --manifest (Join-Path $PSScriptRoot 'AndroidManifest.xml') -I $platform -R $res -A $assets --auto-add-overlay -o $base
+& $aapt2 link --manifest (Join-Path $PSScriptRoot 'AndroidManifest.xml') -I $platform -R $res -A $assets --auto-add-overlay `
+    --rename-manifest-package $AppId -o $base
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed: $LASTEXITCODE" }
 
 $sources = @((Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'java') -Filter '*.java' -Recurse).FullName) + @((Get-ChildItem -LiteralPath $gen -Filter '*.java' -Recurse).FullName)
@@ -229,7 +233,10 @@ else { "build: without QNN (no -Qairt): Check QNN and the Upscaling demo say the
 $perm = (& $aapt2 dump permissions $signed | Out-String)
 if ($perm -match 'uses-permission') { throw "the app must request no permission:`n$perm" }
 "permissions: none"
-(& $aapt2 dump badging $signed | Select-String -Pattern '^(package|minSdkVersion|targetSdkVersion|launchable-activity)') -join "`n"
+$badging = (& $aapt2 dump badging $signed | Out-String)
+if ($badging -notmatch "(?m)^package: name='$([regex]::Escape($AppId))' ") { throw "the APK's id is not $AppId" }
+if ($badging -notmatch "(?m)^launchable-activity: name='thornpu\.app\.MainActivity' ") { throw 'the launcher activity is not thornpu.app.MainActivity' }
+($badging -split "`r?`n" | Select-String -Pattern '^(package|minSdkVersion|targetSdkVersion|launchable-activity)') -join "`n"
 $z = [IO.Compression.ZipFile]::OpenRead($signed)
 try {
     "assets: " + (($z.Entries | Where-Object FullName -like 'assets/*' | ForEach-Object Name) -join ', ')

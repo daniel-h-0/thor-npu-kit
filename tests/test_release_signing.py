@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """app/build.ps1 -Keystore: the release key is read where it is kept (never copied), apksigner asks for its password, and the build
-fails unless the signed APK carries exactly the release certificate that docs/BUILD.md and the README publish. With pwsh on the host,
-the certificate reading and the early refusals are exercised too."""
+fails unless the signed APK carries exactly the release certificate that docs/BUILD.md and the README publish. Every build gives the
+app the id io.github.daniel_h_0.thornpukit. With pwsh on the host, the certificate reading and the early refusals are exercised too."""
 import re
 import shutil
 import subprocess
@@ -59,6 +59,31 @@ class Text(unittest.TestCase):
         test = after.index("Test-ApkCertificate $certificates $ReleaseCertificate")
         self.assertLess(test, after.index("Remove-Item -LiteralPath $signed -Force"))
         self.assertLess(after.index("Remove-Item -LiteralPath $signed -Force"), after.index("throw"))
+
+
+class AppId(unittest.TestCase):
+    """The id on Android comes from aapt2's rename; the manifest keeps the Java package, so its relative class names still resolve."""
+    ID = "io.github.daniel_h_0.thornpukit"
+
+    def test_build_renames_and_checks(self):
+        code = BUILD.read_text(encoding="utf-8")
+        self.assertIn(f"$AppId = '{self.ID}'", code)
+        link = code[code.index("& $aapt2 link"):]
+        link = link[:link.index("-o $base")]
+        self.assertIn("--rename-manifest-package $AppId", link)
+        self.assertIn("^package: name='$([regex]::Escape($AppId))' ", code)
+        self.assertIn("launchable-activity: name='thornpu\\.app\\.MainActivity' ", code)
+
+    def test_manifest_keeps_the_java_package(self):
+        manifest = (R / "app" / "AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn('package="thornpu.app"', manifest)
+        self.assertIn('android:name=".MainActivity"', manifest)
+        self.assertIn(self.ID, manifest)
+
+    def test_install_notes_name_both_ids(self):
+        text = (R / "app" / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"`{self.ID}`", text)
+        self.assertIn("`thornpu.app`", text)
 
 
 SAMPLE = """Signer #1 certificate DN: CN=Thor NPU Kit

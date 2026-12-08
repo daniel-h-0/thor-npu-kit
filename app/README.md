@@ -9,7 +9,7 @@ Use the app to check compatibility, start the processor for this boot and inspec
 ## Installation
 
 1. Review the [device requirements and risks](../README.md#before-you-run-anything). This kit targets Snapdragon 8 Gen 2 Thors. The Thor Lite is excluded.
-2. [Build the development APK](../docs/BUILD.md#development-apk) and verify its SHA-256. There is no public signing identity yet. Install only a trusted build. The development package is `thornpu.app`.
+2. [Build the development APK](../docs/BUILD.md#development-apk) and verify its SHA-256. Install only a trusted build. Releases will carry the [release key's certificate](../README.md#releases); a development build carries your own local key. The app's id is `io.github.daniel_h_0.thornpukit`. Builds up to 0.7.2 had the id `thornpu.app`: Android treats them as another app, so uninstall that one first (its private copies and results go with it).
 3. Transfer `app/out/thor-npu-0.7.2.apk` to the Thor. Open it in Files and follow Android’s installation prompts. Android may ask you to allow installation from that source. For updates use the same signing key. Uninstalling to change keys clears the app’s private copies and results.
 4. Open **Thor NPU Kit** on the upper screen. On launch and on return, it uses AYN’s root service to read status. The app requests no Android permissions. Its privileged scripts can still read device state and change the running system.
 

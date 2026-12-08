@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Thor NPU Kit: the kit's own scripts from buttons. No permissions. The package id is a placeholder until the owner picks one (with the signing key). -->
+<!-- Thor NPU Kit: the kit's own scripts from buttons. No permissions. package is the classes' Java package; the app's id on Android is
+     io.github.daniel_h_0.thornpukit, which app/build.ps1 gives it (aapt2 rename-manifest-package). 0.7.2 and earlier had the id thornpu.app. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="thornpu.app"
     android:versionCode="22"
