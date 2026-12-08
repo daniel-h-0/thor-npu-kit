@@ -1,19 +1,31 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# Calibration pictures
+# Calibration Images
 
-The 8-bit activation ranges of [fsrcnnx-16-0-4-1.net](../fsrcnnx-16-0-4-1.net) and [artcnn-c4f16.net](../artcnn-c4f16.net) were calibrated on these pictures. [rebuild.py](../../../tools/nets/rebuild.py) rebuilds both files from these pictures and the original shaders in [src](../src/). With the numpy 2.5 wheels that made them the result is byte for byte the shipped files. CI's Linux job, on Ubuntu's numpy, checks that every word and integer is the same and each scale within 1e-5 of the shipped one.
+8-bit grayscale frames used to calibrate the activation ranges of [fsrcnnx-16-0-4-1.net](../fsrcnnx-16-0-4-1.net) and [artcnn-c4f16.net](../artcnn-c4f16.net).
 
-Each picture is a frame drawn by the kit's own lab renderer: a ray-traced test scene made by our own shader code (lab.hlsl and lab.cpp, not in this repository). The renderer loads no image files. Nothing in these pictures comes from a game or from anyone else's work. Each file holds the frame's brightness: BT.709 of the rendered colour, rounded to 8 bits, in one grey channel. That is all the calibration reads. The pictures are part of the kit under GPL-3.0-or-later, copyright the Thor NPU Kit contributors.
+[tools/nets/rebuild.py](../../../tools/nets/rebuild.py) regenerates both `.net` files from these frames and the unmodified shaders in [demo/nets/src/](../src/). On NumPy 2.5 wheels the rebuild matches byte-for-byte; CI on Ubuntu's NumPy verifies identical tokens/integers and float scales within `1e-5`.
 
-The files 0_19, 1_29, 2_19 and 3_29 are frames 19 and 29 of scenes 0 to 3, the converters' default `--calib`.
+## Provenance & format
 
-| Set | Drawn | Calibrates |
+- **Original synthetic renders:** Every frame was rendered by a custom ray-traced test scene using no external textures, game assets, or third-party artwork.
+- **Content:** Single-channel 8-bit BT.709 luminance (the only channel calibration reads).
+- **Licence:** Part of Thor NPU Kit under **GPL-3.0-or-later** (copyright the Thor NPU Kit contributors).
+
+## Calibration sets
+
+Frames `0_19`, `1_29`, `2_19`, and `3_29` are frames 19 and 29 from synthetic scenes 0–3 (the converters' default `--calib` set).
+
+| Set | Resolution & sampling | Calibrates |
 |---|---|---|
-| 540p-1spp | 960×540, one sample a pixel | FSRCNNX's q540 set (`cnn_npu.py`, `--pct 99.9`) |
-| 540p-4spp | 960×540, four samples a pixel | ArtCNN's q540 set (`artcnn_npu.py`, `--pct 99.99`) |
-| 720p-4spp | 1280×720, four samples a pixel | the q720 set of both, with the same settings |
+| `540p-1spp` | 960×540, 1 sample/pixel | FSRCNNX `q540` (`cnn_npu.py --pct 99.9`) |
+| `540p-4spp` | 960×540, 4 samples/pixel | ArtCNN `q540` (`artcnn_npu.py --pct 99.99`) |
+| `720p-4spp` | 1280×720, 4 samples/pixel | Both networks' `q720` sets |
 
-The FSRCNNX file mixes the two sample counts. That is how it was made, and the rebuild keeps it.
+*(FSRCNNX intentionally mixes 1 spp at 540p with 4 spp at 720p to reproduce the original file exactly.)*
+
+## Recorded checksums
+
+Verified automatically by [tests/test_nets_rebuild.py](../../../tests/test_nets_rebuild.py):
 
 | Set | File | sha256 |
 |---|---|---|
@@ -30,4 +42,4 @@ The FSRCNNX file mixes the two sample counts. That is how it was made, and the r
 | 720p-4spp | 2_19.png | 01d3580a9f70f71076ecb07beab0db3e06a9746f7873977ac5c6bbd8afab0801 |
 | 720p-4spp | 3_29.png | 5e79f7bf389cc7b07f80e12815f302955e5045ed67da9a3f2143120a93f1c99e |
 
-You can calibrate a changed network on your own pictures instead. Other pictures give other ranges, and so a different file. `cnn_npu.py write` and `artcnn_npu.py write` read a folder of `<scene>_<frame>_in.ppm` pictures, as the [converter's README](../../../tools/nets/README.md) describes.
+You can also calibrate modified networks on your own `<scene>_<frame>_in.ppm` frames—see the [converter guide](../../../tools/nets/README.md) for manual CLI usage.

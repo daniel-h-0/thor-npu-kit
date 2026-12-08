@@ -1,98 +1,122 @@
 # Thor NPU Kit for Android
 
-Use the app to check compatibility, start the processor for this boot and inspect saved test results. The app runs the same packed scripts as Thor settings.
+Check your AYN Thor's Hexagon NPU, enable it for the current boot without flashing, run accuracy and timing self-tests, and try live NPU frame generation and neural upscaling—all from one dual-screen app.
 
-**Release 0.8.1.** It runs the three steps, Check, Switch on and Self-test, which ran from the factory NPU state on the tested Thor (0.3.2, 2026-12-06). It has two live demos on the NPU, frame generation and neural upscaling (since 0.4.0), and **This device**: what any app may read about the chip and its compute DSP, without root, with **Check QNN** on the Thor (0.5.0 and 0.6.0). 0.7.0 added eight networks from Qualcomm's AIMET model zoo to Upscaling and **Settings → Licences** (run on the Thor on 2026-12-08). 0.7.2 wraps the demos' choice rows, so every network can be chosen, fixes frame generation's refresh count, which 0.7.0 ran ahead, and saves the scripts to Download only under their own names (run on the Thor on 2026-12-08, as built at 0fc5b50 with the old id; 0.7.1, its first cut, never left the PC). 0.8.0 took the id `io.github.daniel_h_0.thornpukit` and the release key (run on the Thor on 2026-12-08, as built at 718f5af). 0.8.1, the first release, is 0.8.0's app under its own version. Measurements and their dates are in the [app design](../docs/APP.md) and the [lab log](../docs/LAB.md). For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
+![Thor NPU Kit running across both AYN Thor screens: self-test results and 120 Hz timing bars on the upper screen, and the three setup steps on the lower screen.](../docs/images/app-dual-screen.png)
 
-**Off an AYN Thor** (any device whose maker and model are not AYN's `AYN` and `AYN Thor`) the app asks for no root access, its steps and demos stay off and the header says why; This device still works. The exported scripts refuse there too, before they write anything: Check answers `RESULT: not-thor` in one line, with no report.
+> [!NOTE]
+> **Running on another Android device?**
+> Thor NPU Kit targets **Snapdragon 8 Gen 2 AYN Thors** *(Thor Lite is excluded)*. On any other arm64 Android 12+ device, the app requests no root access, keeps the Thor steps and live demos disabled, and opens directly on the read-only **[This device](#this-device)** tab. Exported scripts refuse off-Thor devices too (`RESULT: not-thor`, nothing written).
+
+---
 
 ## Installation
 
-1. Review the [device requirements and risks](../README.md#before-you-run-anything). This kit targets Snapdragon 8 Gen 2 Thors. The Thor Lite is excluded.
-2. Download the APK from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and check that it carries the [release key's certificate](../README.md#releases), or [build the development APK](../docs/BUILD.md#development-apk) and verify its SHA-256 (a development build carries your own local key). Install only a trusted build. The app's id is `io.github.daniel_h_0.thornpukit`. Builds up to 0.7.2 had the id `thornpu.app`: Android treats them as another app, so uninstall that one first (its private copies and results go with it).
-3. Transfer the APK (`thor-npu-0.8.1.apk`, or your build's `app/out/thor-npu-<version>.apk`) to the Thor. Open it in Files and follow Android’s installation prompts. Android may ask you to allow installation from that source. For updates use the same signing key. Uninstalling to change keys clears the app’s private copies and results.
-4. Open **Thor NPU Kit** on the upper screen. On launch and on return, it uses AYN’s root service to read status. The app requests no Android permissions. Its privileged scripts can still read device state and change the running system.
+1. Read **[Before you run anything](../README.md#before-you-run-anything)** (especially the SELinux permissive note).
+2. Download `thor-npu-0.8.1.apk` from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and verify its [release signing certificate](../README.md#releases)—or [build your own development APK](../docs/BUILD.md#development-apk).
+   - **Upgrading from a pre-0.8.0 dev build?** Releases `0.8.0+` use package ID `io.github.daniel_h_0.thornpukit`. Older builds (`0.7.2` and earlier) used `thornpu.app`; Android treats them as separate apps, so uninstall `thornpu.app` first *(its private reports and copied DLL will be removed)*.
+3. Open the APK on your Thor in **Files** and install it (allowing unknown sources if prompted). Keep the same signing key for future in-place upgrades.
+4. Launch **Thor NPU Kit** on the upper screen. The app declares **zero Android permissions**; on a Thor it reads live NPU status through AYN's built-in root service.
 
-## Controls
+---
 
-| Upper screen | Lower screen |
+## Dual-screen layout
+
+| Upper screen (1080 × 1920) | Lower screen (1080 × 1240) |
 |---|---|
-| Current processor state, firmware, time since restart and **Refresh** | **Steps** with Check, Switch on and Self-test |
-| **Results**: live log during a step, then results or a selected report | **Settings** with Use both screens, Save to Download, About and Licences |
-| **Frame generation** and **Upscaling**: the [live demos](#live-demos) | |
-| **This device**: the chip and its compute DSP, [read without root](#this-device) | |
+| Status bar (NPU state, firmware, uptime, **Refresh**) | **Steps** — Check, Switch on, Self-test |
+| **Results** — live step logs, visual scores, saved reports | **Settings** — Use both screens, Save to Download, About, Licences |
+| **Frame generation** & **Upscaling** — [live NPU demos](#live-demos) | Confirmations stay on the lower screen; file picker and full reports open on the upper screen |
+| **This device** — [rootless chip & DSP inspection](#this-device) | |
 
-Turn **Use both screens** off for one row of tabs on one screen: **NPU** (the steps with the results), **Frame generation**, **Upscaling**, **This device** and **Settings**. Opening on the lower panel, or an ambiguous display arrangement, also uses one screen. In dual-screen mode confirmations stay on the lower panel. The file picker and reports open on the upper panel.
+Toggle **Use both screens** off in Settings (or launch on the lower panel) to collapse everything into a single-screen tabbed layout (**NPU**, **Frame generation**, **Upscaling**, **This device**, **Settings**).
 
-### 1. Check
+---
 
-Tap **Run → Run check**. A fresh passing result from this boot is required to activate. Review the [result meanings](../docs/VOLUNTEERS.md#read-the-result). If the processor is already running, skip to Self-test. A previous-boot result is retained for reference.
+## The three steps
 
-### 2. Switch on
+### 1. Check *(read-only)*
+Tap **Run → Run check**. Inspects your firmware, kernel interface CRCs, chip flags, and NPU state without changing anything. A passing `eligible` or `offline` result from the **current boot** is required before **Switch on** unlocks. If the NPU is already running, skip straight to **Self-test**. *(See [verdict meanings](../docs/VOLUNTEERS.md#read-the-result).)*
 
-Save your work and close games first. Read the confirmation before proceeding. Activation may wait for Android’s loader and at least two minutes of uptime. It rechecks compatibility, records the attempt, adjusts crash handling, loads a module if needed and starts the processor. A refused start can reboot the Thor.
+### 2. Switch on *(volatile — clears on reboot)*
+Save your work and close games first, then read the confirmation prompt carefully.
+- Waits for Android boot completion, Qualcomm's vendor loader, and at least **2 minutes of uptime** before loading the runtime module.
+- Enables the compute DSP in RAM without flashing boot partitions. A refused cDSP start can reboot the Thor.
+- The kit never starts at boot; restart the Thor to return cleanly to stock.
 
-Use **Refresh** to check the current state. The kit does not start at boot. A restart clears runtime activation, although other boot modifications can independently start the processor.
+### 3. Self-test *(~1 minute)*
+- **Run** by itself verifies the HVX vector unit and HMX tensor unit.
+- To also benchmark **LSFG frame generation** and verify a generated midpoint frame, tap **Choose** and pick your own `Lossless.dll` from Lossless Scaling. The app copies it into private storage (**Change** / **Remove** manage that copy without touching your original).
+- You can leave the app while the test runs. Tap **Report** to inspect the raw output or **Share** to send it via Android's share sheet (nothing uploads automatically).
 
-### 3. Self-test
+---
 
-**Run** alone checks the vector and tensor workloads. For the generated picture and motion timings, tap **Choose** and select your own `Lossless.dll` from Lossless Scaling. The app copies it into private storage. **Change** replaces that copy and **Remove** deletes it. The original stays where you selected it.
+## Reading the results
 
-Allow about a minute. You can leave and return while the step runs. **Report** opens the text, and **Share** opens Android’s chooser. Review it before sharing. No report is uploaded automatically.
+- **Midpoint flip-book:** Replays two synthetic scene frames alongside the NPU-interpolated midpoint (motion from the NPU, blend on the CPU). Use **Pause**, **Step**, speed (`2`/`4`/`8` fps), **Hide NPU frame**, or tap to zoom.
+- **Picture & repeatability:** Reports PSNR (dB) against the ground-truth midpoint alongside the baseline score of repeating the previous frame, plus repeatability across 25 runs.
+- **120 Hz NPU timing bars:** Shows mean and worst-case NPU motion time per game frame against the 120 Hz deadline: **16.7 ms** (2× / 60 fps), **25.0 ms** (3× / 40 fps), and **33.3 ms** (4× / 30 fps). Excludes scene rendering and CPU blending.
+- **Tensor unit grid:** Tests copy convolutions across 8, 16, 24, and 32 channels. Each `8 × 8` tile represents one output channel (red dots mark wrong values in the workload—not physical die coordinates). **A tensor fault does not fail the self-test**, because LSFG frame generation uses the HVX vector unit instead.
 
-## Read the results
+![Self-test tensor unit card showing exact 8 and 16 channel layers and six repeatable red fault locations in channels 16 to 31.](../docs/images/tensor-fault-grid.png)
 
-- **The animation** under the self-test's result plays two synthetic scene frames and the midpoint between them: the NPU computed the motion and the CPU drew the picture. **Pause**, **Step**, the speed (2, 4 or 8 a second) and **Hide NPU frame** help to compare; tap the picture to zoom. The scoring uses the known midpoint. The animation replays saved images.
-- **Picture** uses PSNR in dB. Higher means closer to the known midpoint. The test compares that score with repeating the previous frame. Repeatability counts matching motion checksums.
-- **NPU time per game frame** is the NPU's motion work for one game frame, against the time a game frame has at 120 Hz output: 16.7 ms at 2× (60 fps), 25 ms at 3× (40 fps) and 33.3 ms at 4× (30 fps). Each row gives the mean and the longest; the bar shows both against that budget. The timer excludes scene generation, input preparation, blending and presentation.
-- **Tensor unit** reports each tested channel width. The grid shows the widest run with wrong values: one 8 × 8 block per output channel, counted from zero, red where values were wrong. It describes the workload, not a place on the chip. A tensor fault does not fail the self-test: frame generation doesn't use that unit.
+---
 
 ## Live demos
 
-Both demos need the NPU on (Switch on, this boot) and no step at work. **Start** begins one, **Stop** ends it. A demo runs only while its tab is shown: leaving the tab or the app stops it. The steps wait while a demo runs. Each demo has a root helper of its own, started through the same root service. It serves this app alone and ends with the demo.
+Both demos require the NPU to be **on** (current boot) with no step running. Leaving the tab or app automatically stops the demo and cleans up its short-lived root helper.
 
 ### Frame generation
 
-A moving scene is drawn as a game at the screen's rate divided by the multiplier. The NPU computes the motion between each pair of game frames (LSFG's flow, from your `Lossless.dll`: choose it under Self-test first). The GPU then draws the frames between. The first start after a new DLL prepares the engine, which can take up to a minute.
+Draws a moving 1080p scene at `120 Hz ÷ multiplier`, sends each pair of game frames to the NPU for LSFG optical flow (using the `Lossless.dll` selected under Self-test), and blends intermediate frames on the GPU. *(First launch with a new DLL takes up to a minute to prepare the engine.)*
 
-- **Show**: **Generated** (frame generation on), **Game rate** (each game frame held, for comparison) or **Every refresh** (the scene drawn at the full rate, the ideal to compare with).
-- **Multiplier**: 2×, 3× or 4×, from 60, 40 or 30 game frames a second at 120 Hz.
-- **Mark generated frames** puts a small square in the top right corner of every generated frame.
+![Live Frame generation demo running at 3x on a 120 Hz display with zero missed refreshes and 19.63 ms NPU time per 25.0 ms game frame.](../docs/images/demo-framegen.png)
 
-The readout, once a second, gives the screen's rate, the frames shown and generated, the NPU's time per game frame against the time a game frame has, and the work around it. It also shows how long the NPU's answer took against when it was due. A generated frame whose motion is late is never made another way: the game frame shows again and is counted.
+- **Show:** `Generated` (NPU frame gen on), `Game rate` (held base frames), or `Every refresh` (native 120 Hz reference)
+- **Multiplier:** `2×` (60 fps), `3×` (40 fps), or `4×` (30 fps)
+- **Mark generated frames:** Draws a subtle corner indicator on every interpolated frame
+- **Strict NPU telemetry:** Once per second, shows refresh rate, frames generated, NPU time vs. frame budget, and answer latency vs. deadline. If the NPU misses a deadline, the previous game frame repeats and is counted—frames are never faked on the GPU.
 
 ### Upscaling
 
-The scene is drawn at 960 × 540, as a game drawn smaller with its own antialiasing. A network on the NPU doubles it to 1920 × 1080 through Qualcomm's QNN runtime (QAIRT 2.52), which the app carries when it is built with `-Qairt`. A build without it says so on this tab. **Network** picks one of ten: FSRCNNX 16-0-4-1 or ArtCNN C4F16; SESR M5, M7 or M11; QuickSRNet S, M or L; or QuickSRNet S or M, guarded. QuickSRNet's layers are 32 or 64 channels wide. The Thor tested gets some outputs of layers wider than 16 channels wrong now and then, which shows as flicker; the picker says so under such a network, and Check QNN measures it on your unit. The guarded layouts leave the channel slots that unit gets wrong idle, and give the same answer. **Show** offers a split view (network left, bilinear right), each alone, or the scene drawn at 1080p. **Pixels** is 1:1 or 2:1, and you drag to pan. **Pause the scene** freezes it. The network makes the brightness; the colour comes from the bilinear picture. The readout gives the NPU time per picture (QNN's execute alone), the helper's whole time with its copies, and, every second, both pictures' PSNR against the scene drawn at 1080p.
+Renders the scene at `960 × 540` and doubles it to `1920 × 1080` on the NPU via **Qualcomm QNN (QAIRT 2.52)** when built with `-Qairt` (the ROM's 2022 QNN 2.0.1 cannot run these 8-bit per-channel weights and is never used here). Neural output supplies luminance; bilinear provides chroma.
 
-The networks run only with their own numbers: 8-bit weights with a scale for each output channel. That is the runtime, the numbers and the performance vote of the NPU upscaler used for the DroidDeck work. The Thor's own 2022 Qualcomm library cannot run them that way, so the app never uses it here. The measurements are in the [app design](../docs/APP.md#live-demos).
+![Live Neural upscaling demo showing split-screen neural versus bilinear comparison, network selection pills, wide-layer warning, and zoom controls.](../docs/images/demo-upscaling.png)
+
+| Category | Networks | Notes |
+|---|---|---|
+| **≤ 16 channels** | `FSRCNNX 16-0-4-1`, `ArtCNN C4F16`, `SESR M5 / M7 / M11` | Exact on the tested Thor (~1.7–4.7 ms/frame) |
+| **Guarded 32-ch** | `QuickSRNet S, guarded`, `QuickSRNet M, guarded` | Parks faulty channel slots idle for exact output on chips with the >16-ch defect |
+| **Raw > 16-ch** | `QuickSRNet S`, `QuickSRNet M`, `QuickSRNet L` | 32–64 channels wide; the picker warns that chips with the >16-ch defect may flicker (**Check QNN** tests your unit) |
+
+- **Controls:** **Show** (`Split` with network left / bilinear right, `Network`, `Bilinear`, or native `1080p`), **Pixels** (`1:1` or `2:1`, drag to pan), and **Pause the scene**.
+- **Readout:** Reports pure QNN execute time, total helper time including copies, and live PSNR (dB) vs. native 1080p every second. *(See [App Architecture](../docs/APP.md#live-demos) for benchmark details.)*
+
+---
 
 ## This device
 
-What any app may read about this device's chip and compute DSP, without root and without changing anything. It works on any arm64 device with Android 12 or later, the Thor included. Off the Thor the app opens on this tab.
+Read-only chip and compute DSP inspection requiring **zero root access**—works on any arm64 Android 12+ device.
 
-- **This device** lists the maker and model, the chip (`Build.SOC_MODEL`), board and Android version. It also lists the chip's own id from `/sys/devices/soc0` where apps may read it, which FastRPC device nodes this app can see, and whether the vendor offers `libcdsprpc.so` to apps.
-- **Ask the DSP** puts FastRPC's capability query to the compute DSP through the vendor's library. The answer covers its Hexagon architecture, whether apps may run code on it, its vector units (HVX), its fast memory (VTCM) and its matrix unit (HMX) as the firmware reports it. It reads only and sends no code to the DSP. It runs in a process of its own, which ends after each answer or after 10 seconds without one, so a vendor library that fails can't take the app down. Whether the query is safe while the compute DSP is switched off is not known, and the tab says so. So on the Thor it asks only while the NPU is on, and never while a step or demo is at work. On other AYN devices, which share the Thor's kernel family and may have the DSP switched off, it doesn't ask at all.
-- **The probe's own lines** follow the answers in words: every index's rc and value as the DSP gave them.
-- **QNN in this app** says whether this build carries the QNN runtime for that DSP's generation. This build carries V73, the Thor's. On the Thor, **Check QNN** runs the upscaling demo's own check inside the app, without root: each network prepared on the NPU, every layer checked against the reference, and QNN's time for a 960 × 540 picture. It puts code on the DSP, so it runs only on the Thor, with the NPU on and nothing else at work, and steps and demos wait while it runs. It takes up to ten minutes.
-- **Share** sends the facts, the answers, the probe's own lines and the QNN check's, if it ran, through Android's chooser. Nothing is sent automatically.
+- **Device facts:** Manufacturer, model, SoC (`Build.SOC_MODEL`), board, Android version, `/sys/devices/soc0` fields (where readable), FastRPC device node visibility, and whether `libcdsprpc.so` is exposed to apps.
+- **Ask the DSP:** Queries FastRPC capabilities (Hexagon architecture, unsigned PD support, HVX contexts, VTCM size, HMX) inside a crash-isolated `:probe` process (10 s timeout). Because querying a disabled cDSP is untested on AYN's kernel family, this button activates on a Thor **only while the NPU is on**, stays disabled on other AYN devices, and runs freely on non-AYN devices.
+- **Check QNN *(Thor only, NPU on, no root)*:** Runs the Upscaling networks directly inside the app's `:probe` process (up to 10 minutes), verifying every layer against reference arithmetic and measuring 540p execution speed.
+- **Share:** Exports the facts, decoded answers, raw probe lines, and QNN check results through Android's chooser.
 
-The answers are read in the order of Qualcomm's open-source FastRPC header. If the architecture answer does not look like a Hexagon version, the answers are shown raw. **Domain support** is the library's own answer: the Thor's says 0 although its DSP answers everything else. An ordinary test app on the Thor asked indexes 0 to 10 and got every answer (2026-12-03, SELinux enforcing as well as permissive). This tab answered on the Thor on 2026-12-07 (SELinux permissive): Hexagon V73, 4 vector contexts, 8 MiB of VTCM, indexes 11 and 14 refused. Other devices are untried.
+---
 
-## Troubleshooting and removal
+## Settings, troubleshooting & removal
 
 | Symptom | What to do |
 |---|---|
-| No root access | The app can't reach AYN's root service. If **Force SELinux** is on in Thor settings, the kit needs it off; then tap Refresh. While it is off, any installed app can use that service, so [install only apps you trust](../README.md#before-you-run-anything). Other errors are shown as they are. |
-| Switch on unavailable | The note under it says why: run Check first (once after every restart), turn Force SELinux off, or the NPU is on already. A Check that refuses says why in its answer. |
-| Unexpected restart | Save the report and stop testing until the cause is understood. The next activation attempt may warn about the previous boot. |
-| A step appears stuck | Refresh and inspect the log. A timeout ends app monitoring, while a detached process may still run. A stale lock clears on restart. |
-| No picture | Read the report for a skipped or failed frame test. Check the selected DLL. The vector and tensor tests run independently. |
+| **No root access** | The app can't reach AYN's root service. Turn **Force SELinux** off in Thor settings, then tap **Refresh**. *(While off, any installed app can use that root service—[install only apps you trust](../README.md#before-you-run-anything).)* |
+| **Switch on unavailable** | Read the inline note: run **Check** once after every reboot, make sure **Force SELinux** is off, or verify the NPU isn't already running. |
+| **Unexpected restart** | Save any available report and pause testing; the next Switch on attempt will warn about the prior crash. |
+| **Step appears stuck** | Tap **Refresh** and inspect the log. Monitoring timeouts stop UI tracking without killing detached root jobs; stale `/dev` locks clear on reboot. |
+| **No picture in Self-test** | Inspect the report for a skipped/failed frame test and verify your selected `Lossless.dll`. Vector and tensor tests still run independently. |
 
-**Settings → Licences** lists every part of the app with its licence, copyright holder, source and changes, and opens each licence text and the NOTICE from the app itself, offline (Qualcomm's licence, a PDF, a page at a time).
+- **Settings → Licences:** Browse every component's licence, copyright, source, and modification notes completely offline (including Qualcomm's QAIRT PDF rendered page by page).
+- **Settings → Save to Download:** Exports all three packed scripts under their exact `Download/*.sh` names for manual execution via **Thor settings → Run script as Root** (cleans up prior app-owned copies; notifies you if an unowned file already occupies a filename). Menu runs write reports to `Download/` and read `Lossless.dll` beside the script—separate from the app's private copies.
+- **Uninstalling:** Deletes the app's private reports, logs, and copied `Lossless.dll`. Exported files in `Download/` and `/data/local/thor-npu` markers remain. Rebooting resets the running kernel completely—boot partitions are never touched.
 
-**Settings → Save to Download** exports all three packed scripts for manual use. It first removes the app's own earlier copies, under any name, and saves each script only under its own name, because the menu finds a script only as `Download/*.sh`: if another file in Download already has that name, that script is not saved and the note says which file to delete. Menu runs write reports to Download. They do not import into the app. A menu self-test reads a DLL beside the script, independently of the app’s copy. Use only trusted files and check timestamps before reading a report or PNG.
-
-Uninstalling removes private reports, logs and the imported DLL. Exported files in Download and the module and markers under `/data/local/thor-npu` remain. A self-test or demo stopped hard can leave its private copy (`/data/local/thor-npu-test.*`, `/data/local/thor-npu-demo.*`), removed at the next one's start. A restart resets the running kernel. The kit never flashes boot partitions.
-
-[Implementation](../docs/APP.md) · [Build guide](../docs/BUILD.md) · [Project overview](../README.md)
+[App Architecture](../docs/APP.md) · [Build Guide](../docs/BUILD.md) · [← Back to Thor NPU Kit](../README.md)

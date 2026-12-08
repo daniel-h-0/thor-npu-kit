@@ -1,0 +1,83 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 368" role="img" aria-labelledby="title desc">
+  <title id="title">Thor NPU Kit Android app process and privilege architecture</title>
+  <desc id="desc">Architecture diagram of Thor NPU Kit. On the left, the unprivileged Android app runs with zero Android permissions across both Thor displays and verifies SHA-256 hashes of all staged files. On the top right, only on a verified AYN Thor with SELinux permissive, commands go through AYN's PServerBinder root service to detached step scripts or the thor-npu-demo helper communicating over a UID-checked SEQPACKET socket and sealed memfd. On the bottom right, an isolated non-root :probe process runs FastRPC capability queries and in-app QNN verification with timeouts so vendor crashes cannot bring down the UI.</desc>
+
+  <!-- Card background -->
+  <rect width="960" height="368" rx="16" fill="#12212e"/>
+
+  <text x="28" y="34" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="1.4" fill="#aecbdf">THOR NPU KIT · PROCESS &amp; PRIVILEGE BOUNDARIES</text>
+
+  <!-- LEFT: Unprivileged App Process -->
+  <g font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif">
+    <rect x="28" y="50" width="318" height="292" rx="12" fill="#18324a" stroke="#5ca4f0" stroke-width="2"/>
+    <text x="46" y="75" font-size="11" font-weight="700" letter-spacing="1" fill="#8ec4ff">APP PROCESS · 0 ANDROID PERMISSIONS</text>
+    <text x="46" y="99" font-size="15.5" font-weight="700" fill="#f5f8fa">io.github.daniel_h_0.thornpukit</text>
+
+    <!-- Upper screen box -->
+    <rect x="46" y="114" width="282" height="58" rx="8" fill="#132638" stroke="#3c6282" stroke-width="1"/>
+    <text x="58" y="136" font-size="12.5" font-weight="700" fill="#f5f8fa">Upper screen (1080×1920)</text>
+    <text x="58" y="156" font-size="12" fill="#b7cad8">Results · Live demos · This device</text>
+
+    <!-- Lower screen box -->
+    <rect x="46" y="182" width="282" height="58" rx="8" fill="#132638" stroke="#3c6282" stroke-width="1"/>
+    <text x="58" y="204" font-size="12.5" font-weight="700" fill="#f5f8fa">Lower screen (1080×1240)</text>
+    <text x="58" y="224" font-size="12" fill="#b7cad8">Steps · Settings · Licences (auto 1-screen)</text>
+
+    <!-- Work.java verifier -->
+    <rect x="46" y="250" width="282" height="76" rx="8" fill="#152b3b" stroke="#5ca4f0" stroke-width="1" stroke-dasharray="4 3"/>
+    <text x="58" y="272" font-size="12.5" font-weight="700" fill="#8ec4ff">Work.java · Integrity Gate</text>
+    <text x="58" y="292" font-size="12" fill="#d0e2f0">Stages scripts, helper, skel &amp; 10 nets</text>
+    <text x="58" y="311" font-size="12" fill="#d0e2f0">Verifies APK-pinned SHA-256 first</text>
+  </g>
+
+  <!-- Connector 1: App -> Privileged Path -->
+  <path d="M348 136h52m-8-7 8 7-8 7" fill="none" stroke="#f2b84b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="374" y="114" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffd17a">Thor only</text>
+  <text x="374" y="127" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="10" fill="#d9c6a5">≤200 B line</text>
+
+  <!-- Connector 2: App -> Probe Process -->
+  <path d="M348 282h52m-8-7 8 7-8 7" fill="none" stroke="#65dfbc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="374" y="264" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#84f0ce">No root</text>
+  <text x="374" y="276" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="10" fill="#bfece0">IPC</text>
+
+  <!-- TOP RIGHT: Privileged Root Path -->
+  <g font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif">
+    <rect x="404" y="50" width="528" height="162" rx="12" fill="#2c2319" stroke="#e5a93c" stroke-width="1.8"/>
+    <text x="422" y="75" font-size="11" font-weight="700" letter-spacing="1" fill="#ffd17a">ROOT PATH · AYN PSERVERBINDER (SELINUX PERMISSIVE · THOR ONLY)</text>
+
+    <!-- Detached scripts sub-box -->
+    <rect x="422" y="90" width="238" height="106" rx="8" fill="#1e242c" stroke="#6d5d43" stroke-width="1"/>
+    <text x="434" y="112" font-size="13.5" font-weight="700" fill="#f5f8fa">Detached Step Scripts</text>
+    <text x="434" y="132" font-size="11.8" fill="#d9d2c5">status.sh · go.sh → packed scripts</text>
+    <text x="434" y="150" font-size="11.8" fill="#b7cad8">• /dev locks (one step at a time)</text>
+    <text x="434" y="168" font-size="11.8" fill="#b7cad8">• Streams log until ##EXIT marker</text>
+    <text x="434" y="186" font-size="11.8" fill="#b7cad8">• Fresh 664 reports (no symlinks)</text>
+
+    <!-- Live Demo Helper sub-box -->
+    <rect x="674" y="90" width="242" height="106" rx="8" fill="#133336" stroke="#65dfbc" stroke-width="1.2"/>
+    <text x="686" y="112" font-size="13.5" font-weight="700" fill="#84f0ce">thor-npu-demo Helper</text>
+    <text x="686" y="132" font-size="11.8" fill="#dff5ef">Private /data/local dir · cleaned up</text>
+    <text x="686" y="150" font-size="11.8" fill="#bfece0">• UID-checked socket + memfd</text>
+    <text x="686" y="168" font-size="11.8" fill="#bfece0">• Fast cores + uclamp clock floor</text>
+    <text x="686" y="186" font-size="11.8" fill="#bfece0">• Watchdog + 30 s idle auto-exit</text>
+  </g>
+
+  <!-- BOTTOM RIGHT: Sandboxed :probe Process -->
+  <g font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif">
+    <rect x="404" y="226" width="528" height="116" rx="12" fill="#103637" stroke="#65dfbc" stroke-width="1.8"/>
+    <text x="422" y="251" font-size="11" font-weight="700" letter-spacing="1" fill="#84f0ce">ISOLATED :PROBE PROCESS · UNPRIVILEGED (NO ROOT · CRASH-ISOLATED)</text>
+
+    <!-- Ask the DSP -->
+    <rect x="422" y="264" width="238" height="64" rx="8" fill="#132930" stroke="#458b80" stroke-width="1"/>
+    <text x="434" y="285" font-size="13" font-weight="700" fill="#f5f8fa">libthornpu_probe.so (10 s)</text>
+    <text x="434" y="303" font-size="11.8" fill="#bfece0">Read-only FastRPC (libcdsprpc)</text>
+    <text x="434" y="320" font-size="11.5" fill="#9bc9be">Thor (NPU on) &amp; non-AYN devices</text>
+
+    <!-- Check QNN -->
+    <rect x="674" y="264" width="242" height="64" rx="8" fill="#132930" stroke="#458b80" stroke-width="1"/>
+    <text x="686" y="285" font-size="13" font-weight="700" fill="#f5f8fa">libthornpu_qnn.so (600 s)</text>
+    <text x="686" y="303" font-size="11.8" fill="#bfece0">In-app QNN 2.52 accuracy check</text>
+    <text x="686" y="320" font-size="11.5" fill="#9bc9be">Thor only (NPU on) · exits clean</text>
+  </g>
+</svg>

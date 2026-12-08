@@ -1,42 +1,56 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Check your Thor’s compatibility
+# Check Your Thor's Compatibility
 
-We need to know how firmware versions and chip flags vary across Snapdragon 8 Gen 2 Thors. This check reads the device configuration and writes a report. It leaves the NPU, kernel and boot partitions alone. The Thor Lite uses a different chip and is excluded.
+Before expanding support beyond the single rooted AYN Thor tested so far, we need to see how firmware versions, kernel interfaces, and chip flags vary across other **Snapdragon 8 Gen 2** Thors *(Thor Lite uses a different SoC and is not supported)*.
 
-**Availability** — The check is currently a source build. There is no general volunteer download or submission channel yet. If you have a packed check from the project, follow the steps below. Developers can [build just the check](BUILD.md#standalone-check) with Python.
+The standalone check is **read-only**: it inspects your system configuration, writes a short text report to `Download/thor-npu-check.txt`, and leaves the NPU, kernel, and boot partitions untouched.
 
-## Run the check
+> [!NOTE]
+> **How to get `thor-npu-check.sh`:**
+> - **From the app:** Install the release APK and tap **Settings → Save to Download** to export the packed scripts.
+> - **From source:** [Build only the check](BUILD.md#standalone-check) in one command with Python (`python module/pack.py --check-only`).
+> - There is no separate volunteer download portal yet—verify any copy you receive against an independently supplied SHA-256 checksum.
 
-1. Verify the file against the SHA-256 supplied separately by the person distributing it. Use only the packed `thor-npu-check.sh`. Never pick a file from the source `scripts/` directory. AYN’s menu runs each line as root.
-2. Save the file directly in the primary user’s **Download** folder. Preserve the `.sh` extension. Move any previous `thor-npu-check.txt` aside because the check replaces it.
-3. Open **Thor settings → Run script as Root**, select the packed check and confirm. Lines scroll past and the window closes automatically.
-4. In **Files → Download**, look for a newly written `thor-npu-check.txt`. Allow 30 seconds. Check that it starts with `Thor NPU check 4` and ends with both a `RESULT` and an `ANSWER`.
+## Step-by-step instructions
 
-If the report is missing, check the folder, extension, file hash and modification time. Use an unedited copy. If it still fails, report which step failed when a submission channel is available. Leave your security settings as they are.
+> [!WARNING]
+> **Use only the packed `thor-npu-check.sh`.** Never pick raw files from the source `scripts/` directory. AYN's **Run script as Root** menu executes files line by line as root—the packed script is specifically wrapped so only its single self-verifying launcher line executes.
+
+1. **Verify the checksum** of `thor-npu-check.sh` against the SHA-256 published with your download or printed by `pack.py`.
+2. **Copy it into `Download/`** on your primary user storage. Keep the `.sh` filename intact, and move aside any previous `thor-npu-check.txt` you want to keep.
+3. **Run it from Thor settings:** open **Thor settings → Run script as Root**, choose `thor-npu-check.sh`, and confirm. Lines will scroll past and the window will close automatically—this is normal; the menu does not display the final verdict.
+4. **Open the report:** in **Files → Download**, wait up to 30 seconds and open `thor-npu-check.txt`. Verify it starts with `Thor NPU check 4` and ends with both `RESULT:` and `ANSWER:`.
+
+If no report appears, double-check that the file is directly in `Download/`, ends in `.sh`, is unedited, and matches its SHA-256. Do not change your security settings just to troubleshoot.
 
 ## Read the result
 
-| Result | Meaning |
+| `RESULT` | What it means |
 |---|---|
-| `eligible` | The processor is disabled and the module checks passed. This predicts compatibility. It cannot guarantee a successful start. |
-| `running` | Android reports the processor running. No activation is needed. |
-| `offline` | Android has registered the processor but it is stopped. The kit can attempt a start without loading another module. |
-| `blocked` | A known requirement failed. Read the reason and stop here. |
-| `unknown` | The check could not verify a requirement. Keep the report for review. |
-| `not-thor` | The maker and model aren't AYN's `AYN Thor`. Off the Thor the check writes no report and changes nothing: this answer is its only line of output, and the other two scripts refuse there the same way. |
+| `eligible` | The NPU is disabled in the expected way and kernel interface checks pass. Runtime activation is predicted to work (not guaranteed). |
+| `running` | The compute DSP is already running—no activation needed. |
+| `offline` | Linux already registered the cDSP device, but it is stopped. The kit can try starting it without loading the kernel module. |
+| `blocked` | A required precondition failed (e.g., **Force SELinux** is enabled or kernel symbols differ). Read `ANSWER:` and stop here. |
+| `unknown` | A check could not be read reliably. Keep the report for review. |
+| `not-thor` | Device is not an AYN Thor. The script writes nothing (not even a report) and exits with a single `RESULT: not-thor` line. |
 
-**Every result is useful. The volunteer task ends here.**
+**Every result is valuable—even `blocked` or `unknown`.** The volunteer check stops here; you do not need to enable the NPU or run the self-test.
 
-## On another device
+## Checking non-Thor Qualcomm devices
 
-The check is for the Thor: on any other device it writes nothing, not even its report, and answers `not-thor` on one line. For other Qualcomm devices, the app's [This device](../app/README.md#this-device) tab reads the chip and asks the compute DSP what it is, without root. It runs on any arm64 device with Android 12 or later, so a report can come from a phone or another handheld as well. Tap **Ask the DSP**, then **Share**. The text holds the maker and model, the chip, the Android version and the DSP's answers. It holds no serial, account or network information.
+The shell check deliberately refuses non-Thor devices. If you want to inspect the compute DSP on another arm64 Android 12+ phone or handheld, install the APK and open the **[This device](../app/README.md#this-device)** tab:
 
-One unknown limits that. To answer, the vendor's library and the kernel may call the compute DSP. Whether that is safe while the DSP is switched off is not known, and an app can't see the switch without root. On the Thor's kernel family a refused DSP start crashes the kernel. So the app asks the Thor only while its NPU is on, and doesn't ask other AYN devices at all: on those the tab shows the facts and says why it didn't ask. Other makers' compute DSPs normally run, and there the query is an ordinary one.
+- Runs completely **without root** and changes nothing.
+- Tap **Ask the DSP** to query Hexagon architecture, HVX vectors, VTCM size, and FastRPC support, then tap **Share** to export a clean text summary (no serials, accounts, or network details).
+- **Safety guard on AYN hardware:** Because it is unknown whether querying a switched-off cDSP can panic AYN's kernel family, **Ask the DSP** only runs on an AYN Thor when the NPU is already on, and is disabled on other AYN devices. Non-AYN devices whose cDSP runs normally can query freely.
 
-## Privacy and sharing
+## Privacy and what gets shared
 
-Nothing is sent automatically. The report includes model, firmware and vendor build strings, kernel, chip flags, bootloader state and slot, service identity, SELinux mode, processor and firmware details, sensor count and module checks. The script requests no device serial, account, network information, app list or personal file listing. Review the text before sharing, especially on custom firmware.
+Nothing is uploaded automatically. Before sharing `thor-npu-check.txt`, review the plain-text file—it contains only:
 
-Share only the check report through the agreed channel if you consent to an anonymous [summary row](REPORTS.md). Mention if you previously checked the same handheld or changed its boot image. Keep your DLL, other logs and screenshots private.
+- **Included:** Model, firmware/vendor build strings, kernel version, SoC/subset flags, bootloader state/slot, root-service context, SELinux mode, cDSP device-tree/firmware status, sensor count, and kernel module CRC match results.
+- **Never collected:** Device serial numbers, accounts, Wi-Fi/network info, installed app lists, or personal files.
 
-[Back to the kit](../README.md)
+If you consent to adding an anonymous row to the [compatibility table](REPORTS.md), share only `thor-npu-check.txt` (and mention if you previously tested the same unit or modified its boot image). Keep `Lossless.dll`, logs, and screenshots private.
+
+[View compatibility reports](REPORTS.md) · [Use the Android app](../app/README.md) · [← Back to Thor NPU Kit](../README.md)

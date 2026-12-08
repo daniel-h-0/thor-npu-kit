@@ -1,24 +1,34 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Compatibility reports
+# Compatibility Reports
 
-**One physical Thor, five recorded checks.** Unit A is rooted. On 2026-12-05 runs 01 and 02 were started from a PC through AYN's root service and run 03 from Thor settings; on 2026-12-06 runs 04 and 05 ran from the app. Runs 01, 03 and 05 had the NPU switched off as on a stock Thor (the boot chain's own `status no`). Runs 02 and 04 used a modified boot image that switches it on. [Run 03](../app/test/fixtures/check-report.txt) · [Run 04](../app/test/fixtures/check-report-4-running.txt) · [Run 05](../app/test/fixtures/check-report-4-eligible.txt)
+**Units tested so far:** `1` distinct AYN Thor (**Unit A**, rooted) across 5 recorded checks.
 
-| Run | Unit | Check | Firmware | Kernel | Chip | NSP, subset | NPU entry | cDSP | CRCs | SELinux | Result |
+- **Stock disabled NPU state** (boot chain writes `status = "no"`): Runs **01**, **03**, and **05**. In all three cases, runtime activation succeeded and the self-test passed afterward.
+- **Modified boot image** (NPU already enabled): Runs **02** and **04**.
+- **Raw fixture reports:** [Run 03](../app/test/fixtures/check-report.txt) · [Run 04](../app/test/fixtures/check-report-4-running.txt) · [Run 05](../app/test/fixtures/check-report-4-eligible.txt)
+
+## Recorded runs
+
+| Run | Unit | Check | Firmware | Kernel | Chip | NSP / Subset | NPU Entry | cDSP | CRCs | SELinux | Result |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 01 | A | 1 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no | unrecorded | not checked | Permissive | switched off, the unlock is made for it |
-| 02 | A | 2 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc_cdsp: ok | unrecorded | yes | Permissive | on already |
-| 03 | A | 3 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no | unrecorded | yes | Permissive | switched off, the unlock is made for it |
-| 04 | A | 4 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc_cdsp: ok | running | yes | Permissive | running |
-| 05 | A | 4 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, revision 2.0 | 0x1, 8000 | remoteproc-cdsp: no | absent | yes | Permissive | eligible |
+| 01 | A | 1 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc-cdsp`: no | — | — | Permissive | eligible (check 1 wording) |
+| 02 | A | 2 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc_cdsp`: ok | — | yes | Permissive | on already |
+| 03 | A | 3 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc-cdsp`: no | — | yes | Permissive | eligible (check 3 wording) |
+| 04 | A | 4 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc_cdsp`: ok | running | yes | Permissive | `running` |
+| 05 | A | 4 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc-cdsp`: no | absent | yes | Permissive | `eligible` |
 
-After runs 01, 03 and 05 the NPU was switched on and the self-test passed, each time the same way the check was started.
+*How to read the columns:*
+- **Check:** Report schema version. Check 4+ emits structured `cDSP` state and `RESULT` values (`eligible`, `offline`, `running`, `blocked`, `unknown`, or one-line `not-thor` off an AYN Thor). Only `eligible` and `offline` allow Switch on.
+- **CRCs:** Whether the kernel symbol checksums compiled into `thor_npu.ko` match the vendor modules on that firmware.
+- **Unit count:** Always count distinct physical handhelds, not repeat runs.
 
-**Check** is the report's version. **CRCs** says whether the checksums the module carries for the kernel's interface match those in the vendor's own modules. Checks 1 to 3 gave only a sentence; from check 4 on there is a cDSP state and a RESULT (`eligible`, `offline`, `running`, `blocked` or `unknown`; off the Thor the check writes no report and says `not-thor` on its one line), and only `eligible` or `offline` lets the switch-on go ahead. Count distinct units, not runs.
+## Adding a volunteer report (maintainers)
 
-## Adding reports
+1. With the volunteer's consent, generate a sanitized Markdown row locally (keep the original text file outside Git):
+   ```sh
+   python tools/report_row.py thor-npu-check.txt
+   ```
+2. Inspect the generated row for unexpected text or personal data. Replace both `pending` placeholders with the next run number and an anonymous unit alias (reusing the same alias for repeat checks from the same handheld).
+3. Note the date and any known boot modifications, then update the distinct-unit count at the top.
 
-1. With the volunteer’s consent, run `python tools/report_row.py thor-npu-check.txt` locally. Keep the original outside Git.
-2. Review the output for private information and unexpected text. Replace the two `pending` cells with the next run number and an anonymous unit alias. Reuse the alias for another check on that unit.
-3. Record the date and any known boot changes, then update the count of distinct units. Ask for a fresh check if a report is incomplete.
-
-[Volunteer instructions](VOLUNTEERS.md) · [How the check works](FINDINGS.md)
+[Run the compatibility check](VOLUNTEERS.md) · [How the kit works](FINDINGS.md) · [← Back to Thor NPU Kit](../README.md)

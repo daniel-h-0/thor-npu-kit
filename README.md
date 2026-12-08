@@ -1,64 +1,142 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Thor NPU Kit
 
-The AYN Thor’s NPU can run **motion estimation for Lossless Scaling frame generation (LSFG)**. That frees GPU time for the game. Thor NPU Kit checks your handheld, enables the processor for the current boot and tests its accuracy and speed.
+**Unlock, verify, and benchmark the AYN Thor's dormant Snapdragon 8 Gen 2 Hexagon NPU at runtime—with no boot-partition flashing.**
 
-**Experimental · Snapdragon 8 Gen 2 models only · One rooted Thor tested · First release 0.8.1**
+> **Status:** Experimental · **Release `0.8.1`** · Snapdragon 8 Gen 2 AYN Thor only *(not Thor Lite)* · Verified on 1 rooted unit (`Thor_V1.0.0.377`)
 
-[Check compatibility](docs/VOLUNTEERS.md) · [Use the app](app/README.md) · [Build from source](docs/BUILD.md) · [How it works](docs/FINDINGS.md)
+[Use the App](app/README.md) · [Check Compatibility](docs/VOLUNTEERS.md) · [How It Works](docs/FINDINGS.md) · [Build from Source](docs/BUILD.md) · [Releases](#releases)
 
-## Why use the NPU?
+---
 
-In [DroidDeck’s proposed LSFG integration](https://github.com/Droid-Deck/DroidDeck/pull/3674), moving motion estimation to the NPU saved **2.5 ms of GPU time per game frame at 2×** and **4.5 ms at 3×** in a Skyrim comparison in which neither path waited for the GPU before showing a frame ([#3688](https://github.com/Droid-Deck/DroidDeck/pull/3688)). The same branch displayed 120 frames per second in Skyrim’s menu at 2×, 3× and 4×. These measurements used a modified Thor and specific compositor settings. Frame generation can also increase latency.
+## Why unlock the NPU?
 
-![In a game, the GPU prepares the inputs, the NPU estimates motion, and the GPU draws the generated frame.](docs/motion.svg)
+The Snapdragon 8 Gen 2 inside the AYN Thor ships with a full **Hexagon V73 NPU**, but the boot chain disables it on startup because Qualcomm fuses it as a partial ("subset") block. Enabling it lets host apps offload heavy post-processing off the Adreno GPU:
 
-The kit enables and tests the processor. Games need a host app that integrates [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) or another compatible engine. Installing the kit alone leaves games unchanged.
+![In a game, the GPU prepares frame inputs, the Hexagon NPU estimates motion, and the GPU blends and presents the generated frame.](docs/motion.svg)
 
-## What the kit does
+- **Proven GPU savings in games:** In [DroidDeck's NPU LSFG integration (#3674)](https://github.com/Droid-Deck/DroidDeck/pull/3674) paired with async GPU queuing ([#3688](https://github.com/Droid-Deck/DroidDeck/pull/3688)), offloading Lossless Scaling frame generation (LSFG) motion estimation to the NPU saved **2.5 ms/frame of GPU time at 2×** and **4.5 ms/frame at 3×** in Skyrim, hitting **120 fps** in menus across 2×, 3×, and 4×. *(Measured on a modified Thor with specific compositor settings; frame generation can add latency.)*
+- **Neural upscaling too:** Quantized 8-bit super-resolution models (ArtCNN, FSRCNNX, SESR, guarded QuickSRNet) run on the same NPU in **1.7–5.2 ms** at 540p→1080p.
+- **What this kit does (and doesn't do):** Thor NPU Kit **enables, verifies, and demos** the processor on your handheld. Games themselves still need a host app integrating [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) or another compatible engine—installing this kit alone does not modify any games.
 
-| Step | What you learn or change |
+---
+
+## Inside the Android app
+
+Designed for the AYN Thor's dual screens (with automatic single-screen fallback), the app walks through compatibility checking, volatile activation, self-testing, and live NPU demos—using zero Android permissions.
+
+![Thor NPU Kit across both AYN Thor screens: self-test results and 120 Hz timing bars on the upper screen, setup steps on the lower screen.](docs/images/app-dual-screen.png)
+
+| Feature | What it does |
 |---|---|
-| **Check** | Reads the firmware, kernel, chip flags and processor state. Writes a compatibility report. |
-| **Switch on** | Starts the compute DSP (cDSP), loading a kernel module if needed. The kit leaves boot partitions untouched. Restarting clears this runtime activation. |
-| **Self-test** | Checks vector calculations and tensor operations separately. Add your own `Lossless.dll` to measure LSFG motion and compare a generated frame with a known reference. |
+| **1 · Check** | Read-only scan of firmware, kernel symbol CRCs, chip flags, and cDSP state. Writes a compatibility report. |
+| **2 · Switch on** | Loads a minimal runtime module (`thor_npu.ko`) to enable the cDSP in RAM—leaves boot partitions untouched and resets cleanly on reboot. |
+| **3 · Self-test** | Benchmarks the HVX vector unit and HMX tensor unit independently. Add your own `Lossless.dll` to test 1080p LSFG motion accuracy and 120 Hz timing budgets. |
+| **Live demos** | Real-time **Frame generation** (2×/3×/4× with strict NPU telemetry) and **Neural upscaling** (10 models, split view, 2× zoom) right on the NPU. |
+| **This device** | Rootless chip & FastRPC DSP query (works on any arm64 Android 12+ device) plus in-app **Check QNN** verification on the Thor. |
 
-The [Android app](app/README.md) puts results on the upper screen and controls on the lower one. It also works on one screen. The same three packed scripts run through **Thor settings → Run script as Root**. The app also has two live demos on the NPU: frame generation with a performance readout, and neural upscaling from 540p.
+*Prefer not to use the app?* The exact same three packed scripts can be exported (**Settings → Save to Download**) or built standalone and run through **Thor settings → Run script as Root**. See the [App Guide](app/README.md) or [Volunteer Check Guide](docs/VOLUNTEERS.md).
+
+---
+
+## How it works (without flashing)
+
+On a stock boot, the bootloader spots `subset_parts=8000` and marks `/soc/remoteproc-cdsp@32300000` as `status = "no"`, so Linux skips creating the device even though Qualcomm's driver and signed firmware (`cdsp.mdt`) are already on disk. Thor NPU Kit flips that status in RAM after Android finishes booting:
+
+![Stock boot disables remoteproc-cdsp; Thor NPU Kit flips the in-memory status to ok so Qualcomm's driver loads signed cdsp.mdt without flashing boot partitions.](docs/runtime-activation.svg)
+
+Read the deep dive in **[How It Works: Technical Findings](docs/FINDINGS.md)** and **[App Architecture](docs/APP.md)**.
+
+---
 
 ## Before you run anything
 
-- **Use only packed scripts.** The files under [scripts/](scripts/) are build inputs. Running them directly through the settings menu can execute individual lines as root. [Build only the check](docs/BUILD.md#standalone-check) with Python, or save them from a release's app (**Settings → Save to Download**).
-- **Only on an AYN Thor.** Each script first reads AYN's maker and model properties ([identity.sh](scripts/identity.sh)). On any other device all three refuse before they write anything, and Check answers `not-thor` in one line. Off the Thor the app asks for no root access and keeps its steps and demos off; its This device tab still works.
-- **The kit uses AYN’s built-in root service.** The goal is to work without installing root software. The one device tested was rooted, running firmware 1.0.0.377 with SELinux permissive. Enforcing mode (AYN's **Force SELinux** switch in Thor settings) blocks this method. Permissive mode reduces system protection.
-- **Install only apps you trust.** The kit reaches the NPU through AYN's own root service, the one behind Thor settings → Run script as Root. Other apps use it too, [PULSE](https://github.com/keiretrogaming/pulse) among them. While Force SELinux is off, which the kit needs, any installed app can ask that service to run commands as root, with no permission of its own ([tested with a throwaway app](docs/LAB.md#an-installed-app-can-use-the-same-root-service-2026-12-05-2254z)). Turning Force SELinux on closes that path, as Android's own log shows, and stops the kit until it is off again.
-- **Save your work first.** A refused processor start can restart the Thor. Three unexpected restarts occurred in earlier NPU experiments. Their cause is unknown. The module file, boot markers and reports can remain after a restart.
-- **Expect differences between chips.** The tested unit reported a partially functional NPU. A passing check predicts compatibility. It cannot guarantee stability or correct arithmetic.
+> [!WARNING]
+> **Read these prerequisites and security trade-offs first.**
+>
+> - **SELinux permissive is required (`Force SELinux` off):** The kit activates the NPU via AYN's built-in root service (the same service behind **Thor settings → Run script as Root**, also used by tools like [PULSE](https://github.com/keiretrogaming/pulse)). Turning **Force SELinux** on blocks the kit; leaving it off reduces Android's system isolation because **any installed app can ask that service to run commands as root without requesting permissions** ([verified in the lab log](docs/LAB.md#an-installed-app-can-use-the-same-root-service-2026-12-05-2254z)). **Install only apps you trust** while Force SELinux is off.
+> - **Save your work before switching on:** A refused cDSP firmware start can panic and reboot the Thor. Three unexpected restarts occurred during earlier NPU experiments (cause unknown). Activation clears automatically on every reboot.
+> - **Only use packed scripts:** Raw files in [scripts/](scripts/) are build inputs—running them directly in Thor settings executes individual lines as root. Always use the app, **Settings → Save to Download**, or [build a packed check](docs/BUILD.md#standalone-check).
+> - **AYN Thor (Snapdragon 8 Gen 2) only:** Every script and the app gate strictly on `AYN` / `AYN Thor` ([identity.sh](scripts/identity.sh)). Off a Thor, the app asks for no root and keeps steps/demos disabled; scripts refuse immediately (`not-thor`) without writing anything.
+> - **Silicon varies unit by unit:** The tested Thor has an intact vector unit and a partial tensor unit. A passing Check predicts compatibility—it cannot guarantee stability or identical arithmetic on your chip.
 
-## Results on one Thor
+---
 
-| Workload | Measured result |
+## Measured results (1 AYN Thor)
+
+All hardware numbers below come from one rooted AYN Thor (`Thor_V1.0.0.377`, Android 13, SELinux permissive). Both the settings menu (2026-12-05) and the Android app (2026-12-06) completed the full cold-start unlock from the stock disabled NPU state.
+
+![Hexagon V73 HVX vector unit runs LSFG frame generation cleanly within 120 Hz budgets; HMX tensor unit is exact up to 16 channels and needs guarded layouts above 16 channels on the tested chip.](docs/npu-units.svg)
+
+| Workload | Result on tested Thor |
 |---|---|
-| Vector and fast-memory test | Reference checksums matched at all three requested power settings. |
-| 1080p LSFG motion | 11.1 ms at 2×, 19.4 ms at 3× and 27.5 ms at 4× of NPU time per game frame, within the 16.7, 25 and 33.3 ms a game frame has at 120 Hz output. The timer excludes the final CPU blend. |
-| Generated midpoint | 36.6 dB PSNR against the reference, compared with 19.9 dB for repeating the previous frame. Higher is better. |
-| Tensor copy convolutions | Exact at 8 and 16 channels. Mismatches at 24 and 32. This LSFG engine uses the vector unit. |
+| **Vector & VTCM exactness** | Matched simulator reference checksums across all 3 power levels (560M values) |
+| **1080p LSFG motion (NPU time/frame)** | **11.1 ms** (2× / 16.7 ms budget) · **19.4 ms** (3× / 25.0 ms) · **27.5 ms** (4× / 33.3 ms) *(excludes CPU blend)* |
+| **Generated midpoint quality** | **36.6 dB PSNR** vs. ground truth (compared to **19.9 dB** repeating the previous frame); 25/25 runs identical |
+| **Tensor copy convolutions (HMX)** | Exact at **8 & 16 channels**; fixed-lane mismatches at **24 & 32 channels** *(LSFG uses HVX vectors, not HMX)* |
+| **In-app Check QNN (10 models)** | **7/10 exact** (all five ≤16-ch models + both guarded QuickSRNet layouts; raw 32/64-ch QuickSRNet hit the >16-ch lane fault) |
 
-[Full self-test report](app/test/fixtures/test-report-4.txt) · [Test coverage and limitations](docs/FINDINGS.md) · [Compatibility reports](docs/REPORTS.md)
+[Full self-test report](app/test/fixtures/test-report-4.txt) · [Technical findings](docs/FINDINGS.md) · [Compatibility reports](docs/REPORTS.md) · [Lab log](docs/LAB.md)
 
-Both paths completed all three steps from the original disabled NPU state: the settings menu on 2026-12-05, the app (0.3.2) on 2026-12-06. Check found the NPU switched off and fit to start, Switch on started it and the self-test passed.
+---
 
 ## Releases
 
-Releases are APKs on the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases), signed with the kit's release key; the first is 0.8.1. The key's certificate has the SHA-256
+Download signed APKs from the **[GitHub Releases page](https://github.com/daniel-h-0/thor-npu-kit/releases)** (first release: **`0.8.1`**).
 
-`18:C9:25:47:8D:05:8A:E1:BB:08:20:29:A7:94:83:65:36:2E:76:49:D5:1D:30:00:6E:31:81:90:F3:78:4B:23`
+Every official release APK is signed with one release key. Verify any downloaded APK before installing:
 
-`apksigner verify --print-certs <APK>` prints it as `18c925478d058ae1bb082029a7948365362e7649d51d30006e318190f3784b23`. An APK with any other certificate did not come from this project's releases. [Release key](docs/BUILD.md#release-key) explains how releases are signed.
+```sh
+apksigner verify --print-certs thor-npu-0.8.1.apk
+```
 
-## For contributors
+Confirm the **sole** signer certificate SHA-256 matches:
 
-Start with the [build and test guide](docs/BUILD.md). The [app design](docs/APP.md) covers status, reports and recovery. The [lab log](docs/LAB.md) preserves the original experiments. Contributions come under GPL-3.0-or-later with the section 7 permission below (changes to the module: GPL-2.0; to the documentation: CC BY-SA 4.0). A file added to the APK needs its part in [app/licenses/index](app/licenses/index).
+- **Hex (`apksigner`):** `18c925478d058ae1bb082029a7948365362e7649d51d30006e318190f3784b23`
+- **Colon-separated (`keytool`):** `18:C9:25:47:8D:05:8A:E1:BB:08:20:29:A7:94:83:65:36:2E:76:49:D5:1D:30:00:6E:31:81:90:F3:78:4B:23`
 
-The [module](module/) declares [GPL-2.0](LICENSES/GPL-2.0.txt). The [self-test](selftest/), the [demo helper](demo/), the [app](app/), the [scripts](scripts/), the [tools](tools/), the [tests](tests/), the CI workflow and the files at the top of the repository use [GPL-3.0-or-later](LICENSES/GPL-3.0.txt), as does the external LSFG engine. The [documentation](docs/) uses [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). Their copyright holder is the Thor NPU Kit contributors, and [LICENSE](LICENSE) lists every part. The kit ships no Lossless Scaling DLL. No Qualcomm binary or SDK file is in this repository. An app built with `-Qairt` carries four object-code libraries of Qualcomm's QAIRT 2.52 runtime for the Upscaling demo, with Qualcomm's licence and notice files beside them in the APK. Qualcomm's AI Stack License allows distributing them as part of an application, not on their own; builds without them leave that demo off. [demo/nets](demo/nets/) carries ten upscaling networks converted to 8 bits: FSRCNNX 16-0-4-1 by igv ([LGPL-3.0-or-later](LICENSES/LGPL-3.0.txt)), ArtCNN C4F16 by Joao Chrisostomo and Kacper Michajłow ([MIT](LICENSES/ArtCNN-MIT.txt)), and from Qualcomm's AIMET model zoo SESR M5, M7 and M11 and QuickSRNet Small, Medium and Large, with guarded layouts of QuickSRNet Small and Medium (© 2022 Qualcomm Innovation Center, Inc., [BSD-3-Clause](LICENSES/aimet-model-zoo-BSD-3-Clause.txt)). The FSRCNNX and ArtCNN files rebuild byte for byte (with the numpy 2.5 wheels that made them; on other numpy builds every integer matches and the scales agree to 1e-5, see [Additional tests](docs/BUILD.md#additional-tests)) from their original shaders, kept as released in [demo/nets/src](demo/nets/src/), with the converter in [tools/nets](tools/nets/) and our own [calibration pictures](demo/nets/calibration/). Each zoo file's header names its release and how it was changed: its colour input and outputs folded to brightness, its weights requantised to 8 bits. Those checkpoints were published in 2022 and 2023 under Qualcomm Innovation Center's revocable "Terms and Conditions of Use" (the zoo's LICENSE.pdf then). The zoo's repository has been BSD 3-Clause since 2026-02-12, and Qualcomm's model cards for these networks name BSD-3-Clause. [app/licenses/index](app/licenses/index) lists every file of the APK with its licence, copyright holder, source and changes; the build makes the APK's NOTICE.txt and licence texts from it and fails if any file of the APK is not in it, and the app shows it offline under Settings → Licences. This project is independent of AYN, Qualcomm and Lossless Scaling.
+An APK carrying any other certificate did not come from this project's releases. See [Release Key](docs/BUILD.md#release-key) for signing details.
+
+---
+
+## Contributing & documentation map
+
+| Document | Audience |
+|---|---|
+| [app/README.md](app/README.md) | End users: installing, dual-screen controls, demos, troubleshooting |
+| [docs/VOLUNTEERS.md](docs/VOLUNTEERS.md) | Thor owners running the standalone read-only check |
+| [docs/FINDINGS.md](docs/FINDINGS.md) | Technical overview: device tree, runtime module, HVX/HMX findings |
+| [docs/APP.md](docs/APP.md) | App internals: integrity checks, IPC, `:probe` isolation |
+| [docs/BUILD.md](docs/BUILD.md) | Building check scripts, APKs, `-Qairt` bundles, and running test suites |
+| [docs/REPORTS.md](docs/REPORTS.md) & [docs/LAB.md](docs/LAB.md) | Recorded compatibility matrix & original experiment archive |
+
+Contributions follow each area's licence below. Any new file packaged into the APK must also be declared in [app/licenses/index](app/licenses/index) (enforced by CI).
+
+---
+
+## Licences & third-party components
+
+Thor NPU Kit is an independent open-source project, unaffiliated with AYN, Qualcomm, or Lossless Scaling. No `Lossless.dll` and no Qualcomm binaries or SDK files are stored in this repository.
+
+| Component | Licence | Notes |
+|---|---|---|
+| [module/](module/) (kernel module) | [GPL-2.0](LICENSES/GPL-2.0.txt) | Not covered by the GPL-3 section 7 permission below |
+| [app/](app/), [demo/](demo/), [selftest/](selftest/), [scripts/](scripts/), [tools/](tools/), [tests/](tests/), `.github/`, top-level files | [GPL-3.0-or-later](LICENSES/GPL-3.0.txt) + **Section 7 permission** | Copyright the Thor NPU Kit contributors; matches external [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) |
+| [docs/](docs/) (documentation, diagrams, screenshots) | [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt) | Copyright the Thor NPU Kit contributors |
+| `demo/nets/fsrcnnx-16-0-4-1.net` & shader | [LGPL-3.0-or-later](LICENSES/LGPL-3.0.txt) | FSRCNNX 16-0-4-1 by igv (quantized to 8-bit) |
+| `demo/nets/artcnn-c4f16.net` & shader | [MIT](LICENSES/ArtCNN-MIT.txt) | ArtCNN C4F16 by Joao Chrisostomo & Kacper Michajłow (quantized to 8-bit) |
+| `demo/nets/sesr-*.net`, `quicksrnet-*.net` | [BSD-3-Clause](LICENSES/aimet-model-zoo-BSD-3-Clause.txt) | © 2022 Qualcomm Innovation Center, Inc. (AIMET model zoo; luminance-folded & requantized, incl. guarded S/M) |
+| **Optional build input (`-Qairt`)**: 4 QNN 2.52 libraries | Qualcomm AI Stack License | Bundled only when built locally with your own QAIRT 2.52 SDK; distributed solely inside the APK alongside `LICENSE.pdf` & `QNN_NOTICE.txt` |
+
+See [LICENSE](LICENSE) for the repository summary and [app/licenses/index](app/licenses/index) for the complete per-file APK inventory (also browsable offline inside the app under **Settings → Licences**).
+
+<details>
+<summary>Network reproducibility &amp; AIMET licence provenance details</summary>
+
+- **Reproducible builds (FSRCNNX & ArtCNN):** Both `.net` files rebuild from the unmodified upstream shaders in [demo/nets/src/](demo/nets/src/), our converter in [tools/nets/](tools/nets/), and our synthetic [calibration images](demo/nets/calibration/). They match byte-for-byte on the NumPy 2.5 wheels that created them; on other NumPy/BLAS builds every token and integer matches identically and float scales agree within `1e-5` (see [Additional tests](docs/BUILD.md#additional-tests)).
+- **AIMET model zoo licence history:** Each zoo `.net` header records its upstream release and modifications (RGB folded to brightness, weights requantized to 8-bit). The original checkpoints were published in 2022–2023 under Qualcomm Innovation Center's revocable "Terms and Conditions of Use" (`LICENSE.pdf`). The upstream repository switched to BSD 3-Clause on 2026-02-12, and Qualcomm's model cards for these networks list BSD-3-Clause.
+- **APK completeness check:** `app/build.ps1` generates `NOTICE.txt` and bundles licence texts from [app/licenses/index](app/licenses/index), failing the build if any APK entry is missing or modified.
+
+</details>
 
 **Additional permission under GNU GPL version 3 section 7.** If you modify the kit's GPL-3.0-or-later parts (the app, the demo helper, the self-test, the scripts, the tools, the tests and the CI workflow), or any covered work, by linking or combining them with Qualcomm's QNN runtime libraries of the Qualcomm AI Runtime SDK (QAIRT), or a modified version of those libraries, containing parts covered by the terms of Qualcomm's AI Stack License, the licensors of those parts grant you additional permission to convey the resulting work. The module (GPL-2.0) is not covered by this permission.

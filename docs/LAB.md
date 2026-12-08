@@ -1,11 +1,31 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Lab log · December 4–7, 2026
+# Lab Log · December 4–8, 2026
 
-Historical record of experiments through app 0.7.0. The instructions, limits, file names and proposals below describe the builds of their day. Some references are to test equipment and scripts outside this repository. For the current implementation see [Findings](FINDINGS.md) and the [app guide](../app/README.md).
+> [!NOTE]
+> **Historical experiment record (initial unlock through app 0.8.0).**
+> Instructions, limits, and file names below reflect the builds tested on those dates. For current documentation, see [How It Works](FINDINGS.md), [App Architecture](APP.md), and the [Android App Guide](../app/README.md).
 
-State of 2026-12-05. One Thor was looked at (firmware `Thor_V1.0.0.377_20260206`). It has its NPU on by another method. For the unlock's
-test its boot image was put back for one boot to the one from before that change, in which the boot chain switches the NPU off as on any Thor. Everything
-about a *stock* Thor below says where it comes from.
+<details>
+<summary>Jump to an experiment section</summary>
+
+- [Why the NPU is off](#why-the-npu-is-off) &amp; [The routes](#the-routes)
+- [How the runtime route works](#how-the-runtime-route-works)
+- [The self-test](#the-self-test)
+- [Thor settings' "Run script as Root"](#thor-settings-run-script-as-root)
+- [An installed app can use the same root service (2026-12-05, 22:54Z)](#an-installed-app-can-use-the-same-root-service-2026-12-05-2254z)
+- [The app on this Thor (2026-12-05, 23:56Z)](#the-app-on-this-thor-2026-12-05-2356z)
+- [Both screens on this Thor (2026-12-06)](#both-screens-on-this-thor-2026-12-06)
+- [The whole unlock from the app (2026-12-06)](#the-whole-unlock-from-the-app-2026-12-06)
+- [The live demos on this Thor (2026-12-06 to 07)](#the-live-demos-on-this-thor-2026-12-06-to-07)
+- [The identity gate on this Thor (2026-12-07)](#the-identity-gate-on-this-thor-2026-12-07)
+- [This device and Check QNN on this Thor (2026-12-07)](#this-device-and-check-qnn-on-this-thor-2026-12-07)
+- [Test plan](#test-plan)
+
+</details>
+
+---
+
+Baseline (2026-12-05): one rooted AYN Thor running firmware `Thor_V1.0.0.377_20260206`. Its boot image was temporarily reverted to stock for cold-start unlock tests so the boot chain disabled the NPU as on a factory unit. Everything below about a *stock* Thor notes its exact source.
 
 ## Why the NPU is off
 
@@ -30,7 +50,7 @@ The kernel then never creates the device. Its driver, its signed firmware (`cdsp
 | Way back | Any restart | Writing the old image back. From a Thor that no longer boots: a PC and fastboot, **untested** |
 | After a firmware update | Works as long as Android 13's module interface is the same | Gone, and has to be made again for the new image |
 | Needed at every boot | Yes: run the script again, or a small app later | No |
-| State | **Works on one Thor with its NPU switched off by the boot chain (2026-12-05): started from a PC through AYN's root service as whole files, and again from the Thor settings menu itself, where the owner picked the check, the switch-on script and the self-test (below).** The packed builds also run when fed line by line as the menu does. Also in an emulator with the Thor's own kernel | Proven on one Thor since 2026-12-01 |
+| State | **Works on one Thor with its NPU switched off by the boot chain (2026-12-05): started from a PC through AYN's root service as whole files, and again directly from the Thor settings menu (Check, Switch on, and Self-test, below).** The packed builds also run when fed line by line as the menu does. Also in an emulator with the Thor's own kernel | Proven on one Thor since 2026-12-01 |
 
 The Retroid Pocket 6 has a public unlock by the second kind of route ([rp6-npu-unlock](https://github.com/puzzled-pancake/rp6-npu-unlock)): a patched `dtbo` partition,
 flashed from a PC. It shows that Qualcomm's signed NPU firmware starts on these chips.
@@ -66,7 +86,7 @@ Run on one Thor on 2026-12-04, with the NPU switched on by its boot image. Three
 | Part | What is compared | Result there |
 |---|---|---|
 | Vector unit and fast memory | The whole frame generation engine on made-up weights and computed pictures, against the answers of its code in Qualcomm's simulator (`selftest/exact`) | Exact: 560 million values at three speeds |
-| Frame generation | With the owner's own `Lossless.dll`: the frame between two known ones, against the true one; the time for 2x, 3x and 4x to 120 fps; 25 repeats | 36.6 dB (19.9 dB for the old frame again), 11 ms, 20 ms and 28 ms, always the same answer |
+| Frame generation | With `Lossless.dll`: the frame between two known ones, against the true one; the time for 2x, 3x and 4x to 120 fps; 25 repeats | 36.6 dB (19.9 dB for the old frame again), 11 ms, 20 ms and 28 ms, always the same answer |
 | Tensor unit | Convolutions that only copy bytes, so that one answer is right. 8, 16, 24 and 32 channels | Exact up to 16. Above that about 1 value in 13,000 is wrong, in 3 or 6 fixed places, always by the same two bits |
 
 The last line is the fault that was known from this Thor, found again by an independent program, and by two versions of Qualcomm's software. So the test finds real faults.
@@ -84,7 +104,7 @@ What the tensor test had to learn about the Thor's own system, which is where it
 
 ## Thor settings' "Run script as Root"
 
-The owner started check 2 from the menu on 2026-12-05, and it left an empty report and nothing else. What the menu does was then read from AYN's
+Running check 2 from the menu on 2026-12-05 left an empty report and nothing else. What the menu does was then read from AYN's
 settings app (OdinSettings 2.0 of 2026-02-05, `RunScriptActivity`) and seen on the Thor:
 
 - **It does not run the picked file.** It reads the file line by line and hands each line to AYN's root service on its own, one after the other. The
@@ -125,7 +145,7 @@ call the settings app makes (about 0.13 s a line; the menu takes 13 ms):
 
 - check 3 (95 lines): its whole report was in the Download folder, as an ordinary file of that folder, before its last line had been sent (12 s);
 - the switch-on script (197 lines): "ON: the NPU was on already", nothing changed;
-- the self-test (1,988 lines) ran whole, with the owner's `Lossless.dll` from the Download folder. It gave the same answers as before: picture checksum
+- the self-test (1,988 lines) ran whole, with `Lossless.dll` from the Download folder. It gave the same answers as before: picture checksum
   `d4dfc9c6`, 36.6 dB, the vector unit exact, the tensor unit wrong in the same six places (8761 of 113.2 million values at 32 channels), and 11.2, 19.5 and
   27.8 ms for 2x, 3x and 4x. Its copy had been meant to be refused, with one character of its payload changed, but that character was in the archive's
   time field, which unpacking ignores. The frame generation service that held the NPU went on undisturbed.
@@ -139,7 +159,7 @@ while the unchanged build's matched): the launcher started it (beside the check 
 had answered "not tested: this file is incomplete, download it again". Its program did not run, no picture was made, its folder and its lock were gone
 afterwards, the root service was not restarted, and the audit of `/data/adb` afterwards found nothing to repair.
 
-**The menu itself, 2026-12-05 at 20:22Z.** The owner picked check 3 (that hash-checking build, the file in the Download folder) in Thor settings → Run
+**The menu itself, 2026-12-05 at 20:22Z.** Check 3 (that hash-checking build, placed in Download) was launched interactively via Thor settings → Run
 script as Root and confirmed. Its whole report was in the Download folder at 20:22:58Z, an ordinary file of that folder (mode 664, the folder's owner),
 saying it was started as root in the root service's own context. It answered "this Thor's NPU is switched on already", which was right: that Thor's
 own boot had started it. The check left nothing behind (no folder under `/dev`, no process), the root service was not restarted (it had run since the
@@ -147,13 +167,12 @@ boot), and the audit of `/data/adb` afterwards found nothing to repair.
 
 **The whole unlock from the menu, with the NPU switched off, 2026-12-05 at 22:04Z.** The Thor was booted once with its boot image from before its own NPU change:
 its NPU entry is the factory one, the boot chain wrote "no" into it, and nothing started the NPU. Three minutes into that boot, with a kernel
-log recorder running, the owner picked
-the three packed files in Thor settings → Run script as Root, one after the other, each in the Download folder:
+log recorder running, the three packed files were launched interactively in Thor settings → Run script as Root, one after the other, each in the Download folder:
 
 - the check (22:04:22Z): "this Thor has a switched-off NPU, and the unlock is made for exactly this" (the unlock's module fits this kernel: yes);
 - the switch-on script (22:04:38Z): "ON: the NPU is on until the next restart". The kernel created `32300000.remoteproc-cdsp`, Qualcomm's driver loaded
   the signed firmware, FastRPC opened its channel to the NPU, and the loader attached late and started nothing; `thor_npu` was loaded, nothing else;
-- the self-test (22:05:13Z), with the owner's `Lossless.dll` from the Download folder: the vector unit exact at all three speeds, 11.5, 19.9 and 28.2 ms
+- the self-test (22:05:13Z), with `Lossless.dll` from the Download folder: the vector unit exact at all three speeds, 11.5, 19.9 and 28.2 ms
   for 2x, 3x and 4x to 120 fps, 36.6 dB, the same picture checksum `d4dfc9c6` as every run before, and the tensor unit wrong in the same six places
   (8781 of 113.2 million values at 32 channels).
 
@@ -161,15 +180,13 @@ No restart, and nothing in the kernel's log beyond what a normal NPU start print
 script was done. Then the cDSP was stopped and the NPU image put back with the one-shot boot guard, with a second restart (both restarts after the audit
 of `/data/adb`, which found nothing to repair).
 
-What the owner sees: the menu opens a window that shows each line as it sends it (here mostly the long `#BIN` lines of the payload, scrolling past) and
-closes by itself when it has sent the last one. That window never shows the answer: the answer is only in the report in the Download folder. The owner
-said so ("closes on completion too so no idea re: ON etc"), and the pages for owners now say where to look.
+UI note: the settings menu opens a window that shows each line as it sends it (mostly the long `#BIN` payload lines scrolling past) and
+closes automatically after the last line without showing the script's verdict. Because the answer only appears in the report file under Download, the user docs call out where to look.
 
 ## An installed app can use the same root service (2026-12-05, 22:54Z)
 
 The question for the app (`docs/APP.md`): can an ordinary installed app reach the service behind the menu? The throwaway probe (`app/probe`: no
-permissions, signed with a throwaway key) was installed with `adb install`, asked once with the screen off (`am broadcast`), and uninstalled. The
-owner agreed to the run.
+permissions, signed with a throwaway key) was installed with `adb install`, invoked once with the screen off (`am broadcast`), and uninstalled.
 
 - **Control first**, through the proven adb path (`app_process`, adb's shell user): `uid=0(root) ... context=u:r:pservice:s0 Permissive`.
 - **The app** (uid 10141, `untrusted_app`): the service lookup through `ServiceManager` worked (hidden API not refused at target SDK 33).
@@ -193,13 +210,13 @@ changed. It first ran on a Thor from the app (next section).
 
 ## The app on this Thor (2026-12-05, 23:56Z)
 
-The app (version 0.1.0, placeholder id `thornpu.app`, throwaway key) was put on with `adb install`. It was not started from the PC: the owner opened it. Afterwards the app's folder was read
+The app (version 0.1.0, placeholder id `thornpu.app`, throwaway key) was installed with `adb install` and opened on-device. Afterwards the app's folder was read
 as root from the PC (read-only). The Thor had its NPU switched on already (renamed image, cDSP running), with the resident
 frame-generation service running and no game.
 
 - **The state card**: `status.sh` ran as `uid=0`, `u:r:pservice:s0`, SELinux Permissive. The status read was whole (`end=1`).
 - **The check** (23:56Z): it exited 0 and answered "this Thor's NPU is switched on already". The report lies beside the script in the app's folder.
-- **Lossless.dll**: the owner picked it with the system file picker, and the app copied it into its own folder (7,521,280 bytes, readable
+- **Lossless.dll**: selected with Android's system file picker and copied by the app into its own folder (7,521,280 bytes, readable
   only by the app).
 - **The self-test** (23:58Z, self-test 3): it exited 0. Frame generation WORKS: 11.1, 19.2 and 27.3 ms for 2x, 3x and 4x to 120 fps; 36.6 dB;
   the picture checksum `d4dfc9c6`, the same as every run before. The tensor unit is wrong in the same six places (8847 of 113.2 million values at
@@ -209,7 +226,7 @@ frame-generation service running and no game.
   already has a service on the NPU need not stop it for the self-test, at least while no game runs.
 - **Nothing disturbed**: pservice kept its pid (1456 at the install and afterwards), so the `/data/adb` audit was not needed. No adb socket was left.
 
-The owner's report: the silicon grid looked right, but the flip-book did not appear. The self-test's picture was in the app's folder (912,229
+Visual check: the silicon grid rendered properly, but the flip-book did not appear. The self-test's picture was in the app's folder (912,229
 bytes, readable by the app). It ends with an IEND chunk whose checksum is `00 00 00 00` instead of `ae 42 60 82`, read from the file on the
 Thor. `frame.c` computed each chunk's checksum as `crc32(crc32(0, type), data, n)`, and zlib's `crc32()` returns 0 when it is handed no data,
 which is the case for IEND. Desktop viewers ignore that, but Android's decoder can refuse the file. The log held no decoder line to prove it.
@@ -218,7 +235,7 @@ App 0.1.1 (installed 01:19Z) puts only IEND's fixed checksum right before decodi
 
 ## Both screens on this Thor (2026-12-06)
 
-App 0.2.0 (both screens, a Settings tab) was installed at 01:57Z, and the owner opened it. Passive captures of both panels (screenshots over adb,
+App 0.2.0 (both screens, a Settings tab) was installed at 01:57Z and opened on-device. Passive captures of both panels (screenshots over adb,
 with no input) showed two layout faults, and a read-only `dumpsys activity top` showed their cause in
 the view tree:
 
@@ -244,8 +261,8 @@ fails it.
 
 - **0.3.1, NPU on already.** Check 4 answered `running`. Self-test 4 passed: picture checksum `d4dfc9c6` as in every run before, 11.1, 19.4 and
   27.5 ms for 2x, 3x and 4x, the tensor unit wrong in the same six places. Both reports are fixtures of the parser's tests.
-- **0.3.2, from the factory NPU state.** The Thor was booted once with the `base` image (factory NPU entry, boot chain wrote "no"). With the
-  Thor handed over by the owner, the app's buttons were tapped from the PC (adb input on the lower screen): Check (`eligible`, also a fixture),
+- **0.3.2, from the factory NPU state.** The Thor was booted once with the `base` image (factory NPU entry, boot chain wrote "no"). The
+  app's buttons were tapped over adb on the lower screen: Check (`eligible`, also a fixture),
   Switch on ("ON" at 09:29:42Z, no restart) and Self-test 4 (frame generation WORKS, exit 0, checksum `d4dfc9c6`).
 - **What the run showed.** The self-test's confirmation opened below the lower screen's edge, out of sight, and the switch-on's answer kept the
   script's `ON:` prefix. 0.3.3 scrolls the confirmation into view and drops the prefix; both were seen fixed on that boot.
@@ -326,7 +343,7 @@ Not yet tried on hardware:
 - **Closing.** Stopping the app ended its processes; its task stayed in the recent apps and was removed, as with 0.7.0. The system log had no crash or fatal line from the run. The warmest readings: CPU 53.8 °C, GPU 47.1, NPU 49.5, after the Upscaling demo.
 
 **0.8.0 on the Thor (as built at 718f5af, 2026-12-08 04:37Z to 05:09Z).** The first build under the new package id `io.github.daniel_h_0.thornpukit`, signed with the release key. Android installs a new id beside the old one, not over it, so 0.7.2 (`thornpu.app`) was uninstalled first and 0.8.0 installed fresh. The installed APK read back with the built APK's hash and carried the release key's certificate (SHA-256 `18c925478d05…4b23`); its native library folder held the APK's five libraries byte for byte. The NPU was on and the other app's resident LSFG service ran beside it throughout, untouched.
-- **What the switch keeps.** Before the uninstall, the three scripts in Download were checked against the new APK's and were the same byte for byte, so the settings menu finds the same scripts either way. After it they were untouched, and the media store listed them with no owning app. Uninstalling removes the app's private folder and the owner's `Lossless.dll` with it. Here it was held aside as root and put back into the new app's run folder with that folder's owner, mode 600 and SELinux context, and the app read "Lossless.dll chosen (7.2 MB)". Without root the DLL is chosen again in the app.
+- **What the switch keeps.** Before the uninstall, the three scripts in Download were checked against the new APK's and were the same byte for byte, so the settings menu finds the same scripts either way. After it they were untouched, and the media store listed them with no owning app. Uninstalling removes the app's private folder and the copied `Lossless.dll` with it. Here it was held aside as root and put back into the new app's run folder with that folder's owner, mode 600 and SELinux context, and the app read "Lossless.dll chosen (7.2 MB)". Without root the DLL is chosen again in the app.
 - **Check.** It answered "this Thor's NPU is on already" and wrote its report as designed: a plain file, mode 664, owned like its run folder.
 - **Check QNN.** It read 7 of 10 ok, as 0.7.0 did. Exact every time, with every layer within one level: ArtCNN 1.70 ms, FSRCNNX 2.29, SESR M5 2.25, M7 2.69, M11 4.54, QuickSRNet S guarded 2.67, M guarded 5.21. The raw QuickSRNet S, M and L differed between repeats (largest layer differences 22, 34 and 28 levels; L took 11.61 ms): this unit's fault on layers wider than 16 channels.
 - **Frame generation at 2×.** At 1080p, full flow, SurfaceFlinger's present times for the app's surface showed 120 frames presented and no refresh missed in each of 8 whole seconds (1,029 presents over 8.57 s, 120.00 Hz). The app read 121 shown a second, 60 of them generated, NPU 11.25 ms a game frame (longest 11.47), as 0.7.2's 11.24 to 11.29 ms. No game frame was shown again, none went unsent and no refresh was late.
@@ -351,13 +368,13 @@ Not yet tried on hardware:
    - the switch-on script (the build with the note and crash-dump mode moved before the module, before the wait above was added): "ON" within three
      seconds. The kernel created `32300000.remoteproc-cdsp`, Qualcomm's driver took it, TrustZone accepted the signed firmware, FastRPC opened its channel
      to the NPU, the loader attached late and started nothing;
-   - the self-test, with the owner's `Lossless.dll` from the Download folder, against four earlier runs with the NPU on by the other method: the generated
+   - the self-test, with `Lossless.dll` from the Download folder, against four earlier runs with the NPU on by the other method: the generated
      picture bit for bit the same (checksum `d4dfc9c6`, 36.6 dB), the vector unit exact, the tensor unit wrong in the same six places with about as many
      wrong values (9054 of 113.2 million at 32 channels; 8807 to 9091 before), the times within 2 % (11.2, 19.3 and 27.4 ms for 2x, 3x and 4x to 120 fps;
      11.3, 19.6 and 27.8 before).
 
    No restart, and nothing in the kernel's log beyond what a normal NPU start prints. Then the cDSP was stopped and the Thor's own boot image put back, with a second restart.
-   The same day at 22:04Z the same three steps were started from the Thor settings menu itself, by the owner's taps, on another boot with the factory
+   The same day at 22:04Z the same three steps were launched interactively from the Thor settings menu on another boot with the factory
    NPU entry, with the same answers (see "The whole unlock from the menu" above).
    Not done: a game with frame generation on a Thor switched on this way. The start-up wait was added after this run: its way of finding the helper was
    tried on the Thor as root (it finds a running process by its command line, and not itself), but not against the helper, which only runs in a boot's
@@ -365,8 +382,8 @@ Not yet tried on hardware:
 4. **Other owners:** the check script first, from as many firmware versions as possible. Then the unlock with a few volunteers.
    Ready, not started (2026-12-05): check 2 also says whether the unlock's module fits the firmware, by comparing the checksums the vendor's own modules
    carry for the kernel's interface with the module's (it answered "yes" on the Thor tested, in four seconds, and "no", naming both, with one checksum and one name made wrong). Started
-   from the menu by the owner, check 2 did nothing (above). Check 3 is check 2 packed for the menu, reading the same things; it needs the file in the
-   Download folder and puts its report there. Its stand-in run is above, and started from the menu by the owner it wrote its whole report, with the
+   from the menu, check 2 did nothing (above). Check 3 is check 2 packed for the menu, reading the same things; it needs the file in the
+   Download folder and puts its report there. Its stand-in run is above, and started interactively from the menu it wrote its whole report, with the
    NPU on and again on a boot with it switched off (where it said "yes" to the module's fit as well; above). The page for volunteers is `docs/VOLUNTEERS.md`,
    the reports go into `docs/REPORTS.md`, and a template call for volunteers is in `docs/drafts/`, with a place for the file still to be chosen.
 5. **The app: done, 2026-12-06.** Check, Switch on and Self-test run from it, and it ran all three from the factory NPU state (above). It does

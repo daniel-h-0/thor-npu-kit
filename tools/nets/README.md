@@ -1,37 +1,60 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# Network converter
+# Network Converter
 
-These tools turned the original weights of FSRCNNX 16-0-4-1 and ArtCNN C4F16 into the 8-bit networks in [demo/nets](../../demo/nets/). The originals are in [demo/nets/src](../../demo/nets/src/), byte for byte as released: igv's FSRCNNX shader (LGPL-3.0-or-later) and ArtCNN's shader (MIT). Together with these tools and the [calibration pictures](../../demo/nets/calibration/), they are the preferred form for changing those two networks.
+Offline Python tools that convert upstream super-resolution shaders and checkpoints into the quantized 8-bit `.net` files shipped in [demo/nets/](../../demo/nets/).
 
-The tools need Python 3.12 or later, numpy and Pillow. Run them with `python -I -X utf8`. Shader, ONNX and checkpoint files are only parsed: nothing in them is executed, and a checkpoint's pickle is read by a restricted reader that refuses every unexpected global.
+Together with the unmodified upstream shaders in [demo/nets/src/](../../demo/nets/src/) and the [calibration images](../../demo/nets/calibration/), these scripts form the reproducible source pipeline for modifying the bundled FSRCNNX and ArtCNN networks.
 
-## Rebuilding the two networks
+## Prerequisites
 
-```
+- **Python 3.12+**, `numpy`, and `Pillow`
+- Run with `python -I -X utf8`
+- **Safe parsing:** Shader, ONNX, and checkpoint inputs are parsed statically—nothing is executed, and PyTorch pickles use a restricted unpickler that rejects unexpected globals.
+
+## Quick rebuild (FSRCNNX & ArtCNN)
+
+```sh
 python -I -X utf8 tools/nets/rebuild.py [--out <folder>]
 ```
 
-[rebuild.py](rebuild.py) remakes both files from the shaders and the calibration pictures and compares each with the shipped file byte for byte. [test_nets_rebuild.py](../../tests/test_nets_rebuild.py) runs it in CI, where another numpy's float32 sums move scales in their last digits: there every word and integer must be the same and each scale within 1e-5 of the shipped one (`KIT_REQUIRE_BYTES=1` requires byte for byte). It holds each network's recipe, as found:
+[rebuild.py](rebuild.py) regenerates both `fsrcnnx-16-0-4-1.net` and `artcnn-c4f16.net` from [demo/nets/src/](../../demo/nets/src/) and [demo/nets/calibration/](../../demo/nets/calibration/), then compares them against the checked-in files:
 
-- **fsrcnnx-16-0-4-1.** [cnn_export.py](cnn_export.py) `export` turns the shader into a `.cnn`. Then [cnn_npu.py](cnn_npu.py) `write`'s 8-bit network is made with `--pct 99.9`, not its default 99.99. Its 540p set is calibrated on pictures drawn with one sample a pixel, its 720p set on pictures drawn with four.
-- **artcnn-c4f16.** [artcnn_npu.py](artcnn_npu.py) `write`'s 8-bit network, at its default `--pct 99.99`, with both sets calibrated on pictures drawn with four samples a pixel. Use artcnn_npu.py, not cnn_npu.py: cnn_npu.py computes the same numbers, but names the tensors c1..c8 and a7 where the shipped file has c0..c6 and s.
-- [net_pack.py](net_pack.py) then packs the plan and both sets into the `.net` file, under the file's header lines.
+- **Exact bytes:** Matches byte-for-byte on the NumPy 2.5 wheels used to generate them (`KIT_REQUIRE_BYTES=1` enforces strict byte equality).
+- **Cross-platform CI:** Different NumPy/BLAS builds accumulate float32 sums in a slightly different order, so [test_nets_rebuild.py](../../tests/test_nets_rebuild.py) checks that every token and integer matches identically and every float scale stays within `1e-5` relative tolerance.
 
-By hand, for FSRCNNX on a dump folder of `<scene>_<frame>_in.ppm` pictures:
+### Per-network recipes
 
-```
+| Network | Pipeline | Calibration sets | Notes |
+|---|---|---|---|
+| `fsrcnnx-16-0-4-1` | [cnn_export.py](cnn_export.py) → [cnn_npu.py](cnn_npu.py) (`--pct 99.9`) → [net_pack.py](net_pack.py) | `540p-1spp` (q540), `720p-4spp` (q720) | Uses `99.9` percentile instead of the `99.99` default |
+| `artcnn-c4f16` | [artcnn_npu.py](artcnn_npu.py) (`--pct 99.99`) → [net_pack.py](net_pack.py) | `540p-4spp` (q540), `720p-4spp` (q720) | Use `artcnn_npu.py` (not `cnn_npu.py`) to preserve `c0..c6`/`s` tensor names |
+
+<details>
+<summary>Manual conversion steps (using your own calibration images)</summary>
+
+Given directories of `<scene>_<frame>_in.ppm` calibration frames (and matching `<scene>_<frame>_truth.ppm` frames for scoring), you can run the stages by hand—for example, for FSRCNNX:
+
+```sh
 python -I -X utf8 tools/nets/cnn_export.py export demo/nets/src/FSRCNNX_x2_16-0-4-1.glsl work/FSRCNNX_x2_16-0-4-1.cnn
-python -I -X utf8 tools/nets/cnn_npu.py write work/FSRCNNX_x2_16-0-4-1.cnn <540p dump> work/r540 --pct 99.9
-python -I -X utf8 tools/nets/cnn_npu.py write work/FSRCNNX_x2_16-0-4-1.cnn <720p dump> work/r720 --pct 99.9
-python -I -X utf8 tools/nets/net_pack.py fsrcnnx-16-0-4-1 work/r540/device/FSRCNNX_x2_16-0-4-1/plan.txt \
-    work/r540/device/FSRCNNX_x2_16-0-4-1/quant.txt work/r720/device/FSRCNNX_x2_16-0-4-1/quant.txt header.txt work/fsrcnnx-16-0-4-1.net
+python -I -X utf8 tools/nets/cnn_npu.py write work/FSRCNNX_x2_16-0-4-1.cnn <540p_dir> work/r540 --pct 99.9
+python -I -X utf8 tools/nets/cnn_npu.py write work/FSRCNNX_x2_16-0-4-1.cnn <720p_dir> work/r720 --pct 99.9
+python -I -X utf8 tools/nets/net_pack.py fsrcnnx-16-0-4-1 \
+    work/r540/device/FSRCNNX_x2_16-0-4-1/plan.txt \
+    work/r540/device/FSRCNNX_x2_16-0-4-1/quant.txt \
+    work/r720/device/FSRCNNX_x2_16-0-4-1/quant.txt \
+    header.txt work/fsrcnnx-16-0-4-1.net
 ```
 
-`header.txt` holds the comment lines, one per line, without their `# `. Both write steps calibrate on frames 0_19, 1_29, 2_19 and 3_29 (`--calib`). They read only each picture's brightness, rounded to 8 bits. `cnn_npu.py write` also reads a true picture, `<scene>_<frame>_truth.ppm`, for each frame it scores (`--frames` and the `--layers` frame), and `artcnn_npu.py write` runs every frame of its `--scenes` and `--frames`. Other pictures give other ranges, and so a different file.
+- `header.txt` lists the comment header lines (one per line, without leading `# `).
+- Calibration defaults to frames `0_19`, `1_29`, `2_19`, and `3_29` (`--calib`), reading only 8-bit luminance. Different input images produce different activation ranges.
 
-## What else is here
+</details>
 
-- [zoo_export.py](zoo_export.py) turns checkpoints from Qualcomm's AIMET model zoo and from ETDS into the same `.cnn` format, folded from colour to brightness. The zoo networks in demo/nets were made with it, followed by `cnn_npu.py write --grid`. Their checkpoints are not in this repository.
-- [cnn_plan.py](cnn_plan.py), [artcnn_int8.py](artcnn_int8.py)'s scoring, and the `proof`, `judge`, `check`, `inject`, `explain` and `layers` steps of cnn_npu.py and artcnn_npu.py are lab checks. They time networks on the NPU or read the results of runs on the device, made with lab tools that are not part of this kit. They are kept so that this is the same code that made the files.
+## Other scripts in this directory
 
-[Back to the kit](../../README.md)
+| Script | Purpose |
+|---|---|
+| [zoo_export.py](zoo_export.py) | Converts Qualcomm AIMET model zoo and ETDS checkpoints into `.cnn` (folding RGB inputs/outputs to luminance) for `cnn_npu.py write --grid`. Upstream checkpoints are not stored in this repository. |
+| [cnn_plan.py](cnn_plan.py), [artcnn_int8.py](artcnn_int8.py) | Scoring and internal bench helpers (`proof`, `judge`, `check`, `inject`, `explain`, `layers` subcommands). Retained so this repository matches the exact converter toolchain that generated the shipped `.net` files. |
+
+[← Back to Thor NPU Kit](../../README.md)

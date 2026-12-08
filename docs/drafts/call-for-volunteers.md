@@ -1,18 +1,19 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Template: invitation for compatibility reports
+# Template: Community Call for Compatibility Reports
 
-A template, not a post: nothing below has been published. Before anyone posts it, a verified place to download the check and a place for reports must exist. Replace both placeholders with them and add the check's independently published SHA-256.
+> [!NOTE]
+> Unpublished draft template. Before posting anywhere, publish a verified download for `thor-npu-check.sh` along with its SHA-256 checksum, set up a submission channel, and replace both `<...>` placeholders below.
 
 ---
 
-**AYN Thor owners · Help map NPU compatibility**
+### AYN Thor owners — help map Hexagon NPU compatibility
 
-The Thor’s NPU can handle motion estimation for Lossless Scaling frame generation. One Thor has already demonstrated it in DroidDeck. I’d like to find out which other firmware versions and chips match the kit’s activation method.
+The AYN Thor's Snapdragon 8 Gen 2 Hexagon NPU can handle motion estimation for Lossless Scaling frame generation (LSFG), freeing up GPU time for games (already demonstrated in DroidDeck on one unit). Before broadening support, we need to see how firmware versions, kernel interfaces, and chip flags vary across other Snapdragon 8 Gen 2 Thors.
 
-The volunteer task is a short compatibility check on a Snapdragon 8 Gen 2 Thor. It uses AYN’s built-in root service, writes a text report and leaves the NPU off if it started off. The device tested so far is rooted, so reports from unmodified devices are particularly useful. Thor Lite is excluded.
+**What we're asking for:** a quick, read-only compatibility check. It leaves the NPU off if it started off and does not flash or modify your system. Reports from **unrooted / stock** units are especially valuable (the Thor tested so far is rooted). *Thor Lite uses a different chip and is excluded.*
 
-1. Get the packed check from <verified download and checksum>.
-2. Follow the [check instructions](../VOLUNTEERS.md). The answer appears in Download after the menu window closes.
-3. Review the report and send it to <submission channel> if you consent to an anonymous compatibility table entry. Reports with a blocked or unknown result are useful too.
+1. Download the packed `thor-npu-check.sh` from `<verified download and checksum>` and verify its SHA-256.
+2. Follow the [step-by-step check guide](../VOLUNTEERS.md). When the **Run script as Root** window closes, `thor-npu-check.txt` will appear in your **Download** folder.
+3. Review the text file and share it via `<submission channel>` if you're happy to have an anonymous row added to the [compatibility table](../REPORTS.md). `blocked` and `unknown` results are just as helpful as `eligible` ones.
 
-Please stop after the check. No activation, APK or Lossless.dll is needed.
+That's it—no activation, APK, or `Lossless.dll` required.

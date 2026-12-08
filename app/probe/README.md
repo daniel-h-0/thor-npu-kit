@@ -1,33 +1,34 @@
-# Developer probe for AYN’s root service
+# Root-Service Developer Probe
 
-This optional diagnostic answers two questions about the [app’s root access](../../docs/APP.md). It is separate from the kit. See [build prerequisites](../../docs/BUILD.md). It requests no permissions. The package id (`thornpu.probe`) and the signing key
-are throwaways.
+Standalone diagnostic APK (`thornpu.probe`) built separately from Thor NPU Kit. It requests **zero Android permissions**, uses a throwaway signing key, and verifies the two assumptions behind the [main app's root path](../../docs/APP.md):
 
-1. Can an installed app reach AYN's root service, PServerBinder, the one behind Thor settings > Run script as Root? The probe asks
-   it for one fixed, read-only command, `echo "$(id) $(getenforce)"`, and shows what came back or what stopped it.
-2. Can a whole report come back? Root appends `id`, `getenforce` and `uname -r` into a file the app created first, and the app
-   reads the file.
+1. **Binder reachability:** Can an ordinary app talk to AYN's `PServerBinder` service (the backend for **Thor settings → Run script as Root**)? Runs one fixed, read-only check: `echo "$(id) $(getenforce)"`.
+2. **File-backed output:** Can root append multi-line output (`id`, `getenforce`, `uname -r`) into a file pre-created in the app's private directory so the app can read full reports without storage permissions?
+
+## Build and run
+
+Requires the standard [build prerequisites](../../docs/BUILD.md#development-apk).
 
 ```powershell
-pwsh -File app/probe/build.ps1                                   # offline; prints the APK's sha256
+pwsh -File app/probe/build.ps1                                # offline; prints APK SHA-256
 adb install app/probe/out/thornpu-probe.apk
-adb shell am broadcast -f 32 -n thornpu.probe/.ProbeReceiver     # the screen stays off; the answer is the result data
+adb shell am broadcast -f 32 -n thornpu.probe/.ProbeReceiver  # runs with screen off; prints result
 adb uninstall thornpu.probe
 ```
 
-The first line identifies the app and device. The next line reports one of these outcomes.
+The broadcast receiver requires Android's `DUMP` permission (ADB or system only), preventing other apps from triggering it. You can also run the same test interactively from the **NPU probe** launcher activity.
 
-| Answer | Meaning |
+## Reading the output
+
+Line 1 identifies the app and device; line 2 reports the service check:
+
+| Outcome | Meaning |
 |---|---|
-| `ANSWERED: uid=0(root) ...` | The app path works (the only pass) |
-| `EMPTY REPLY` | The service answered nothing: a silent refusal of this caller looks like this, so compare with a control from adb |
-| `OTHER REPLY` | An answer without root |
-| `NO ACCESS` | Android refused the service lookup |
-| `NO SERVICE` | The lookup worked, but the service is not visible to apps |
-| `REFUSED` | The call itself failed |
+| `ANSWERED: uid=0(root) ...` | **Pass** — the app path reaches root as expected |
+| `EMPTY REPLY` | Service returned nothing (possible silent refusal; compare with an ADB control) |
+| `OTHER REPLY` | Replied without uid 0 |
+| `NO ACCESS` | Android blocked the `ServiceManager` lookup (expected when **Force SELinux** is on) |
+| `NO SERVICE` | Lookup succeeded, but `PServerBinder` is not visible to apps |
+| `REFUSED` | Binder transaction failed |
 
-When the lookup succeeds, the file channel reports `WORKS`, `FAILED` or `not tried`. A pass holds for a Thor with SELinux permissive, which is
-the unlock's own precondition anyway. The tested Thor had “Force SELinux” off. Its factory default is unverified.
-
-The receiver accepts only senders holding `DUMP` (adb, the system), so no other app can trigger it. The app screen (`NPU probe`)
-asks the same question when the owner taps Ask.
+When the lookup succeeds, the file-channel check reports `WORKS`, `FAILED`, or `not tried`. Passing requires SELinux permissive (**Force SELinux** off in Thor settings), which is also a prerequisite for the NPU unlock itself.

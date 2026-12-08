@@ -1,0 +1,77 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" role="img" aria-labelledby="title desc">
+  <title id="title">How Thor NPU Kit enables the NPU at runtime</title>
+  <desc id="desc">Top row shows why the NPU is disabled on a stock boot: chip fuses mark the NPU as a subset part, the boot chain sets remoteproc-cdsp status to no, and Linux skips creating the device. Bottom row shows the runtime activation: Check and wait at least 120 seconds, thor_npu.ko flips the in-memory status to ok without touching boot partitions, and Qualcomm's driver loads the signed firmware until the next reboot.</desc>
+
+  <!-- Card background -->
+  <rect width="960" height="330" rx="16" fill="#12212e"/>
+
+  <!-- Section 1 label -->
+  <text x="28" y="34" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="1.4" fill="#ffd17a">STOCK BOOT · WHY THE NPU IS OFF</text>
+
+  <!-- Top Row Cards -->
+  <g font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif">
+    <!-- Step 1 -->
+    <rect x="28" y="46" width="272" height="84" rx="10" fill="#232c37" stroke="#536878" stroke-width="1.5"/>
+    <text x="44" y="72" font-size="11" font-weight="700" letter-spacing="1" fill="#ffd17a">CHIP FUSES (QCS8550)</text>
+    <text x="44" y="96" font-size="16" font-weight="700" fill="#f5f8fa">NPU flagged as subset part</text>
+    <text x="44" y="116" font-size="12.5" fill="#b7cad8">nsp=0x1 · subset_parts=8000</text>
+
+    <!-- Arrow 1->2 -->
+    <path d="M308 88h28m-8-7 8 7-8 7" fill="none" stroke="#9eb6c7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Step 2 -->
+    <rect x="344" y="46" width="272" height="84" rx="10" fill="#35251a" stroke="#e5a93c" stroke-width="1.5"/>
+    <text x="360" y="72" font-size="11" font-weight="700" letter-spacing="1" fill="#ffd17a">BOOT CHAIN</text>
+    <text x="360" y="96" font-size="16" font-weight="700" fill="#f5f8fa">Sets DT status = "no"</text>
+    <text x="360" y="116" font-size="12.5" fill="#d9c6a5">/soc/remoteproc-cdsp@32300000</text>
+
+    <!-- Arrow 2->3 -->
+    <path d="M624 88h28m-8-7 8 7-8 7" fill="none" stroke="#9eb6c7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Step 3 -->
+    <rect x="660" y="46" width="272" height="84" rx="10" fill="#203140" stroke="#4c6478" stroke-width="1.5"/>
+    <text x="676" y="72" font-size="11" font-weight="700" letter-spacing="1" fill="#aecbdf">ANDROID KERNEL</text>
+    <text x="676" y="96" font-size="16" font-weight="700" fill="#f5f8fa">Skips cDSP device creation</text>
+    <text x="676" y="116" font-size="12.5" fill="#b7cad8">Driver &amp; signed cdsp.mdt sit idle</text>
+  </g>
+
+  <!-- Divider -->
+  <line x1="28" y1="154" x2="932" y2="154" stroke="#243a4d" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+  <!-- Section 2 label -->
+  <text x="28" y="180" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="1.4" fill="#84f0ce">THOR NPU KIT · RUNTIME ACTIVATION (RAM ONLY)</text>
+
+  <!-- Bottom Row Cards -->
+  <g font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif">
+    <!-- Step 1 -->
+    <rect x="28" y="192" width="272" height="86" rx="10" fill="#18324a" stroke="#5ca4f0" stroke-width="1.5"/>
+    <text x="44" y="218" font-size="11" font-weight="700" letter-spacing="1" fill="#8ec4ff">1 · CHECK &amp; GUARD</text>
+    <text x="44" y="242" font-size="16" font-weight="700" fill="#f5f8fa">Verify Thor, CRCs &amp; uptime</text>
+    <text x="44" y="262" font-size="12.5" fill="#bdd6eb">Waits ≥120 s for vendor loader</text>
+
+    <!-- Arrow 1->2 -->
+    <path d="M308 235h28m-8-7 8 7-8 7" fill="none" stroke="#65dfbc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Step 2 -->
+    <rect x="344" y="192" width="272" height="86" rx="10" fill="#104942" stroke="#65dfbc" stroke-width="2"/>
+    <text x="360" y="218" font-size="11" font-weight="700" letter-spacing="1" fill="#84f0ce">2 · THOR_NPU.KO (IN RAM)</text>
+    <text x="360" y="242" font-size="16" font-weight="700" fill="#f5f8fa">Flips status "no" → "ok"</text>
+    <text x="360" y="262" font-size="12.5" fill="#bfece0">Asks Linux to create the device</text>
+
+    <!-- Arrow 2->3 -->
+    <path d="M624 235h28m-8-7 8 7-8 7" fill="none" stroke="#65dfbc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Step 3 -->
+    <rect x="660" y="192" width="272" height="86" rx="10" fill="#123f49" stroke="#65dfbc" stroke-width="1.5"/>
+    <text x="676" y="218" font-size="11" font-weight="700" letter-spacing="1" fill="#84f0ce">3 · QUALCOMM CDSP DRIVER</text>
+    <text x="676" y="242" font-size="16" font-weight="700" fill="#f5f8fa">Boots signed cdsp.mdt</text>
+    <text x="676" y="262" font-size="12.5" fill="#bfece0">FastRPC live · recovery enabled</text>
+  </g>
+
+  <!-- Footer bar -->
+  <rect x="28" y="292" width="904" height="24" rx="6" fill="#192c3c"/>
+  <text x="480" y="308" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="12" fill="#b7cad8">
+    Boot partitions stay untouched  ·  Restarting clears activation back to stock  ·  Requires SELinux permissive (Force SELinux off)
+  </text>
+</svg>

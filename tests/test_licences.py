@@ -101,7 +101,11 @@ class Declared(unittest.TestCase):
         for f in listed:
             if not (top / f).exists():
                 continue   # (deleted, not yet committed)
-            want ="CC-BY-SA-4.0" if f.startswith("docs/") else "GPL-3.0-or-later"
+            want = "CC-BY-SA-4.0" if f.startswith("docs/") else "GPL-3.0-or-later"
+            if f.endswith(".png"):
+                with self.subTest(f=f):
+                    self.assertIn(f"SPDX-License-Identifier: {want}".encode("ascii"), (top / f).read_bytes())
+                continue
             head = "\n".join((top / f).read_text(encoding="utf-8").splitlines()[:3])
             with self.subTest(f=f):
                 self.assertIn(f"SPDX-License-Identifier: {want}", head)

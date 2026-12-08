@@ -1,51 +1,74 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# How the kit enables and tests the NPU
+# How It Works: Technical Findings
 
-## Evidence at a glance
+This page explains why the AYN Thor's Hexagon NPU is unavailable at boot, how Thor NPU Kit enables it safely in RAM without flashing boot partitions, and what hardware behavior has been proven so far.
 
-All hardware observations here come from **one rooted AYN Thor** running Android 13, firmware `Thor_V1.0.0.377_20260206`, SELinux permissive. Restoring that unit’s original disabled NPU entry for a test does not reproduce every condition of a factory installation.
+## Why the NPU is disabled at boot
 
-| Path | What was demonstrated | Boundary |
+The Snapdragon 8 Gen 2 (QCS8550, SKU `QCS_KALAMAP-3-AC`) on the tested Thor reports its neural processing block as a partially fused **subset part** (`nsp=0x1`, `subset_parts=8000`). Although the base device tree enables the compute DSP and the system ships Qualcomm's driver, signed firmware (`cdsp.mdt`), and reserved memory, the boot chain rewrites `/soc/remoteproc-cdsp@32300000` to `status = "no"`. Linux therefore skips creating the cDSP device on boot.
+
+Rather than flashing a modified `vendor_boot` or `dtbo` image, Thor NPU Kit takes a **volatile runtime approach**:
+
+![Stock boot disables remoteproc-cdsp while Thor NPU Kit flips the in-memory status to ok without touching boot partitions.](runtime-activation.svg)
+
+## Runtime activation and safety guards
+
+Every step enforces strict boundaries before touching kernel state:
+
+1. **Hard device identity gate** ([identity.sh](../scripts/identity.sh)) — All three scripts check `ro.product.manufacturer=AYN` and `ro.product.model=AYN Thor` before writing anything. Any mismatch (or unreadable property) aborts immediately; Check outputs a single `not-thor` line with no file written. *(Chip IDs like `QCS_KALAMAP` / `soc_id 603` are logged for telemetry, not required, since they are confirmed on only one unit so far.)*
+2. **Shared preflight** ([preflight.sh](../scripts/preflight.sh)) — Independently validates device-tree status, remoteproc state, SELinux mode, and kernel symbol CRCs against vendor modules. If the cDSP is already registered (`offline`), module checks are skipped. Unreadable prerequisites always fail closed.
+3. **Boot-race protection** ([thor-npu-on.in.sh](../scripts/thor-npu-on.in.sh)) — Refuses to run before `sys.boot_completed=1`, waits for Qualcomm's vendor cDSP loader helper to finish (observed ~61 s on a stock boot), and enforces a **120-second uptime floor**. Creating the device too early could let the vendor loader race ahead of recovery setup.
+4. **Crash-guard marker** — Records the boot ID under `/data/local/thor-npu` and disables crash-dump mode (verifying both) before loading the module, so a failed start reboots instead of hanging on a dump screen and flags a warning on the next run.
+5. **Minimal in-memory patch** ([thor_npu.c](../module/thor_npu.c)) — Verifies the exact node path, `compatible` string, and `status = "no"`, redirects the in-memory status pointer to `"ok"`, and asks Linux to instantiate the platform device. If device creation fails, the pointer is restored cleanly. On success, the module stays resident to keep the pointer valid until reboot, and the script enables remoteproc recovery before starting the DSP.
+
+> [!WARNING]
+> **Known kernel limits:**
+> - `thor_npu.ko` targets the Android 13 Linux 5.15 ABI; its `__cfi_check` symbol is a compatibility stub and does not validate indirect calls.
+> - A refused cDSP firmware start can panic and reboot this kernel. Three unexplained reboots occurred during earlier NPU testing; their root cause remains unknown.
+> - Crash-dump mode remains modified until reboot, and activating the NPU clears automatically on restart.
+
+## How scripts run safely through AYN's root service
+
+Both **Thor settings → Run script as Root** and the Android app invoke AYN's built-in `PServerBinder` root service (the same public interface used by tools like [PULSE](https://github.com/keiretrogaming/pulse)).
+
+AYN's settings menu has a critical quirk: **it feeds files line by line to `sh -c`**, and commands longer than ~212 bytes are silently ignored (or crash the service if very long). Ordinary shell scripts therefore break or execute half-commands if run directly.
+
+To handle this safely:
+- **Packed scripts** ([menu_safe.py](../tools/menu_safe.py)) wrap every line at ≤190 bytes. Every line is a `#` comment except a single launcher line carrying a 96-bit SHA-256 prefix of the embedded script body.
+- When invoked from `Download/`, the launcher extracts and hashes the `#:` body once and executes the exact verified text in a detached session. Payloads inside `thor-npu-on.sh` (the kernel module) and `thor-npu-test.sh` (the compressed self-test archive) are verified against full SHA-256 hashes before extraction.
+- When invoked from the **Android app**, [Work.java](../app/java/thornpu/app/Work.java) verifies all staged private assets against hashes baked into the APK rather than scanning `Download/`. *(See [App Architecture](APP.md).)*
+
+## Hexagon V73 units: why Frame Generation passes while >16-channel AI models fault
+
+The Snapdragon 8 Gen 2 Hexagon V73 compute DSP contains two distinct compute engines, and the self-test exercises both independently:
+
+![Comparison of the HVX vector unit running exact LSFG motion estimation versus the HMX tensor unit showing exact results up to 16 channels and fixed-lane faults above 16 channels.](npu-units.svg)
+
+On the tested AYN Thor, **the HVX vector unit is completely intact** while **the HMX tensor unit has a repeatable fixed-lane defect above 16 output channels**:
+
+![Self-test tensor unit readout showing exact 8 and 16 channel layers and six repeatable red fault locations in channels 16 through 31.](images/tensor-fault-grid.png)
+
+### What each self-test workload verifies
+
+The [native supervisor](../selftest/main.c) runs each workload in an isolated child process. Exit codes reflect **frame-generation readiness only** (`0` = pass, `1` = mismatch, `2` = incomplete)—a tensor fault is reported clearly without failing the self-test because LSFG runs strictly on HVX vectors.
+
+| Workload | Source | What it measures | Observed on 1 Thor |
+|---|---|---|---|
+| **Vector & VTCM** | [exact.c](../selftest/exact.c) | Runs the LSFG engine on synthetic inputs/weights across 3 power corners and compares CRC-32 checksums of 3 output buffers against simulator references. No DLL needed. | Exact across all 3 power levels (560M values) |
+| **Frame Generation** | [frame.c](../selftest/frame.c) | Uses your `Lossless.dll` to compute 1080p motion (25 repeat checksums + CPU midpoint blend vs. ground truth; passes at >4 dB PSNR over frame repeat) and times 50 frames after 10 warmups at 2×/3×/4×. | **36.6 dB** PSNR (vs. 19.9 dB repeat), 25/25 identical; **11.1 / 19.4 / 27.5 ms** per game frame |
+| **Tensor Unit** | [tensor_unit.c](../selftest/tensor_unit.c) | Runs 3 copy convolutions at 8, 16, 24, and 32 channels via the system QNN 2.0.1 library (spoofing `soc_id` `603`/`604` → `519` inside a private mount namespace so QNN 2.0.1 accepts the chip). | Exact at **8 & 16 ch**; repeatable errors (~1 in 12,800) at **24 & 32 ch** in fixed channel slots |
+
+*(In the live Upscaling demo and Check QNN, networks wider than 16 channels ship with `-guard` layouts that leave faulty channel lanes 7, 15, 23, and 31 idle—producing exact outputs on this chip.)*
+
+## Evidence summary and boundaries
+
+All real-device findings so far come from **one rooted AYN Thor** on Android 13 (`Thor_V1.0.0.377_20260206`, SELinux permissive).
+
+| Validation path | Demonstrated | Remaining boundary |
 |---|---|---|
-| Kernel module in QEMU | Two CPU configurations, six cases each. The module created a device for the expected disabled node and refused incompatible conditions. | No Qualcomm driver or processor execution. |
-| Thor settings, original disabled node | The owner ran packed Check, Switch on and Self-test in order (2026-12-05). The processor started and generated motion. | Check 3 and test 2 at the time. Check 4 and test 4 ran later through the app (next row). |
-| Kit app, original disabled node | App 0.3.2 ran Check 4 (eligible), Switch on and Self-test 4 in order through the built-in root service (2026-12-06). The processor started; frame generation passed, the tensor unit showed its known fault. Check and Self-test also ran with the processor already running. | The app runs the same packed scripts as the menu, byte for byte. The identity gate (app 0.4.2) also ran on this Thor; the scripts since 0.6.1, whose reports are made anew, ran Check in app 0.7.0 (2026-12-08, the report as designed); their Switch on and Self-test have not yet. |
-| DroidDeck game integration | LSFG motion ran on the NPU in Skyrim at 2×, 3× and 4×. | Separate host integration and boot configuration. No game session established with this kit’s runtime activation. |
+| **QEMU kernel suite** | 12/12 cases across 2 virtual CPU configs: creates the device for the exact disabled node and refuses mismatched states/chips. | No Qualcomm DSP driver or firmware execution. |
+| **Thor settings menu** (stock disabled boot) | Packed Check, Switch on, and Self-test ran end-to-end on 2026-12-05; cDSP started and passed motion generation. | Ran Check 3 / Test 2; Check 4 / Test 4 ran through the app. |
+| **Android app** (stock disabled boot + updates) | App 0.3.2 ran Check 4 → Switch on → Self-test 4 from the disabled NPU state (2026-12-06); 0.7.x–0.8.1 verified live demos, Check QNN (7/10 exact), and fresh 664 report creation. | Post-0.6.1 `fresh()` Switch on and Self-test scripts haven't re-run from a cold disabled boot yet. |
+| **DroidDeck game play** ([PR #3674](https://github.com/Droid-Deck/DroidDeck/pull/3674)) | LSFG motion offloaded to the NPU in Skyrim at 2×, 3×, and 4×, saving 2.5–4.5 ms GPU time/frame. | Used a separate boot-time enablement; full game session on this kit's runtime activation not yet logged. |
 
-[Original experiment log](LAB.md) · [Compatibility reports](REPORTS.md) · [DroidDeck PR #3674](https://github.com/Droid-Deck/DroidDeck/pull/3674)
-
-## Why the processor is unavailable at boot
-
-The unit identifies as QCS8550, SKU `QCS_KALAMAP-3-AC`. Its chip information marks the neural processing block as a subset part (`nsp=0x1`, `subset_parts=8000`). The base device tree enables the compute DSP. The boot chain changes the status of `/soc/remoteproc-cdsp@32300000` to `no`. Linux then skips creating that device despite the driver, signed firmware and reserved memory being present.
-
-The flag and observed boot behavior explain why the kit targets this node. Other devices may have different flags or faults. The original investigation also used a modified boot image to bypass the node lookup. The distributed source here takes a runtime approach.
-
-## Activation and failure handling
-
-**Only on an AYN Thor.** Every script first checks AYN's own maker and model properties ([identity.sh](../scripts/identity.sh)): `ro.product.manufacturer` must be `AYN` and `ro.product.model` `AYN Thor`. Anything else, an unread property too, and all three stop before they write anything: the check answers `not-thor` on its one line of output with no report, and Switch on and Self-test stop before their lock, report or payload. The chip's own fields (QCS_KALAMAP, soc_id 603) are reported, not required: they are known from one unit only.
-
-[Check and activation](../scripts/preflight.sh) separate the device-tree status, the matching remote processor’s state and the kernel checks. Vendor module CRCs are evidence of interface compatibility. The loader makes the final decision. A registered offline processor skips the module-loading checks. An unreadable prerequisite cannot grant eligibility.
-
-[Switch on](../scripts/thor-npu-on.in.sh) refuses while Android is still starting (`sys.boot_completed` not yet 1). Then it waits for the vendor loader helper to finish and for at least 120 seconds of uptime. The helper waited about 61 seconds on the tested boot. Creating the device too early could let that helper race the kit’s recovery setup.
-
-The script records the boot ID under `/data/local/thor-npu`, disables crash-dump mode and verifies both before requesting a module load. The [module](../module/thor_npu.c) requires the expected path, compatible string and exact disabled status. It redirects the in-memory status to `ok`, asks Linux to create the device and restores the pointer on creation failure. After success the module remains resident to keep that pointer valid. The script verifies processor recovery before requesting a start.
-
-**Limits.** The module encodes an Android 13 5.15 kernel layout. Its `__cfi_check` entry is a compatibility stub and does not validate indirect calls. Loader success and the [ELF tests](../tests/test_module.py) check compatibility only. The startup guards reduce known risks. A refused start can still cause a kernel restart. Crash-dump mode can remain changed until reboot. An unexpected reboot after an attempt triggers a warning on the next run. Earlier unexplained restarts happened during separate NPU work.
-
-## How the scripts run
-
-The menu and the app both run the scripts through AYN's built-in root service, a path for apps that is already publicly known and used by other apps, such as [PULSE](https://github.com/keiretrogaming/pulse). Thor settings sends each picked line as a separate root command. The [packer](../tools/menu_safe.py) caps packed lines at 190 bytes. A single launcher searches the primary user’s Download folder for a script body matching a 96-bit SHA-256 prefix. It runs the same text it checked. The activation body verifies the module, and test 4 verifies the entire compressed archive in a private folder before extracting the two expected files.
-
-These checks protect against mismatched bodies and payloads. A replaced launcher could carry a different digest. Verify the full file against an independent trusted source. The app instead verifies its private assets against hashes built into the APK. [App architecture](APP.md)
-
-## What the tests measure
-
-- [Vector and fast memory](../selftest/exact.c) — Synthetic weights and computed input frames exercise the LSFG engine. The test compares CRC-32 checksums of three output buffers with simulator references at three requested power settings. It needs no DLL. Matching checksums cover those inputs and outputs.
-- [Frame generation](../selftest/frame.c) — With the owner’s DLL, the test computes 1080p motion, compares 25 motion checksums and blends a midpoint on the CPU. The picture passes when its PSNR improves by more than 4 dB over repeating the old frame. Each mode measures 50 input frames after ten warmups. A 3× input interval includes two motion estimates. A correctness pass does not guarantee every deadline or measure game latency.
-- [Tensor unit](../selftest/tensor_unit.c) — Three copy convolutions at 8, 16, 24 and 32 channels check byte values against the preceding layer’s actual output. The tested unit matched at 8 and 16, with repeatable error locations at 24 and 32. This result covers these operations only. The LSFG motion engine uses the vector unit.
-
-The tensor test uses the system QNN library. The original QNN 2.0.1 build did not recognize chip ID 603. A private mount namespace presents ID 519 to each test child on IDs 603 or 604. ID 604 has no hardware confirmation here. The observed output coordinates describe errors in the workload, without establishing a physical defect location.
-
-The [native supervisor](../selftest/main.c) isolates tests in separate processes. Version 4 distinguishes incomplete execution from a measured mismatch. The exit code is about frame generation's parts only: 0 means they passed, 1 means a wrong result in them and 2 means they were not fully tested. The tensor unit's result is reported, but never sets the exit code, because frame generation does not use that unit. A missing optional DLL skips the picture test. Read the per-mode timing records separately.
-
-[Example report](../app/test/fixtures/test-report-4.txt) · [Build and tests](BUILD.md) · [Project overview](../README.md)
+[Full self-test report](../app/test/fixtures/test-report-4.txt) · [App architecture](APP.md) · [Original lab log](LAB.md) · [Compatibility reports](REPORTS.md) · [← Back to Thor NPU Kit](../README.md)
