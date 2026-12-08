@@ -19,7 +19,7 @@ RATE_LIMIT_MAX = "5"
 [[d1_databases]]
 binding = "DB"
 database_name = "thor-npu-intake"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "bbe4e734-bfbc-4225-bf40-f7c1e48eb47c"
 
 # Set secrets before deploying (never commit them):
 #   npx wrangler secret put SERVER_PEPPER

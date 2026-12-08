@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Example GitHub Actions workflow for the separate public data repository (e.g. daniel-h-0/thor-npu-data).
-# Pulls pending reports from the Cloudflare Worker, validates every entry, regenerates JSONL/CSV/summary/Pages,
-# and opens a reviewable Pull Request so untrusted reports never publish without inspection.
+# Example GitHub Actions workflow for the separate public data repository (daniel-h-0/thor-npu-data).
+# Pulls sanitized reports from the Cloudflare Worker, validates every entry, regenerates JSONL/CSV/summary/Pages,
+# and opens or updates a single reviewable Pull Request so untrusted reports never publish without inspection.
 
 name: Sync community hardware reports
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       status_filter:
-        description: 'Intake status to pull (pending or all)'
+        description: 'Intake status to pull (pending, approved, or all)'
         default: 'all'
         required: true
 
@@ -36,27 +36,35 @@ jobs:
           EXPORT_TOKEN: ${{ secrets.EXPORT_TOKEN }}
           STATUS_FILTER: ${{ inputs.status_filter || 'all' }}
         run: |
+          if [ -z "$INTAKE_URL" ] || [ -z "$EXPORT_TOKEN" ]; then
+            echo "INTAKE_URL variable and EXPORT_TOKEN secret must both be configured." >&2
+            exit 1
+          fi
           curl -fsSL -H "Authorization: Bearer ${EXPORT_TOKEN}" \
             "${INTAKE_URL%/}/v1/export?status=${STATUS_FILTER}" \
             -o incoming.json
       - name: Validate and publish dataset artifacts
         run: |
-          python3 .kit/tools/publish_dataset.py incoming.json --out . --include-pending
-      - name: Open review PR if dataset changed
+          python3 .kit/tools/publish_dataset.py incoming.json --out . --include-pending --strict
+      - name: Open or update review PR if dataset changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           rm -f incoming.json
+          rm -rf .kit
           if git diff --quiet && [ -z "$(git status --porcelain)" ]; then
             echo "No dataset changes."
             exit 0
           fi
-          BRANCH="sync-$(date -u +%Y%m%d-%H%M)"
+          BRANCH="sync/incoming-reports"
           git config user.name "thor-npu-sync[bot]"
           git config user.email "thor-npu-sync@users.noreply.github.com"
-          git checkout -b "$BRANCH"
+          git checkout -B "$BRANCH"
           git add data/ site/
           git commit -m "Sync anonymized hardware reports ($(date -u +%Y-%m-%d))"
-          git push -u origin "$BRANCH"
-          gh pr create --title "Sync anonymized reports ($(date -u +%Y-%m-%d))" \
-            --body "Automated export from the intake worker. Review diff for anomalies before merging; merging deploys GitHub Pages."
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          git push --force origin "$BRANCH"
+          if ! gh pr list --head "$BRANCH" --state open --json number -q '.[0].number' | grep -q .; then
+            gh pr create --head "$BRANCH" --base main \
+              --title "Sync anonymized reports ($(date -u +%Y-%m-%d))" \
+              --body "Automated export from the intake worker. Review the diff for anomalies before merging; merging deploys GitHub Pages."
+          fi

@@ -8,7 +8,7 @@
 # -Keystore <the release key's .p12, where the maintainer keeps it>: sign with the release key instead of the local development key.
 # apksigner asks for its password in this console (nothing here takes, stores or prints it). The key file is read where it is, never
 # copied, and the build fails, deleting the APK, unless the signed APK carries exactly the release certificate below (docs/BUILD.md).
-param([string]$Python = 'python', [string]$Ndk = '', [string]$Qairt = '', [string]$Keystore = '', [string]$KeyAlias = 'thornpukit', [string]$IntakeUrl = '')
+param([string]$Python = 'python', [string]$Ndk = '', [string]$Qairt = '', [string]$Keystore = '', [string]$KeyAlias = 'thornpukit', [string]$IntakeUrl = 'https://thor-npu-intake.thornpukit.workers.dev')
 $ErrorActionPreference = 'Stop'
 if ($IntakeUrl -and $IntakeUrl -notmatch '^https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~/-]*)?$') {
     throw "-IntakeUrl must be a plain https:// URL (got: $IntakeUrl)"
