@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.Presentation;
 import android.content.ActivityNotFoundException;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -1203,7 +1204,11 @@ public final class MainActivity extends Activity implements SettingsView.Actions
 
     // ---- without the app's buttons
 
-    /** The three scripts into Download, for the settings menu. This app's own earlier copies go first, so that no old one is left to be picked. */
+    /**
+     * The three scripts into Download, for the settings menu. This app's own earlier copies go first, under any name Android gave them
+     * (SavedName), so that no old one is left to be picked. A name that another app's or adb's file holds is not taken over: Android would
+     * store the new copy under another name, which the menu's launcher does not find, so that copy is removed again and the note says so.
+     */
     @Override
     public void saveScripts() {
         if (!thor) {
@@ -1214,11 +1219,10 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         inBackground(() -> {
             int saved = 0;
             String error = null;
-            java.util.List<String> renamed = new java.util.ArrayList<>();
+            java.util.List<String> taken = new java.util.ArrayList<>();
             for (String name : new String[] {"thor-npu-check.sh", "thor-npu-on.sh", "thor-npu-test.sh"}) {
                 try {
-                    // (without a storage permission, Android shows an app only the files it put there itself)
-                    getContentResolver().delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI, MediaStore.Downloads.DISPLAY_NAME + "=?", new String[] {name});
+                    removeOwnCopies(name);
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.Downloads.DISPLAY_NAME, name);
                     v.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
@@ -1233,26 +1237,57 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                             out.write(b, 0, n);
                         }
                     }
-                    // the name Android stored (a file of that name that this install does not own keeps it: the new one gets another)
-                    try (android.database.Cursor c = getContentResolver().query(u, new String[] {MediaStore.Downloads.DISPLAY_NAME}, null, null, null)) {
-                        String stored = c != null && c.moveToFirst() ? c.getString(0) : null;
-                        if (stored != null && !stored.equals(name)) {
-                            renamed.add(name + " as " + stored);
-                        }
+                    // the name Android stored (a file of that name that this app does not own keeps it: the new one gets another)
+                    String stored;
+                    try (Cursor c = getContentResolver().query(u, new String[] {MediaStore.Downloads.DISPLAY_NAME}, null, null, null)) {
+                        stored = c != null && c.moveToFirst() ? c.getString(0) : null;
+                    }
+                    if (stored != null && !stored.equals(name)) {
+                        getContentResolver().delete(u, null, null);   // (the menu would never run it under that name)
+                        taken.add(name);
+                        continue;
                     }
                     saved++;
                 } catch (Exception e) {
                     error = message(e);
                 }
             }
-            String names = renamed.isEmpty() ? "" : " Another file had the name, so Android saved " + String.join(", ", renamed)
-                    + " (the settings menu runs it under that name too).";
-            final String note = (error == null ? "Saved: " + saved + " scripts in Download." : "Not all saved (" + error + ").") + names;
+            String note = error == null ? "Saved: " + saved + " scripts in Download." : "Not all saved (" + error + ").";
+            if (!taken.isEmpty()) {
+                note += " Not saved: " + String.join(", ", taken) + ". Another file in Download, not this app's, has "
+                        + (taken.size() == 1 ? "that name" : "those names")
+                        + ", and the settings menu finds a script only under its own name. Delete that file in Files, then save again.";
+            }
+            final String shown = note;
             onUi(() -> {
-                saveNote = note;
+                saveNote = shown;
                 render();
             });
         });
+    }
+
+    /**
+     * This app's own copies of a script in Download, under its name or a name Android gave a copy (SavedName). Without a storage permission
+     * Android lists an app only the files it put there itself; the owner is checked as well, and a file Android refuses to delete is left.
+     */
+    private void removeOwnCopies(String name) {
+        String[] cols = {MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.OWNER_PACKAGE_NAME};
+        java.util.List<Uri> own = new java.util.ArrayList<>();
+        try (Cursor c = getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cols, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                String owner = c.getString(2);
+                if (SavedName.copyOf(name, c.getString(1)) && (owner == null || owner.equals(getPackageName()))) {
+                    own.add(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)));
+                }
+            }
+        }
+        for (Uri u : own) {
+            try {
+                getContentResolver().delete(u, null, null);
+            } catch (SecurityException e) {
+                // (not this app's after all: it stays)
+            }
+        }
     }
 
     private static long parseLong(String s) {
