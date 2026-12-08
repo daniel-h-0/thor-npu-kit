@@ -83,7 +83,7 @@ The answers are read in the order of Qualcomm's open-source FastRPC header. If t
 
 | Symptom | What to do |
 |---|---|
-| No root access | The app can't reach AYN's root service. If **Force SELinux** is on in Thor settings, the kit needs it off; then tap Refresh. Other errors are shown as they are. |
+| No root access | The app can't reach AYN's root service. If **Force SELinux** is on in Thor settings, the kit needs it off; then tap Refresh. While it is off, any installed app can use that service, so [install only apps you trust](../README.md#before-you-run-anything). Other errors are shown as they are. |
 | Switch on unavailable | The note under it says why: run Check first (once after every restart), turn Force SELinux off, or the NPU is on already. A Check that refuses says why in its answer. |
 | Unexpected restart | Save the report and stop testing until the cause is understood. The next activation attempt may warn about the previous boot. |
 | A step appears stuck | Refresh and inspect the log. A timeout ends app monitoring, while a detached process may still run. A stale lock clears on restart. |

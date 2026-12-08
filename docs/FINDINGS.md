@@ -34,7 +34,7 @@ The script records the boot ID under `/data/local/thor-npu`, disables crash-dump
 
 ## How the scripts run
 
-Thor settings sends each picked line as a separate root command. The [packer](../tools/menu_safe.py) caps packed lines at 190 bytes. A single launcher searches the primary user’s Download folder for a script body matching a 96-bit SHA-256 prefix. It runs the same text it checked. The activation body verifies the module, and test 4 verifies the entire compressed archive in a private folder before extracting the two expected files.
+The menu and the app both run the scripts through AYN's built-in root service, a path for apps that is already publicly known and used by other apps, such as [PULSE](https://github.com/keiretrogaming/pulse). Thor settings sends each picked line as a separate root command. The [packer](../tools/menu_safe.py) caps packed lines at 190 bytes. A single launcher searches the primary user’s Download folder for a script body matching a 96-bit SHA-256 prefix. It runs the same text it checked. The activation body verifies the module, and test 4 verifies the entire compressed archive in a private folder before extracting the two expected files.
 
 These checks protect against mismatched bodies and payloads. A replaced launcher could carry a different digest. Verify the full file against an independent trusted source. The app instead verifies its private assets against hashes built into the APK. [App architecture](APP.md)
 
