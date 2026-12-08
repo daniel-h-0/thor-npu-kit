@@ -34,6 +34,24 @@ The build checks the [engine revision and DSP checksum](../tools/engine.ps1), re
 
 The engine checkout and [v0.1.0 DSP library](https://github.com/daniel-h-0/lsfg-hexagon/releases/tag/v0.1.0) live under `.deps/`. Preparation leaves existing files alone. If verification fails, inspect and move aside the mismatched input before rerunning it. Neither local builds nor [CI](../.github/workflows/build.yml) assume another workspace or a previous CI artifact.
 
+### Release key
+
+Released APKs are to be signed with one key that the maintainer keeps outside every repository. No release key exists yet. [tools/release-key.ps1](../tools/release-key.ps1) makes one, once:
+
+```powershell
+./tools/release-key.ps1 -Folder <a folder outside every repository> -DryRun   # checks, makes nothing
+./tools/release-key.ps1 -Folder <the same folder>
+```
+
+keytool asks for the password itself: twice to make the key, once more to export the public certificate. The script never takes, stores or prints the password. It refuses a folder inside a git work tree, never replaces an existing key, and on Windows limits the key file to its owner, SYSTEM and Administrators. It writes `thornpukit.p12` (PKCS12, RSA 4096, valid 10,000 days; private) and `thornpukit.cert.pem` (public: its SHA-256 identifies signed APKs). Then:
+
+1. Keep the password in a password manager.
+2. Copy the `.p12` file to two places away from the build machine, for example an encrypted USB drive and an encrypted archive in storage you trust. Keep it out of every repository and every unencrypted cloud folder.
+3. From each copy, run `keytool -list -keystore <copy> -storetype PKCS12`. It asks for the password and lists the key, which proves both.
+4. Publish the certificate's SHA-256 with the releases.
+
+Without the key and its password, no update installs over an APK signed with it, and changing keys means uninstalling, which loses the app's data.
+
 ### Individual components
 
 ```powershell
