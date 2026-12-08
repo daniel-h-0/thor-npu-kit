@@ -214,12 +214,14 @@ final class ResultsView extends LinearLayout {
                 numbers.addView(bar, Ui.wide(c, 2));
             }
         }
-        if (!t.vector.isEmpty()) {
-            boolean exact = t.vector.size() == 3;
-            for (String l : t.vector) {
-                exact &= l.contains("speed: exact") && !l.contains("default");
-            }
-            TextView v = Ui.text(c, exact ? "Vector unit exact at every speed" : "Vector unit: see the report", 13, exact ? Ui.GOOD : Ui.WARN, false);
+        int vs = t.vectorStatus();
+        if (vs != Report.Test.VECTOR_NONE) {
+            String label = vs == Report.Test.VECTOR_EXACT_ALL ? "Vector unit exact at every tested speed"
+                    : vs == Report.Test.VECTOR_FAULT ? "Vector unit fault: see the report"
+                    : vs == Report.Test.VECTOR_EXACT_DEFAULT ? "Vector unit exact at default speed only (other speeds could not be set)"
+                    : "Vector unit not fully tested: see the report";
+            int color = vs == Report.Test.VECTOR_EXACT_ALL ? Ui.GOOD : vs == Report.Test.VECTOR_FAULT ? Ui.BAD : Ui.WARN;
+            TextView v = Ui.text(c, label, 13, color, false);
             v.setPadding(0, Ui.dp(c, 10), 0, 0);
             numbers.addView(v);
         }
@@ -267,17 +269,7 @@ final class ResultsView extends LinearLayout {
         Ui.recolor(Ui.chipOf(silicon), worst != null ? "Fault" : allExact ? "Exact" : "Partly tested", worst != null ? Ui.WARN : allExact ? Ui.GOOD : Ui.DIM);
 
         LinearLayout text = Ui.column(c);
-        int upTo = t.exactUpTo();
-        String head;
-        if (worst != null) {
-            head = (upTo > 0 ? "Exact up to " + upTo + " channels. " : "") + String.format(Locale.ROOT, "At %d: 1 value in %,d wrong, always at the same %d places.",
-                    worst.channels, worst.oneIn, worst.affected >= 0 ? worst.affected : worst.places.size());
-        } else if (allExact) {
-            head = "Every width tested was exact.";
-        } else {
-            head = "Not every width could be tested (see the report).";
-        }
-        text.addView(Ui.text(c, head, 14, Ui.TEXT, false));
+        text.addView(Ui.text(c, t.tensorSummary(), 14, Ui.TEXT, false));
         TextView why = Ui.text(c, "AI models use this unit. Frame generation doesn't.", 13, Ui.DIM, false);
         why.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 6));
         text.addView(why);

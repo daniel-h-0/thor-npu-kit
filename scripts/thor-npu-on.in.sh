@@ -97,5 +97,5 @@ echo start > "$q/state" || stop "the NPU's processor refused the start"
 i=0; while [ "$(cat $q/state)" != running ] && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
 [ "$(cat $q/state)" = running ] || stop "the NPU's processor did not start ($(cat $q/state))"
 say "ON: the NPU is on until the next restart."
-say "Not tested: whether this unit's NPU calculates correctly everywhere (these chips are sold as having a partly good NPU)."
+say "Not tested: whether this unit's NPU calculates accurately (run Self-test to check both the vector and tensor units)."
 exit 0

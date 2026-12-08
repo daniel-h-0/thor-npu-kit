@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Thor NPU self-test:   thor-npu-test <folder with libthorflow_skel.so> [Lossless.dll or -] [picture.png or -] [exact|frame|tensor]
-// It keeps apart what is apart on a partly good chip: the units that frame generation uses, and the one it does not.
+// It keeps apart the NPU units independently: the vector unit that frame generation uses, and the tensor unit that AI models use.
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -47,9 +47,9 @@ int main(int n, char **a)
     const int t = RUN(tensor, "3. Tensor unit (what AI models use; frame generation does not)", 400);
 
     // The answer and the exit code are about frame generation, the kit's purpose: 0 its parts passed, 1 a wrong result in them, 2 something it
-    // needs could not be fully tested. The tensor unit (AI models only) has its own line and never sets the code: these chips are sold with a
-    // partly good NPU, and a fault there is expected. Only a run of the tensor test alone ("tensor") answers with its result.
-    static const char *T[] = {"no fault found in the tensor unit", "a fault in the tensor unit: their results can be slightly wrong",
+    // needs could not be fully tested. Frame generation uses the vector unit alone, so the tensor unit (AI models only) has its own line and
+    // never sets the combined exit code; other chips may have an intact tensor unit or arbitrary faults. Only "tensor" alone sets the code.
+    static const char *T[] = {"no fault found in the tensor unit", "a fault in the tensor unit: AI model outputs may be wrong",
                               "not tested (see above)", "only partly tested (see above)"};
     const int wrong = x == TEST_FAULT || f == TEST_FAULT;
     const char *summary = wrong ? "does NOT work properly on this NPU (a wrong result above)"

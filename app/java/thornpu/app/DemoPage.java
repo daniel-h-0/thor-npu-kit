@@ -36,6 +36,9 @@ final class DemoPage extends LinearLayout {
 
         /** A demo started (true) or ended (false): the steps wait while one runs. */
         void demoRunning(boolean on);
+
+        /** Latest completed Check QNN result for this device, or null if not yet run. */
+        QnnCheck qnnResult();
     }
 
     private static final String[] FG_MODES = {"Generated", "Game rate", "Every refresh"};
@@ -224,11 +227,17 @@ final class DemoPage extends LinearLayout {
         render();
     }
 
-    /** Under the picker: what the Thor tested does with the chosen network's layers, if they are wider than it computes exactly. */
+    /** Under the picker: this device's Check QNN result for the chosen network, or unit-neutral layout facts until checked. */
     private void showNetNote() {
-        String s = Nets.ALL[net].wideNote();
-        netNote.setText(s == null ? "" : s);
-        netNote.setVisibility(s == null ? GONE : VISIBLE);
+        if (netNote == null) {
+            return;
+        }
+        QnnCheck q = host.qnnResult();
+        Nets n = Nets.ALL[net];
+        int kind = n.noteKind(q);
+        netNote.setText(n.note(q));
+        netNote.setTextColor(kind == Nets.NOTE_GOOD ? Ui.GOOD : kind == Nets.NOTE_WARN ? Ui.WARN : kind == Nets.NOTE_BAD ? Ui.BAD : Ui.DIM);
+        netNote.setVisibility(VISIBLE);
     }
 
     private static View option(Context c, String label, Ui.Choice choice) {
@@ -276,6 +285,7 @@ final class DemoPage extends LinearLayout {
                 mults.allow(i, !on || supported == 0 || (supported & (1 << MULTS[i])) != 0);
             }
         }
+        showNetNote();
     }
 
     private void setState(String s, int color) {

@@ -14,6 +14,7 @@
 #include <sys/mount.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <zlib.h>
 
 #include "qnn_abi.h"
 #include "selftest.h"
@@ -61,7 +62,7 @@ static void picture(uint8_t *p, size_t n, int k)
     }
 }
 
-typedef struct { int rc, where; uint64_t checked, wrong; uint32_t lane[LAYERS][64][8][8]; uint32_t pair_and[28], pair_or[28]; } result;
+typedef struct { int rc, where; uint64_t checked, wrong; uint32_t differ; uint32_t lane[LAYERS][64][8][8]; uint32_t pair_and[28], pair_or[28]; } result;
 
 static int fail(result *r, int where, qnn_rc rc) { r->where = where; r->rc = (int)(rc & 0xffff) ? (int)(rc & 0xffff) : -1; return -1; }
 
@@ -109,11 +110,15 @@ static int run(int c, result *r)
     uint8_t outs[LAYERS * sizeof(qnn_tensor)];
     tin.data = in; tin.bytes = (uint32_t)n;
     for (int l = 0; l < LAYERS; l++) { tout[l].data = got[l]; tout[l].bytes = (uint32_t)n; memcpy(outs + (size_t)l * T, &tout[l], T); }
+    uint32_t sum[CASES][LAYERS] = {{0}};
     for (int rep = 0; rep < REPEATS; rep++)
         for (int k = 0; k < CASES; k++) {
             picture(in, n, k);
             if ((rc = F->graph_execute(graph, &tin, 1, outs, LAYERS, NULL, NULL))) return fail(r, 9, rc);
             for (int l = 0; l < LAYERS; l++) {
+                const uint32_t h = (uint32_t)crc32(0, got[l], (uInt)n);
+                if (!rep) sum[k][l] = h;
+                else if (h != sum[k][l]) r->differ++;
                 right_answer(l ? got[l - 1] : in, want, l, c);
                 r->checked += n;
                 if (!memcmp(got[l], want, n)) continue;
@@ -226,7 +231,10 @@ int test_tensor_unit(const char *folder)
             for (int ch = 0; ch < c; ch++) for (int x = 0; x < 8; x++) for (int y = 0; y < 8; y++) if (r.lane[l][ch][x][y]) {
                 if (places++ < 12) printf("      layer %d: channel %d, column %d and row %d of every 8x8 block: %u times\n", l + 1, ch, x, y, r.lane[l][ch][x][y]);
             }
-        printf("      %d of %d places are affected, the rest are exact\n", places, LAYERS * c * 64);
+        const int total = LAYERS * c * 64;
+        printf("      %d of %d places are affected%s\n", places, total, places < total ? ", the rest are exact" : "");
+        if (r.differ) printf("      repeats: %u of %d outputs differed between runs\n", r.differ, CASES * LAYERS);
+        else printf("      repeats: every run gave the same answer\n");
         for (int a = 0, p = 0; a < 8; a++) for (int b = a + 1; b < 8; b++, p++) {
             if (r.pair_and[p] == r.wrong) printf("      every wrong value: bits %d and %d are both switched off when only one of them is set\n", a, b);
             if (r.pair_or[p] == r.wrong) printf("      every wrong value: bits %d and %d are both switched on when only one of them is set\n", a, b);

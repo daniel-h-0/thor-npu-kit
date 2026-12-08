@@ -2,11 +2,10 @@ package thornpu.app;
 
 import android.content.Context;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
+import android.text.format.DateFormat;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -18,11 +17,11 @@ import java.util.List;
 
 /**
  * This device: what any app may read about its chip and compute DSP, on any device, without root and without changing anything. The facts
- * below are read when the view is made; the DSP is asked only on a tap, through ProbeService's process of its own. Whether the query is safe
- * against a stopped compute DSP is not known on the Thor's kernel family, so on the Thor the DSP is asked only while its NPU is on (and never
- * while a step or demo is at work), and on other AYN devices not at all (MainActivity.probeBlocked). QNN in this app: the demos' upscaler
- * check run in the app's own process on the QNN runtime it carries, on a tap, on the Thor only (MainActivity.qnnBlocked): it puts code on the
- * DSP. One question at a time; steps and demos wait while one is out (Host.deviceBusy).
+ * below are read when the view is made; the DSP and QNN probes are owned by MainActivity (so layout rebuilds never drop an in-flight probe or
+ * lose its results) and run inside ProbeService's isolated ":probe" process. Whether querying a stopped compute DSP is safe is not known on the
+ * Thor's kernel family, so on the Thor the DSP is asked only while its NPU is on (and never while a step or demo is at work), and on other AYN
+ * devices not at all (MainActivity.probeBlocked). Check QNN runs in-process on the bundled QNN runtime on the Thor only (MainActivity.qnnBlocked),
+ * persists its report for this device, and informs the Upscaling tab.
  */
 final class DeviceView extends LinearLayout {
     interface Host {
@@ -32,22 +31,35 @@ final class DeviceView extends LinearLayout {
         /** Why QNN's check may not run now, or null. */
         String qnnBlocked();
 
-        /** A question is out (true) or answered (false): steps and demos wait meanwhile. */
-        void deviceBusy(boolean on);
+        boolean dspAsking();
+
+        boolean qnnChecking();
+
+        DspInfo dspResult();
+
+        String dspFailed();
+
+        QnnCheck qnnResult();
+
+        long qnnStamp();
+
+        String qnnFailed();
+
+        void askDsp();
+
+        void checkQnn();
 
         void shareDevice(String text);
     }
 
     private final Host host;
-    private final Handler main = new Handler(Looper.getMainLooper());
     private final List<String[]> facts;
     private final LinearLayout dspRows, qnnRows;
     private final TextView dspChip, dspNote, qnnChip, qnnNote;
-    private final Button ask, share, check;
-    private DspInfo info;
-    private QnnCheck qnn;
-    private String failed, qnnFailed;
-    private boolean asking, checking;
+    private final Button ask, check;
+    private DspInfo shownDsp;
+    private QnnCheck shownQnn;
+    private long shownQnnStamp = -1;
 
     DeviceView(Context c, Host h) {
         super(c);
@@ -68,10 +80,9 @@ final class DeviceView extends LinearLayout {
                 + "its NPU is on, and on other AYN devices it does not ask.", 13, Ui.DIM, false));
         LinearLayout row = Ui.row(c);
         row.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 4));
-        ask = Ui.primary(c, "Ask the DSP", v -> ask(c));
+        ask = Ui.primary(c, "Ask the DSP", v -> host.askDsp());
         row.addView(ask, Ui.gapRight(c, 12));
-        share = Ui.secondary(c, "Share", v -> host.shareDevice(shareText()));
-        row.addView(share);
+        row.addView(Ui.secondary(c, "Share", v -> host.shareDevice(shareText())));
         Ui.spacer(row);
         dsp.addView(row);
         dspNote = Ui.text(c, "", 13, Ui.DIM, false);
@@ -84,12 +95,12 @@ final class DeviceView extends LinearLayout {
         qnnChip = Ui.chipOf(q);
         q.addView(Ui.text(c, "Runs the upscaling demo's own check inside this app, without root, on Qualcomm's QNN runtime (QAIRT 2.52) as the "
                 + "app carries it: each network is prepared on the NPU, every layer is checked against the reference, and QNN's time for a "
-                + "960 x 540 picture is measured. It puts code on the compute DSP, so the kit runs it on the Thor only, while the NPU is on and "
-                + "nothing else is at work. Up to ten minutes.", 13, Ui.DIM, false));
+                + "960 x 540 picture is measured. Results stay saved for this device and update the Upscaling tab. Up to ten minutes.", 13, Ui.DIM, false));
         LinearLayout qrow = Ui.row(c);
         qrow.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 4));
-        check = Ui.primary(c, "Check QNN", v -> check(c));
-        qrow.addView(check);
+        check = Ui.primary(c, "Check QNN", v -> host.checkQnn());
+        qrow.addView(check, Ui.gapRight(c, 12));
+        qrow.addView(Ui.secondary(c, "Share", v -> host.shareDevice(shareText())));
         Ui.spacer(qrow);
         q.addView(qrow);
         qnnNote = Ui.text(c, "", 13, Ui.DIM, false);
@@ -100,10 +111,12 @@ final class DeviceView extends LinearLayout {
         refresh();
     }
 
-    /** The buttons and notes for the state now (MainActivity calls this from its render). */
+    /** The buttons, notes and results for the state now (MainActivity calls this from its render). */
     void refresh() {
-        boolean busy = asking || checking;
-        String blocked = host.probeBlocked();
+        Context c = getContext();
+        boolean asking = host.dspAsking(), checking = host.qnnChecking(), busy = asking || checking;
+        String blocked = host.probeBlocked(), failed = host.dspFailed();
+        DspInfo info = host.dspResult();
         ask.setEnabled(!busy && blocked == null);
         String note = asking ? "Asking..." : failed != null ? failed : blocked;
         dspNote.setText(note == null ? "" : note);
@@ -114,7 +127,14 @@ final class DeviceView extends LinearLayout {
             Ui.recolor(dspChip, info.summary(), info.generation() != null ? Ui.GOOD : info.answered() ? Ui.WARN : Ui.DIM);
             dspChip.setVisibility(VISIBLE);
         }
-        String qBlocked = host.qnnBlocked();
+        if (info != shownDsp) {
+            shownDsp = info;
+            showDsp(c, info);
+        }
+
+        String qBlocked = host.qnnBlocked(), qnnFailed = host.qnnFailed();
+        QnnCheck qnn = host.qnnResult();
+        long stamp = host.qnnStamp();
         check.setEnabled(!busy && qBlocked == null);
         String qNote = checking ? "Checking... (up to ten minutes)" : qnnFailed != null ? qnnFailed : qBlocked;
         qnnNote.setText(qNote == null ? "" : qNote);
@@ -122,58 +142,25 @@ final class DeviceView extends LinearLayout {
         if (qnn == null) {
             qnnChip.setVisibility(GONE);
         } else {
-            Ui.recolor(qnnChip, qnn.summary(), qnn.passed() ? Ui.GOOD : qnn.onlyWideFailed() ? Ui.WARN : Ui.BAD);
+            Ui.recolor(qnnChip, qnn.summary(), qnn.passed() ? Ui.GOOD : qnn.partial() ? Ui.WARN : Ui.BAD);
             qnnChip.setVisibility(VISIBLE);
         }
-    }
-
-    /** Whether a question is out (MainActivity: steps and demos wait). */
-    boolean busy() {
-        return asking || checking;
-    }
-
-    private void ask(Context c) {
-        if (busy() || host.probeBlocked() != null) {
-            return;
+        if (qnn != shownQnn || stamp != shownQnnStamp) {
+            shownQnn = qnn;
+            shownQnnStamp = stamp;
+            showQnn(c, qnn, stamp);
         }
-        asking = true;
-        failed = null;
-        host.deviceBusy(true);
-        refresh();
-        ProbeService.ask(c, main, ProbeService.DSP, text -> {
-            asking = false;
-            info = DspInfo.parse(text);
-            showDsp(c);
-            host.deviceBusy(false);
-        }, why -> {
-            asking = false;
-            failed = why;
-            host.deviceBusy(false);
-        });
     }
 
-    private void check(Context c) {
-        if (busy() || host.qnnBlocked() != null) {
-            return;
-        }
-        checking = true;
-        qnnFailed = null;
-        host.deviceBusy(true);
-        refresh();
-        ProbeService.ask(c, main, ProbeService.QNN, text -> {
-            checking = false;
-            qnn = QnnCheck.parse(text);
-            showQnn(c);
-            host.deviceBusy(false);
-        }, why -> {
-            checking = false;
-            qnnFailed = why;
-            host.deviceBusy(false);
-        });
-    }
-
-    private void showQnn(Context c) {
+    private void showQnn(Context c, QnnCheck qnn, long stamp) {
         qnnRows.removeAllViews();
+        if (qnn == null) {
+            return;
+        }
+        if (stamp > 0) {
+            qnnRows.addView(Ui.text(c, "Measured on this device (" + DateFormat.format("d MMM, HH:mm", stamp) + ").", 12, Ui.DIM, false),
+                    Ui.wide(c, 4));
+        }
         qnnRows.addView(table(c, qnn.rows()));
         qnnRows.addView(Ui.text(c, "The check's own lines", 13, Ui.DIM, true), Ui.wide(c, 10));
         TextView raw = Ui.mono(c, qnn.text.trim());
@@ -185,8 +172,11 @@ final class DeviceView extends LinearLayout {
         qnnRows.addView(raw, Ui.wide(c, 4));
     }
 
-    private void showDsp(Context c) {
+    private void showDsp(Context c, DspInfo info) {
         dspRows.removeAllViews();
+        if (info == null) {
+            return;
+        }
         List<String[]> rows = new ArrayList<>(info.rows());
         String qnn = qnnLine(info.generation());
         if (qnn != null) {
@@ -216,6 +206,10 @@ final class DeviceView extends LinearLayout {
     }
 
     private String shareText() {
+        DspInfo info = host.dspResult();
+        String failed = host.dspFailed();
+        QnnCheck qnn = host.qnnResult();
+        String qnnFailed = host.qnnFailed();
         StringBuilder s = new StringBuilder("Thor NPU Kit " + BuildInfo.VERSION + " (" + BuildInfo.COMMIT + "): this device\n\n");
         for (String[] f : facts) {
             s.append(f[0]).append(": ").append(f[1]).append('\n');
@@ -229,9 +223,9 @@ final class DeviceView extends LinearLayout {
             for (String[] r : info.rows()) {
                 s.append(r[0]).append(": ").append(r[1]).append('\n');
             }
-            String qnn = qnnLine(info.generation());
-            if (qnn != null) {
-                s.append("QNN in this app: ").append(qnn).append('\n');
+            String q = qnnLine(info.generation());
+            if (q != null) {
+                s.append("QNN in this app: ").append(q).append('\n');
             }
             s.append("\nThe probe's own lines:\n").append(info.text.trim()).append('\n');
         }

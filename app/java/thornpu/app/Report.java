@@ -3,6 +3,7 @@ package thornpu.app;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -95,12 +96,14 @@ final class Report {
 
     /** The tensor unit at one width. */
     static final class TensorRun {
+        static final int REPEAT_UNKNOWN = 0, REPEAT_SAME = 1, REPEAT_VARIED = 2;
         int channels;
         boolean exact;
         long wrong;
         double millions;
         long oneIn;
         int affected = -1, total = -1;
+        int repeatStatus;
         String other;   // "not possible ..." or "the test ended by itself ...", when neither exact nor counted
         final List<Place> places = new ArrayList<>();
         final List<String> notes = new ArrayList<>();
@@ -108,6 +111,8 @@ final class Report {
 
     /** The self-test's report. */
     static final class Test {
+        static final int VECTOR_NONE = 0, VECTOR_EXACT_ALL = 1, VECTOR_EXACT_DEFAULT = 2, VECTOR_INCOMPLETE = 3, VECTOR_FAULT = 4;
+
         String frameAnswer, aiAnswer;
         final List<String> vector = new ArrayList<>();
         final List<String> frameNotes = new ArrayList<>();   // "the NPU answers ...", "not tested: ..."
@@ -121,6 +126,31 @@ final class Report {
 
         boolean frameWorks() {
             return frameAnswer != null && frameAnswer.startsWith("WORKS");
+        }
+
+        int vectorStatus() {
+            if (vector.isEmpty()) {
+                return VECTOR_NONE;
+            }
+            boolean anyExact = false, anyDefault = false, allExact = vector.size() == 3;
+            for (String l : vector) {
+                if (l.contains("WRONG") || l.startsWith("FAILED:")) {
+                    return VECTOR_FAULT;
+                }
+                if (l.contains("speed: exact")) {
+                    anyExact = true;
+                    if (l.contains("default")) {
+                        anyDefault = true;
+                        allExact = false;
+                    }
+                } else {
+                    allExact = false;
+                }
+            }
+            if (allExact) {
+                return VECTOR_EXACT_ALL;
+            }
+            return anyExact && anyDefault ? VECTOR_EXACT_DEFAULT : VECTOR_INCOMPLETE;
         }
 
         /** The widest run with wrong values, or null. */
@@ -145,6 +175,53 @@ final class Report {
                 n = r.channels;
             }
             return n;
+        }
+
+        /** Unit-agnostic summary of all tested tensor widths, including non-monotonic fault patterns and measured repeatability. */
+        String tensorSummary() {
+            TensorRun worst = worstTensor();
+            if (worst == null) {
+                return allExact() ? "All 4 tested widths (8 to 32 channels) were exact."
+                        : "Not every width could be tested (see the report).";
+            }
+            List<Integer> exactWidths = new ArrayList<>(), faultWidths = new ArrayList<>();
+            for (TensorRun r : tensor) {
+                if (r.exact) {
+                    exactWidths.add(r.channels);
+                } else if (r.wrong > 0) {
+                    faultWidths.add(r.channels);
+                }
+            }
+            StringBuilder s = new StringBuilder();
+            if (exactWidths.isEmpty()) {
+                s.append("Faults at ").append(joinWidths(faultWidths)).append(" channels. ");
+            } else {
+                s.append("Exact at ").append(joinWidths(exactWidths)).append(" ch; faults at ").append(joinWidths(faultWidths)).append(" ch. ");
+            }
+            int places = worst.affected >= 0 ? worst.affected : worst.places.size();
+            s.append(String.format(Locale.ROOT, "At %d ch: 1 in %,d wrong", worst.channels, worst.oneIn));
+            if (worst.total > 0) {
+                s.append(String.format(Locale.ROOT, " across %,d of %,d positions", places, worst.total));
+            } else if (places > 0) {
+                s.append(String.format(Locale.ROOT, " across %,d positions", places));
+            }
+            if (worst.repeatStatus == TensorRun.REPEAT_SAME) {
+                s.append(" (same across repeats)");
+            } else if (worst.repeatStatus == TensorRun.REPEAT_VARIED) {
+                s.append(" (varied between repeats)");
+            }
+            return s.append('.').toString();
+        }
+
+        private static String joinWidths(List<Integer> w) {
+            StringBuilder s = new StringBuilder();
+            for (int i = 0; i < w.size(); i++) {
+                if (i > 0) {
+                    s.append(i + 1 == w.size() ? " and " : ", ");
+                }
+                s.append(w.get(i));
+            }
+            return s.toString();
         }
     }
 
@@ -233,6 +310,9 @@ final class Report {
                     } else if ((m = AFFECTED.matcher(s)).find() && run != null) {
                         run.affected = Integer.parseInt(m.group(1));
                         run.total = Integer.parseInt(m.group(2));
+                    } else if (s.startsWith("repeats: ") && run != null) {
+                        run.repeatStatus = s.contains("differed") || s.contains("DIFFERED") ? TensorRun.REPEAT_VARIED
+                                : s.contains("same") ? TensorRun.REPEAT_SAME : TensorRun.REPEAT_UNKNOWN;
                     } else if ((m = OTHER.matcher(line)).find() && !line.startsWith("      ")) {
                         run = new TensorRun();
                         run.channels = Integer.parseInt(m.group(1));

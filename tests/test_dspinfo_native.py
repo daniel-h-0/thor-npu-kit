@@ -127,14 +127,13 @@ class Source(unittest.TestCase):
         body = main[at:main.index("public void shareDevice", at)]
         order = [body.index(s) for s in ("if (!thor)", "if (!statusRead)", "if (!rootOk())", "if (!npuOn())", "running != null || demoOn")]
         self.assertEqual(order, sorted(order))
-        view = (self.app / "DeviceView.java").read_text(encoding="utf-8")
-        ask = view[view.index("private void ask(Context c)"):]
-        self.assertIn("if (busy() || host.probeBlocked() != null) {", ask[:200])
-        check = view[view.index("private void check(Context c)"):]
-        self.assertIn("if (busy() || host.qnnBlocked() != null) {", check[:200])
+        ask = main[main.index("public void askDsp()"):]
+        self.assertIn("if (deviceBusy || probeBlocked() != null) {", ask[:200])
+        check = main[main.index("public void checkQnn()"):]
+        self.assertIn("if (deviceBusy || qnnBlocked() != null) {", check[:200])
         # QNN's check: the Thor only, a build with QNN, then everything Ask the DSP needs (the NPU on, nothing at work)
         at = main.index("public String qnnBlocked()")
-        q = main[at:main.index("public void deviceBusy", at)]
+        q = main[at:main.index("public boolean dspAsking", at)]
         order = [q.index(s) for s in ("if (!thor)", "if (!BuildInfo.QNN)", "return probeBlocked();")]
         self.assertEqual(order, sorted(order))
 

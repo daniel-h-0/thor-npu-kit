@@ -113,9 +113,56 @@ public final class ReportTest {
         check(Report.canActivate(e4, "9c42260a", "9c42260a", 0) && !Report.canActivate(e4, "9c42260a", "deb5db7b", 0), "factory check allows this boot only");
         Report.Test t4 = Report.test(read(dir, "test-report-4.txt"));
         check(t4.frameWorks() && t4.vector.size() == 3 && t4.timings.size() == 3 && t4.same == 25 && t4.picture, "test 4 frame generation");
+        check(t4.vectorStatus() == Report.Test.VECTOR_EXACT_ALL, "test 4 vector exact all");
         check(t4.timings.get(2).multiplier == 4 && t4.timings.get(2).ms == 27.5 && t4.timings.get(2).longestMs == 28.1, "test 4 4x timing");
         check(t4.exactUpTo() == 16 && t4.worstTensor() != null && t4.worstTensor().oneIn == 12813 && t4.worstTensor().places.size() == 6,
                 "test 4 tensor");
+        check(t4.worstTensor().repeatStatus == Report.TensorRun.REPEAT_UNKNOWN, "legacy report has unknown repeat status");
+        check("Exact at 8 and 16 ch; faults at 24 and 32 ch. At 32 ch: 1 in 12,813 wrong across 6 of 6,144 positions.".equals(t4.tensorSummary()),
+                "legacy tensor summary does not claim repeatability, got " + t4.tensorSummary());
+
+        // vector status covers faults, default-only speed, and incomplete runs distinctly
+        Report.Test vecFault = Report.test("1. Vector unit\n  at the highest speed: 2 of 600 pictures WRONG\n");
+        check(vecFault.vectorStatus() == Report.Test.VECTOR_FAULT, "vector wrong is fault");
+        Report.Test vecCrash = Report.test("1. Vector unit\n  FAILED: the NPU stopped answering at the highest speed (error -1)\n");
+        check(vecCrash.vectorStatus() == Report.Test.VECTOR_FAULT, "vector failed is fault");
+        Report.Test vecDef = Report.test("1. Vector unit\n  at the default (another could not be set) speed: exact, all 200 answers\n");
+        check(vecDef.vectorStatus() == Report.Test.VECTOR_EXACT_DEFAULT, "vector default speed");
+        Report.Test vecSkip = Report.test("1. Vector unit\n  not tested: no shared memory\n");
+        check(vecSkip.vectorStatus() == Report.Test.VECTOR_INCOMPLETE, "vector skipped is incomplete");
+        check(empty.vectorStatus() == Report.Test.VECTOR_NONE, "empty vector none");
+
+        // tensor summary handles non-monotonic faults, all-width faults, all-exact, and repeat lines
+        Report.Test nonMono = Report.test("3. Tensor unit\n"
+                + "   8 channels: 100 of 28.3 million values WRONG (1 in 283000)\n"
+                + "      2 of 1536 places are affected, the rest are exact\n"
+                + "      repeats: every run gave the same answer\n"
+                + "  16 channels: exact, all 56.6 million values\n"
+                + "  24 channels: 500 of 84.9 million values WRONG (1 in 169800)\n"
+                + "      40 of 4608 places are affected, the rest are exact\n"
+                + "      repeats: 7 of 27 outputs differed between runs\n"
+                + "  32 channels: exact, all 113.2 million values\n");
+        check(nonMono.exactUpTo() == 0 && nonMono.worstTensor().channels == 24
+                && nonMono.tensor.get(0).repeatStatus == Report.TensorRun.REPEAT_SAME
+                && nonMono.tensor.get(2).repeatStatus == Report.TensorRun.REPEAT_VARIED
+                && nonMono.tensor.get(2).notes.isEmpty(), "non-monotonic repeat statuses parsed without polluting notes");
+        check("Exact at 16 and 32 ch; faults at 8 and 24 ch. At 24 ch: 1 in 169,800 wrong across 40 of 4,608 positions (varied between repeats)."
+                .equals(nonMono.tensorSummary()), "non-monotonic summary, got " + nonMono.tensorSummary());
+        Report.Test allBad = Report.test("3. Tensor unit\n"
+                + "   8 channels: 50 of 28.3 million values WRONG (1 in 566000)\n      1 of 1536 places are affected, the rest are exact\n"
+                + "  16 channels: 90 of 56.6 million values WRONG (1 in 628888)\n      2 of 3072 places are affected, the rest are exact\n"
+                + "  24 channels: 120 of 84.9 million values WRONG (1 in 707500)\n      3 of 4608 places are affected, the rest are exact\n"
+                + "  32 channels: 200 of 113.2 million values WRONG (1 in 566000)\n      4 of 6144 places are affected, the rest are exact\n"
+                + "      repeats: every run gave the same answer\n");
+        check("Faults at 8, 16, 24 and 32 channels. At 32 ch: 1 in 566,000 wrong across 4 of 6,144 positions (same across repeats)."
+                .equals(allBad.tensorSummary()), "all-bad summary, got " + allBad.tensorSummary());
+        Report.Test allGood = Report.test("3. Tensor unit\n"
+                + "   8 channels: exact, all 28.3 million values\n"
+                + "  16 channels: exact, all 56.6 million values\n"
+                + "  24 channels: exact, all 84.9 million values\n"
+                + "  32 channels: exact, all 113.2 million values\n");
+        check(allGood.allExact() && "All 4 tested widths (8 to 32 channels) were exact.".equals(allGood.tensorSummary()),
+                "all-exact summary, got " + allGood.tensorSummary());
 
         Report.Test wide = Report.test("3. Tensor unit\n 999999999 channels: 1 of 2 million values WRONG (1 in 2)\n");
         check(wide.tensor.isEmpty(), "ignore unsupported grid sizes");

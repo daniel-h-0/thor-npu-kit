@@ -118,6 +118,11 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private DeviceView device;
     private boolean demoOn;
     private boolean deviceBusy;   // (This device has a question out: the DSP's, or QNN's check)
+    private DspInfo dspInfo;
+    private QnnCheck qnnCheck;
+    private long qnnStamp;
+    private String dspFailed, qnnFailed;
+    private boolean dspAsking, qnnChecking;
 
     private final Runnable poll = new Runnable() {
         @Override
@@ -159,6 +164,16 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         work = new Work(this);
+        if (thor) {
+            String savedQnn = work.qnnReport();
+            if (!savedQnn.trim().isEmpty()) {
+                QnnCheck parsed = QnnCheck.parse(savedQnn);
+                if (parsed.of > 0) {
+                    qnnCheck = parsed;
+                    qnnStamp = work.qnnReportFile().lastModified();
+                }
+            }
+        }
         prefs = getSharedPreferences("settings", MODE_PRIVATE);
         displays = getSystemService(DisplayManager.class);
         getWindow().getDecorView().setBackgroundColor(Ui.BACKGROUND);
@@ -545,11 +560,97 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     }
 
     @Override
-    public void deviceBusy(boolean on) {
-        deviceBusy = on;
-        if (header != null && !isDestroyed()) {   // (an answer may come after the app was closed)
-            render();
+    public boolean dspAsking() {
+        return dspAsking;
+    }
+
+    @Override
+    public boolean qnnChecking() {
+        return qnnChecking;
+    }
+
+    @Override
+    public DspInfo dspResult() {
+        return dspInfo;
+    }
+
+    @Override
+    public String dspFailed() {
+        return dspFailed;
+    }
+
+    @Override
+    public QnnCheck qnnResult() {
+        return qnnCheck;
+    }
+
+    @Override
+    public long qnnStamp() {
+        return qnnStamp;
+    }
+
+    @Override
+    public String qnnFailed() {
+        return qnnFailed;
+    }
+
+    @Override
+    public void askDsp() {
+        if (deviceBusy || probeBlocked() != null) {
+            return;
         }
+        dspAsking = true;
+        dspFailed = null;
+        deviceBusy = true;
+        render();
+        ProbeService.ask(this, ui, ProbeService.DSP, text -> {
+            dspAsking = false;
+            deviceBusy = qnnChecking;
+            dspInfo = DspInfo.parse(text);
+            if (!destroyed && header != null) {
+                render();
+            }
+        }, why -> {
+            dspAsking = false;
+            deviceBusy = qnnChecking;
+            dspFailed = why;
+            if (!destroyed && header != null) {
+                render();
+            }
+        });
+    }
+
+    @Override
+    public void checkQnn() {
+        if (deviceBusy || qnnBlocked() != null) {
+            return;
+        }
+        qnnChecking = true;
+        qnnFailed = null;
+        deviceBusy = true;
+        render();
+        ProbeService.ask(this, ui, ProbeService.QNN, text -> {
+            qnnChecking = false;
+            deviceBusy = dspAsking;
+            QnnCheck parsed = QnnCheck.parse(text);
+            qnnCheck = parsed;
+            if (parsed.of > 0) {
+                work.saveQnnReport(text);
+                qnnStamp = work.qnnReportFile().lastModified();
+            } else {
+                qnnStamp = 0;
+            }
+            if (!destroyed && header != null) {
+                render();
+            }
+        }, why -> {
+            qnnChecking = false;
+            deviceBusy = dspAsking;
+            qnnFailed = why;
+            if (!destroyed && header != null) {
+                render();
+            }
+        });
     }
 
     @Override
@@ -937,7 +1038,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                     v.setState(t.frameWorks() ? "Works" : c == Ui.BAD ? "Fault" : "Done", c);
                     String fg = t.frameAnswer.replace("WORKS", "works").replace("does NOT", "does not").replace("(see above)", "(see the report)");
                     SpannableStringBuilder a = new SpannableStringBuilder("Frame generation: " + fg + ".");
-                    String tensor = t.worstTensor() != null ? "The tensor unit has a fault (AI models only)."
+                    String tensor = t.worstTensor() != null ? "Tensor unit fault (affects AI models, not frame generation)."
                             : t.allExact() ? null : t.tensor.isEmpty() ? "The tensor unit wasn't tested." : "The tensor unit was only partly tested.";
                     if (tensor != null) {
                         int at = a.length();

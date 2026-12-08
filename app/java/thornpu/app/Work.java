@@ -235,6 +235,31 @@ final class Work {
         return new File(dir, "thor-npu-test.png");
     }
 
+    File qnnReportFile() {
+        return new File(dir, "qnn-check.txt");
+    }
+
+    String qnnReport() {
+        return read(qnnReportFile());
+    }
+
+    /** Persists a completed Check QNN report so Upscaling and This device remember this chip across restarts. */
+    void saveQnnReport(String text) {
+        try {
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                return;
+            }
+            File tmp = new File(dir, "qnn-check.txt.new");
+            write(tmp, text == null ? "" : text);
+            if (!tmp.renameTo(qnnReportFile())) {
+                write(qnnReportFile(), text == null ? "" : text);
+                tmp.delete();
+            }
+        } catch (IOException ignored) {
+            // (the report stays in memory for this session even if disk write fails)
+        }
+    }
+
     /** The boot and the time (ms) a step was started in, or null if it never was. */
     String[] started(String step) {
         String s = read(new File(dir, step + ".start")).trim();

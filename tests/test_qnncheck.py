@@ -71,8 +71,8 @@ class Packing(unittest.TestCase):
         self.assertIn("'lib/arm64-v8a/libthornpu_qnn.so'", BUILD)
 
     def test_the_apps_network_table_is_the_files(self):
-        # app/java/thornpu/app/Nets.java: every network the app carries, each with its widest layer as its file has it (the picker's note
-        # and Check QNN's reading of a wide network's wrong values rest on that number), and guarded only if its file leaves the slots idle
+        # app/java/thornpu/app/Nets.java: every network the app carries, each with its widest layer as its file has it, and guarded only if
+        # its file leaves channel slots 7, 15, 23 and 31 idle (the experimental slot-masked layout)
         table = re.findall(r'new Nets\("([a-z0-9-]+)", "[^"]+", (\d+), (\d+), (true|false)\)',
                            (APP / "java" / "thornpu" / "app" / "Nets.java").read_text(encoding="utf-8"))
         self.assertEqual(sorted(t[0] for t in table), NETS)
@@ -139,11 +139,12 @@ class Lines(unittest.TestCase):
 
     def test_check_prints_what_the_reader_reads(self):
         for fmt in ('"network %s: %d operations', "\"Qualcomm's QNN: interface 2.%u, %s, from %s; performance vote in place",
-                    '"prepared as the demo runs it in %.0f ms', '"RESULT %s: %s, %.2f ms, %.2f dB (bilinear %.2f), largest layer difference %d',
+                    '"prepared as the demo runs it in %.0f ms', '"repeats: %s\\n"', '"SOME ANSWERS DIFFERED"',
+                    '"RESULT %s: %s, %.2f ms, %.2f dB (bilinear %.2f), largest layer difference %d',
                     '"RESULT not tested: ', '"RESULT refused: '):
             self.assertIn(fmt, CHECK_C, fmt)
         reader = (JAVA / "QnnCheck.java").read_text(encoding="utf-8")
-        for start in ('"QNN-CHECK "', "\"Qualcomm's QNN: \"", '"network "', '"prepared as the demo runs it in "', '"RESULT "'):
+        for start in ('"QNN-CHECK "', "\"Qualcomm's QNN: \"", '"network "', '"prepared as the demo runs it in "', '"repeats: "', '"RESULT "'):
             self.assertIn(start, reader, start)
         self.assertIn('printf("QNN-CHECK %d of %d ok\\n", ok, NETS_N)', WRAPPER)
 

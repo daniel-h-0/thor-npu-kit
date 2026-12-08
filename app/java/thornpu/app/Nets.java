@@ -2,16 +2,11 @@ package thornpu.app;
 
 /**
  * The networks the app carries (demo/nets, a .net file each): the helper's name for each (its file, without .net), the name shown, its widest layer
- * in channels (tests/test_qnncheck.py reads it from the file), its row in the Upscaling tab's picker, and whether it is guarded. Plain Java, so
- * the tests run on a PC.
+ * in channels (tests/test_qnncheck.py reads it from the file), its row in the Upscaling tab's picker, and whether it uses an experimental
+ * slot-masked layout. Plain Java, so the tests run on a PC.
  */
 final class Nets {
-    /**
-     * The widest layer the Thor tested computes exactly: its tensor unit gets some outputs of wider convolutions wrong, now and then (about
-     * one byte in 12,000), which shows as flicker. Another unit may compute them right, so such a network is offered all the same, and Check
-     * QNN measures it on the device at hand.
-     */
-    static final int EXACT_CHANNELS = 16;
+    static final int NOTE_INFO = 0, NOTE_GOOD = 1, NOTE_WARN = 2, NOTE_BAD = 3;
 
     static final Nets[] ALL = {
         new Nets("fsrcnnx-16-0-4-1", "FSRCNNX 16-0-4-1", 16, 0, false),
@@ -29,8 +24,8 @@ final class Nets {
     final String id, name;
     final int channels, row;
     /**
-     * Laid out so that the Thor tested computes it exactly though it is wider than EXACT_CHANNELS: channel slots 7, 15, 23 and 31 left idle
-     * (zero weights in and out), the slots whose products that unit gets wrong (tests/test_qnncheck.py reads the zeros from the file).
+     * Experimental slot-masked layout leaving channel slots 7, 15, 23 and 31 idle (zero weights in and out). That worked around one observed Thor
+     * defect pattern; another unit may not need it or may have different faulty slots (tests/test_qnncheck.py reads the zeros from the file).
      */
     final boolean guarded;
 
@@ -42,15 +37,53 @@ final class Nets {
         this.guarded = guarded;
     }
 
-    /** Wider than the Thor tested computes exactly, and not guarded. */
-    boolean wide() {
-        return channels > EXACT_CHANNELS && !guarded;
+    /** Severity of the picker note for this network given this device's Check QNN result (if any). */
+    int noteKind(QnnCheck measured) {
+        QnnCheck.Entry e = measured == null ? null : measured.entry(id);
+        if (e == null) {
+            return NOTE_INFO;
+        }
+        if (e.status == QnnCheck.Entry.OK) {
+            return NOTE_GOOD;
+        }
+        if (e.status == QnnCheck.Entry.FAILED) {
+            return NOTE_WARN;
+        }
+        if (e.status == QnnCheck.Entry.REFUSED) {
+            return NOTE_BAD;
+        }
+        return NOTE_INFO;
     }
 
-    /** What the Thor tested does with this network's layers, or null if they are within what it computes exactly. */
-    String wideNote() {
-        return wide() ? "Layers " + channels + " channels wide: the Thor tested gets some outputs wider than " + EXACT_CHANNELS
-                + " channels wrong now and then, which shows as flicker. Another unit may not. Check QNN (This device) measures this one." : null;
+    /** Under the Upscaling picker: this device's Check QNN measurement when available, or unit-neutral layout facts until checked. */
+    String note(QnnCheck measured) {
+        QnnCheck.Entry e = measured == null ? null : measured.entry(id);
+        if (e != null) {
+            String layout = guarded ? " Masked layout (slots 7, 15, 23 and 31 idle)." : "";
+            if (e.status == QnnCheck.Entry.OK) {
+                return "Verified exact on this device" + (e.ms != null ? " (" + e.ms + " ms QNN execute)" : "") + "." + layout;
+            }
+            if (e.status == QnnCheck.Entry.FAILED) {
+                StringBuilder s = new StringBuilder("Check QNN found wrong outputs on this device");
+                if (e.largestDiff > 0 && e.repeatsDiffer) {
+                    s.append(" (largest layer diff ").append(e.largestDiff).append("; outputs differed between repeats)");
+                } else if (e.largestDiff > 0) {
+                    s.append(" (largest layer diff ").append(e.largestDiff).append(')');
+                } else if (e.repeatsDiffer) {
+                    s.append(" (outputs differed between repeats)");
+                }
+                return s.append(": may flicker or show artifacts.").append(layout).toString();
+            }
+            if (e.status == QnnCheck.Entry.REFUSED) {
+                return "Check QNN: " + e.detail + ".";
+            }
+            return "Not tested in the last Check QNN run (" + channels + "-channel layers)." + layout;
+        }
+        if (guarded) {
+            return "Widest layer: " + channels + " channels, leaving slots 7, 15, 23 and 31 idle (an experimental layout for one observed Thor "
+                    + "defect; another unit may not need it or may differ). Run Check QNN under This device to test this unit.";
+        }
+        return "Widest layer: " + channels + " channels. Not yet verified on this device: run Check QNN under This device to test accuracy.";
     }
 
     static Nets of(String id) {
