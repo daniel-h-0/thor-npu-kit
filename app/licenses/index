@@ -139,8 +139,9 @@ files: assets/fsrcnnx-16-0-4-1.net
 licence: LGPL-3.0-or-later
 texts: LGPL-3.0.txt GPL-3.0.txt
 holder: Copyright (C) 2017-2021 igv
-source: the original: https://github.com/igv/FSRCNN-TensorFlow, release 1.1, FSRCNNX_x2_16-0-4-1.glsl; this file: the repository's
-  demo/nets folder
+source: the original: https://github.com/igv/FSRCNN-TensorFlow, release 1.1, FSRCNNX_x2_16-0-4-1.glsl, kept byte for byte in the
+  repository's demo/nets/src; this file: the repository's demo/nets folder, made from the original by the converter in tools/nets
+  (tools/nets/rebuild.py rebuilds it byte for byte, with the calibration pictures in demo/nets/calibration)
 changes: its weights and PReLU slopes converted to 8 bits for the NPU (2026-12-05), with two sets of activation ranges calibrated on 540p
   and on 720p pictures; its last layer gives the four pixels of each 2x2 block
 
@@ -149,7 +150,9 @@ files: assets/artcnn-c4f16.net
 licence: MIT
 texts: ArtCNN-MIT.txt
 holder: Copyright (c) 2024 Joao Chrisostomo, Kacper Michajłow
-source: the original: https://github.com/Artoriuz/ArtCNN, v1.6.2, GLSL/ArtCNN_C4F16.glsl; this file: the repository's demo/nets folder
+source: the original: https://github.com/Artoriuz/ArtCNN, v1.6.2, GLSL/ArtCNN_C4F16.glsl, kept byte for byte in the repository's
+  demo/nets/src; this file: the repository's demo/nets folder, made from the original by the converter in tools/nets
+  (tools/nets/rebuild.py rebuilds it byte for byte, with the calibration pictures in demo/nets/calibration)
 changes: its weights converted to 8 bits for the NPU (2026-12-05), with two sets of activation ranges calibrated on 540p and on 720p
   pictures
 

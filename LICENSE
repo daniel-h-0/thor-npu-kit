@@ -11,7 +11,9 @@ The kit's own parts are copyright the Thor NPU Kit contributors. Their licences,
 Files by others in this repository, each with its own notice in its header:
 
   demo/nets/fsrcnnx-16-0-4-1.net                           FSRCNNX by igv, LGPL-3.0-or-later      LICENSES/LGPL-3.0.txt
+  demo/nets/src/FSRCNNX_x2_16-0-4-1.glsl                   FSRCNNX by igv, LGPL-3.0-or-later      LICENSES/LGPL-3.0.txt
   demo/nets/artcnn-c4f16.net                               ArtCNN, MIT                            LICENSES/ArtCNN-MIT.txt
+  demo/nets/src/ArtCNN_C4F16.glsl                          ArtCNN, MIT                            LICENSES/ArtCNN-MIT.txt
   demo/nets/sesr-*.net, demo/nets/quicksrnet-*.net         Qualcomm's AIMET model zoo, BSD-3-Clause
                                                                                                   LICENSES/aimet-model-zoo-BSD-3-Clause.txt
 
