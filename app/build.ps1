@@ -139,11 +139,12 @@ if ($LASTEXITCODE) { throw 'the licence notices failed' }
 
 # ---- the report parser's tests (plain Java, on this PC)
 $src = Join-Path $PSScriptRoot 'java\thornpu\app'
-Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $src 'QnnCheck.java'), (Join-Path $src 'Nets.java'), (Join-Path $src 'Licences.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\QnnCheckTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\LicencesTest.java')))) 'test compilation failed'
+Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $src 'QnnCheck.java'), (Join-Path $src 'Nets.java'), (Join-Path $src 'Licences.java'), (Join-Path $src 'Slots.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\QnnCheckTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\LicencesTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SlotsTest.java')))) 'test compilation failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.ReportTest', (J (Join-Path $PSScriptRoot 'test\fixtures'))) 'the report parser tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DeviceTest') 'the identity tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DspInfoTest') 'the DSP answer tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.QnnCheckTest') 'the QNN check tests failed'
+Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.SlotsTest') 'the frame-generation slot tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.LicencesTest', (J $licences), (J (Join-Path $PSScriptRoot 'licenses\index'))) 'the licence list tests failed'
 
 # ---- the APK

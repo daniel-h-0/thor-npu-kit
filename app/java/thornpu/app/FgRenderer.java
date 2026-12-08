@@ -15,8 +15,7 @@ import javax.microedition.khronos.opengles.GL10;
  * for the motion at k / multiplier. What is shown lags DELAY game frames: at the slots of game frame N the screen shows game frame N - DELAY and
  * then the frames generated between it and N - DELAY + 1, whose motion came with the helper's answer for N - DELAY + 1. A generated frame
  * whose motion is not there in time is not made on the GPU either: the game frame is shown again and counted as missed. Slots come from the
- * screen's own refresh times, each from the time since the one before (never from a nominal period times the time since the start, which
- * drifts): a late screen frame skips its slots (counted) instead of shifting the rest.
+ * screen's own refresh times (Slots says how): a late screen frame skips its slots (counted) instead of shifting the rest.
  */
 final class FgRenderer implements GLSurfaceView.Renderer {
     static final int GENERATED = 0, GAME_RATE = 1, FULL_RATE = 2;
@@ -36,7 +35,8 @@ final class FgRenderer implements GLSurfaceView.Renderer {
     private final float[] view = new float[4];
 
     // the schedule
-    private long lastV = Long.MIN_VALUE, last = -1, segStart, rendered = -1, framesBase;
+    private final Slots slots = new Slots();
+    private long last = -1, segStart, rendered = -1, framesBase;
     private int segMult = -1, segMode = -1;
     private final DemoSession.Job[] jobOf = new DemoSession.Job[2];
 
@@ -121,9 +121,7 @@ final class FgRenderer implements GLSurfaceView.Renderer {
         if (v == 0) {
             return;
         }
-        // this refresh's slot: the refreshes since the last one drawn, by their own times (more than one: the ones between were missed)
-        long s = lastV == Long.MIN_VALUE ? 0 : last + Math.max(1, Math.round((double) (v - lastV) / per));
-        lastV = v;
+        final long s = slots.next(v, per);   // (this refresh's slot; more than one past the last: the ones between were missed)
         if (last >= 0 && s > last + 1) {
             synchronized (this) {
                 late += (int) (s - last - 1);
