@@ -31,6 +31,28 @@ public final class SavedNameTest {
             failed++;
             System.out.println("FAILED: the other two scripts");
         }
+        java.util.List<String> empty = java.util.Collections.emptyList();
+        java.util.List<String> one = java.util.Collections.singletonList("thor-npu-check.sh");
+        java.util.List<String> two = java.util.Arrays.asList("thor-npu-on.sh", "thor-npu-test.sh");
+        java.util.List<String> all3 = java.util.Arrays.asList("thor-npu-check.sh", "thor-npu-on.sh", "thor-npu-test.sh");
+        String[][] cases = {
+            {SavedName.saveSummary(3, empty, empty, null), "Saved: 3 scripts in Download."},
+            {SavedName.saveSummary(0, all3, empty, null), "Already up to date: all 3 scripts in Download match this version."},
+            {SavedName.saveSummary(1, two, empty, null), "Saved: 1 script in Download; 2 already up to date."},
+            {SavedName.saveSummary(0, one, two, null),
+                "Saved: 0 scripts in Download; 1 already up to date. Not saved: thor-npu-on.sh, thor-npu-test.sh. Another file in Download, "
+                + "not this app's, has those names, and the settings menu finds a script only under its own name. Delete that file in Files, "
+                + "then save again."},
+            {SavedName.saveSummary(2, empty, one, "disk full"),
+                "Not all saved (disk full). Not saved: thor-npu-check.sh. Another file in Download, not this app's, has that name, and the "
+                + "settings menu finds a script only under its own name. Delete that file in Files, then save again."},
+        };
+        for (String[] c : cases) {
+            if (!c[0].equals(c[1])) {
+                failed++;
+                System.out.println("FAILED summary:\n  got:  " + c[0] + "\n  want: " + c[1]);
+            }
+        }
         if (failed > 0) {
             System.exit(1);
         }

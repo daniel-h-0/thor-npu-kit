@@ -98,6 +98,47 @@ final class Work {
         }
     }
 
+    /** Expected SHA-256 of a bundled asset from BuildInfo.ASSETS, or null if not bundled. */
+    static String assetSha256(String name) {
+        for (String[] a : BuildInfo.ASSETS) {
+            if (a[0].equals(name)) {
+                return a[1];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Checks whether an existing Download/<name> script matches this APK's bundled bytes without requiring storage permissions. Tries an
+     * unprivileged read first, then (only when useRoot is true) checks the SHA-256 via the root service for one of the three known script names.
+     */
+    boolean downloadMatchesAsset(String name, boolean useRoot) {
+        if (name == null || !name.matches("thor-npu-(check|on|test)\\.sh")) {
+            return false;
+        }
+        String want = assetSha256(name);
+        if (want == null) {
+            return false;
+        }
+        File f = new File("/sdcard/Download", name);
+        try {
+            if (!Files.isSymbolicLink(f.toPath()) && f.isFile()) {
+                return want.equals(sha256(f));
+            }
+        } catch (IOException | SecurityException ignored) {
+            // (scoped storage hides unowned files in Download from direct reads)
+        }
+        if (!useRoot) {
+            return false;
+        }
+        try {
+            String got = Root.run("f=/data/media/0/Download/" + name + "; [ -f $f ] && [ ! -L $f ] && sha256sum $f | cut -c1-64");
+            return want.equals(got);
+        } catch (Root.RootException e) {
+            return false;
+        }
+    }
+
     /** Throws unless the file is there with the hash built into the app. */
     void verify(String name) throws IOException {
         for (String[] a : BuildInfo.ASSETS) {

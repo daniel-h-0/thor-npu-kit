@@ -1,5 +1,6 @@
 package thornpu.app;
 
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -22,5 +23,26 @@ final class SavedName {
         String base = script.endsWith(".sh") ? script.substring(0, script.length() - 3) : null;
         return shown.matches(Pattern.quote(script) + " \\(\\d{1,4}\\)")
                 || base != null && shown.matches(Pattern.quote(base) + " \\(\\d{1,4}\\)\\.sh");
+    }
+
+    /** The status line shown after Save to Download finishes. */
+    static String saveSummary(int saved, List<String> already, List<String> taken, String error) {
+        int upToDate = already == null ? 0 : already.size();
+        String note;
+        if (error != null) {
+            note = "Not all saved (" + error + ").";
+        } else if (saved == 0 && upToDate > 0 && (taken == null || taken.isEmpty())) {
+            note = "Already up to date: " + (upToDate == 1 ? "1 script" : "all " + upToDate + " scripts")
+                    + " in Download match this version.";
+        } else {
+            note = "Saved: " + saved + (saved == 1 ? " script" : " scripts") + " in Download"
+                    + (upToDate > 0 ? "; " + upToDate + " already up to date." : ".");
+        }
+        if (taken != null && !taken.isEmpty()) {
+            note += " Not saved: " + String.join(", ", taken) + ". Another file in Download, not this app's, has "
+                    + (taken.size() == 1 ? "that name" : "those names")
+                    + ", and the settings menu finds a script only under its own name. Delete that file in Files, then save again.";
+        }
+        return note;
     }
 }

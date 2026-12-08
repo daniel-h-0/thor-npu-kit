@@ -1316,10 +1316,12 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             return;
         }
         saveNote = "Saving...";
+        final boolean canRoot = rootOk();
         render();
         inBackground(() -> {
             int saved = 0;
             String error = null;
+            java.util.List<String> already = new java.util.ArrayList<>();
             java.util.List<String> taken = new java.util.ArrayList<>();
             for (String name : new String[] {"thor-npu-check.sh", "thor-npu-on.sh", "thor-npu-test.sh"}) {
                 try {
@@ -1345,7 +1347,11 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                     }
                     if (stored != null && !stored.equals(name)) {
                         getContentResolver().delete(u, null, null);   // (the menu would never run it under that name)
-                        taken.add(name);
+                        if (work.downloadMatchesAsset(name, canRoot)) {
+                            already.add(name);
+                        } else {
+                            taken.add(name);
+                        }
                         continue;
                     }
                     saved++;
@@ -1353,13 +1359,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                     error = message(e);
                 }
             }
-            String note = error == null ? "Saved: " + saved + " scripts in Download." : "Not all saved (" + error + ").";
-            if (!taken.isEmpty()) {
-                note += " Not saved: " + String.join(", ", taken) + ". Another file in Download, not this app's, has "
-                        + (taken.size() == 1 ? "that name" : "those names")
-                        + ", and the settings menu finds a script only under its own name. Delete that file in Files, then save again.";
-            }
-            final String shown = note;
+            final String shown = SavedName.saveSummary(saved, already, taken, error);
             onUi(() -> {
                 saveNote = shown;
                 render();
