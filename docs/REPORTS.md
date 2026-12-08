@@ -11,9 +11,9 @@
 
 | Run | Unit | Check | Firmware | Kernel | Chip | NSP / Subset | NPU Entry | cDSP | CRCs | SELinux | Result |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 01 | A | 1 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc-cdsp`: no | — | — | Permissive | eligible (check 1 wording) |
+| 01 | A | 1 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc-cdsp`: no | — | — | Permissive | switched off, the unlock is made for it |
 | 02 | A | 2 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc_cdsp`: ok | — | yes | Permissive | on already |
-| 03 | A | 3 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc-cdsp`: no | — | yes | Permissive | eligible (check 3 wording) |
+| 03 | A | 3 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc-cdsp`: no | — | yes | Permissive | switched off, the unlock is made for it |
 | 04 | A | 4 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc_cdsp`: ok | running | yes | Permissive | `running` |
 | 05 | A | 4 | 1.0.0.377 (2026-02-06) | 5.15.123-android13-8 | QCS_KALAMAP-3-AC, rev 2.0 | `0x1`, `8000` | `remoteproc-cdsp`: no | absent | yes | Permissive | `eligible` |
 

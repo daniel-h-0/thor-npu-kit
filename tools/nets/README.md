@@ -46,7 +46,7 @@ python -I -X utf8 tools/nets/net_pack.py fsrcnnx-16-0-4-1 \
 ```
 
 - `header.txt` lists the comment header lines (one per line, without leading `# `).
-- Calibration defaults to frames `0_19`, `1_29`, `2_19`, and `3_29` (`--calib`), reading only 8-bit luminance. Different input images produce different activation ranges.
+- Calibration defaults to frames `0_19`, `1_29`, `2_19`, and `3_29` (`--calib`). They read only each picture's brightness, rounded to 8 bits. Different input images produce different activation ranges.
 
 </details>
 
@@ -55,6 +55,6 @@ python -I -X utf8 tools/nets/net_pack.py fsrcnnx-16-0-4-1 \
 | Script | Purpose |
 |---|---|
 | [zoo_export.py](zoo_export.py) | Converts Qualcomm AIMET model zoo and ETDS checkpoints into `.cnn` (folding RGB inputs/outputs to luminance) for `cnn_npu.py write --grid`. Upstream checkpoints are not stored in this repository. |
-| [cnn_plan.py](cnn_plan.py), [artcnn_int8.py](artcnn_int8.py) | Scoring and internal bench helpers (`proof`, `judge`, `check`, `inject`, `explain`, `layers` subcommands). Retained so this repository matches the exact converter toolchain that generated the shipped `.net` files. |
+| [cnn_plan.py](cnn_plan.py), [artcnn_int8.py](artcnn_int8.py)'s scoring, and the `proof`, `judge`, `check`, `inject`, `explain` and `layers` subcommands of [cnn_npu.py](cnn_npu.py) and [artcnn_npu.py](artcnn_npu.py) | Lab checks: they time networks on the NPU or read the results of device runs made with lab tools that are not part of this kit. Retained so this repository is the same code that generated the shipped `.net` files. |
 
 [← Back to Thor NPU Kit](../../README.md)

@@ -27,7 +27,7 @@ Line 1 identifies the app and device; line 2 reports the service check:
 | `ANSWERED: uid=0(root) ...` | **Pass** — the app path reaches root as expected |
 | `EMPTY REPLY` | Service returned nothing (possible silent refusal; compare with an ADB control) |
 | `OTHER REPLY` | Replied without uid 0 |
-| `NO ACCESS` | Android blocked the `ServiceManager` lookup (expected when **Force SELinux** is on) |
+| `NO ACCESS` | Android refused the `ServiceManager` lookup (not yet tried with **Force SELinux** on, where the refusal could show as `NO ACCESS` or `NO SERVICE`) |
 | `NO SERVICE` | Lookup succeeded, but `PServerBinder` is not visible to apps |
 | `REFUSED` | Binder transaction failed |
 

@@ -46,9 +46,9 @@ The shell check deliberately refuses non-Thor devices. If you want to inspect th
 
 ## Privacy and what gets shared
 
-Nothing is uploaded automatically. Before sharing `thor-npu-check.txt`, review the plain-text file—it contains only:
+Nothing is uploaded automatically. Before sharing `thor-npu-check.txt`, review the plain-text file. It includes:
 
-- **Included:** Model, firmware/vendor build strings, kernel version, SoC/subset flags, bootloader state/slot, root-service context, SELinux mode, cDSP device-tree/firmware status, sensor count, and kernel module CRC match results.
+- **Included:** Model, firmware/vendor build strings, kernel version, SoC/subset flags, bootloader state/slot, root-service context, SELinux mode, cDSP device-tree/firmware status, each remote processor's state and firmware name, NPU sensor count, whether the kernel functions the unlock calls are there, kernel module CRC match results, the NPU loader's state, and whether modules may be loaded.
 - **Never collected:** Device serial numbers, accounts, Wi-Fi/network info, installed app lists, or personal files.
 
 If you consent to adding an anonymous row to the [compatibility table](REPORTS.md), share only `thor-npu-check.txt` (and mention if you previously tested the same unit or modified its boot image). Keep `Lossless.dll`, logs, and screenshots private.

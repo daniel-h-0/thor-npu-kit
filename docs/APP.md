@@ -15,7 +15,7 @@ Implementation reference for the Thor NPU Kit Android app (**0.8.1**, `io.github
 
 ## Lifecycle and dual-screen layout
 
-- **Crash/resume recovery:** Start records store boot ID and wall-clock time so reopening the app recovers active logs or identifies interrupted runs. UI monitoring timeouts are **2 min** (Check), **6 min** (Switch on), and **15 min** (Self-test); timeouts stop UI watching without killing root processes. Activation and Self-test hold mutually exclusive `/dev` directory locks.
+- **Crash/resume recovery:** Start records store boot ID and wall-clock time so reopening the app recovers active logs or identifies interrupted runs. UI monitoring timeouts are **2 min** (Check), **6 min** (Switch on), and **15 min** (Self-test); timeouts stop UI watching without killing root processes. Switch on and Self-test each hold a directory lock under `/dev` (`/dev/thor-npu-on`, `/dev/thor-npu-test`) that stops a second run of the same step.
 - **Dual-screen presentation:** Expects a single non-default presentation display matching the Thor lower screen's `1080 × 1240` geometry. Any other topology (or turning **Use both screens** off) cleanly collapses to a single-screen tabbed layout. The lower Presentation closes automatically in `onStop()`.
 
 ## Live demos
@@ -26,12 +26,12 @@ Both **Frame generation** and **Upscaling** run as [DemoPage](../app/java/thornp
 - **Zero-copy IPC** ([proto.h](../demo/proto.h), [DemoLink.java](../app/java/thornpu/app/DemoLink.java), [DemoSession.java](../app/java/thornpu/app/DemoSession.java)) — Fixed 224-byte control messages over `SEQPACKET` paired with a single sealed `memfd` shared memory ring (2 input banks, 2 output banks, and 1 ground-truth buffer).
 - **Frame generation** ([FgRenderer.java](../app/java/thornpu/app/FgRenderer.java), [Slots.java](../app/java/thornpu/app/Slots.java)) — Tracks 120 Hz Choreographer vsync slots (tested against jitter, stale timestamps, and missed refreshes via `SlotsTest`). Sends luminance frames to `lsfg-hexagon` on the NPU and blends interpolated frames on the GPU at a 2-game-frame display lag. Late NPU replies repeat the game frame and increment the counter—frames are never synthesized on the GPU.
 - **Upscaling** ([UpRenderer.java](../app/java/thornpu/app/UpRenderer.java), [net.c](../demo/net.c)) — Downsamples the 1080p scene by 2×2 to 540p, runs an 8-bit per-channel quantized network on QAIRT 2.52 (never the ROM's 2022 QNN 2.0.1) using zero-copy `rpcmem` and a fixed top performance vote, and recombines neural luminance with bilinear chroma. Each `.net` file holds `q540` (≤600 rows) and `q720` (>600 rows) activation ranges. The two demos never share a helper process because `lsfg-hexagon` holds VTCM for its session lifetime.
-- **Cached context loader (`net_graph_load`)** — Built into `net.c` for host apps running QNN in-process: saves/reloads QNN context binaries via `libQnnSystem.so`, keyed by QNN build, network hash, graph layout, dimensions, and encoding. Thor NPU Kit's own root demo helper does not cache contexts on disk (avoiding loading app-writable binaries as root).
+- **Cached context loader (`net_graph_load`)** — Built into `net.c` for host apps running QNN in-process: saves/reloads QNN context binaries via `libQnnSystem.so`, keyed by QNN build, network hash, graph layout, dimensions, and encoding. Thor NPU Kit's own helper keeps nothing: it runs as root, and root should not hand QNN bytes from a folder the app can write, so its demo prepares every network at every start.
 
 > [!NOTE]
-> **Measured in-app performance (1 Thor, 0.7.2–0.8.1):**
-> - **Frame generation (1080p, 120.00 Hz SurfaceFlinger verified):** 0 missed refreshes and 0 late answers at 2× (**11.25 ms**), 3× (**19.63 ms**), and 4× (**27.70 ms**) NPU time per game frame.
-> - **Upscaling (540p → 1080p):** **1.90 ms** (ArtCNN C4F16) and **2.47 ms** (FSRCNNX 16-0-4-1) QNN execute time (~10–13% above standalone root shell while sharing the system with GPU readback at ~59 fps). Cached contexts in a standalone app load in **7–9 ms**.
+> **Measured in-app performance (1 Thor):**
+> - **Frame generation (1080p, 120.00 Hz SurfaceFlinger verified):** 0 missed refreshes and 0 late answers at 2× (**11.25 ms**, 0.8.0 and 0.8.1), 3× (**19.63 ms**), and 4× (**27.70 ms**, both 0.7.2) NPU time per game frame.
+> - **Upscaling (540p → 1080p, 0.4.0 to 0.7.0):** **1.90 ms** (ArtCNN C4F16) and **2.47 ms** (FSRCNNX 16-0-4-1) QNN execute time (10–13% above a root shell's 1.68 and 2.25 ms, with the app drawing and reading back on the GPU at the same time, ~59 pictures a second). Kept (cached) contexts, in a separate ordinary test app, load in **7–9 ms**. Runs and conditions: [lab log](LAB.md#the-live-demos-on-this-thor-2026-12-06-to-07).
 
 ## This device (unprivileged `:probe` process)
 
@@ -45,7 +45,7 @@ Both **Frame generation** and **Upscaling** run as [DemoPage](../app/java/thornp
 ## Automated coverage & untested edges
 
 - **Automated tests:** Java unit tests (`DeviceTest`, `DspInfoTest`, `QnnCheckTest`, `ReportTest`, `LicencesTest`, `SavedNameTest`, `SlotsTest`) run inside `app/build.ps1`. Python/C suites ([test_dspinfo_native.py](../tests/test_dspinfo_native.py), [test_qnncheck.py](../tests/test_qnncheck.py), [test_demo.py](../tests/test_demo.py), [test_app_gate.py](../tests/test_app_gate.py), [test_licences.py](../tests/test_licences.py)) exercise native probes, fake QNN backends under ASan/UBSan, identity gates, and APK licence completeness.
-- **Hardware coverage:** Verified on one AYN Thor (firmware `1.0.0.377`, SELinux permissive) through `0.8.1` (`vc25`, release-signed, Check QNN 7/10 exact, FG 2× 120.00 Hz / 0 missed).
-- **Not yet tested on hardware:** Interrupted step recovery, single-screen fallback on a 1-display handheld, Share intent output, enforcing SELinux behavior on This device, non-Thor / other-AYN devices, active contention beside a running NPU game, and running exported post-0.6.1 Switch on / Self-test scripts from `Download/`.
+- **Hardware coverage:** Verified on one AYN Thor (firmware `1.0.0.377`, SELinux permissive) through `0.8.1` (`vc25`, release-signed, Check QNN 7/10 exact, FG 2× 120.00 Hz / 0 missed; [lab log](LAB.md#the-first-release-on-this-thor-2026-12-08)).
+- **Not yet tested on hardware:** Interrupted step recovery, single-screen fallback on a 1-display handheld, Share intent output, enforcing SELinux behavior on This device, non-Thor / other-AYN devices, active contention beside a running NPU game, the post-0.6.1 Switch on and Self-test scripts at all (only their Check has run), and any script exported to `Download/` run from the settings menu.
 
 [Android App Guide](../app/README.md) · [Build & Test](BUILD.md) · [Lab Log](LAB.md) · [← Back to Thor NPU Kit](../README.md)

@@ -14,7 +14,7 @@ Check your AYN Thor's Hexagon NPU, enable it for the current boot without flashi
 
 1. Read **[Before you run anything](../README.md#before-you-run-anything)** (especially the SELinux permissive note).
 2. Download `thor-npu-0.8.1.apk` from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and verify its [release signing certificate](../README.md#releases)—or [build your own development APK](../docs/BUILD.md#development-apk).
-   - **Upgrading from a pre-0.8.0 dev build?** Releases `0.8.0+` use package ID `io.github.daniel_h_0.thornpukit`. Older builds (`0.7.2` and earlier) used `thornpu.app`; Android treats them as separate apps, so uninstall `thornpu.app` first *(its private reports and copied DLL will be removed)*.
+   - **Upgrading from an older development build?** The app's id is `io.github.daniel_h_0.thornpukit` (since 0.8.0; 0.8.1 is the first release). Older builds (`0.7.2` and earlier) used `thornpu.app`; Android treats them as separate apps, so uninstall `thornpu.app` first *(its private reports and copied DLL will be removed)*.
 3. Open the APK on your Thor in **Files** and install it (allowing unknown sources if prompted). Keep the same signing key for future in-place upgrades.
 4. Launch **Thor NPU Kit** on the upper screen. The app declares **zero Android permissions**; on a Thor it reads live NPU status through AYN's built-in root service.
 
@@ -40,9 +40,9 @@ Tap **Run → Run check**. Inspects your firmware, kernel interface CRCs, chip f
 
 ### 2. Switch on *(volatile — clears on reboot)*
 Save your work and close games first, then read the confirmation prompt carefully.
-- Waits for Android boot completion, Qualcomm's vendor loader, and at least **2 minutes of uptime** before loading the runtime module.
+- Refuses while Android is still starting, then waits for Qualcomm's vendor loader and at least **2 minutes of uptime** before loading the runtime module.
 - Enables the compute DSP in RAM without flashing boot partitions. A refused cDSP start can reboot the Thor.
-- The kit never starts at boot; restart the Thor to return cleanly to stock.
+- The kit never starts at boot. A restart clears the activation (the module file and boot markers stay in `/data/local/thor-npu`), although other boot modifications can independently start the processor.
 
 ### 3. Self-test *(~1 minute)*
 - **Run** by itself verifies the HVX vector unit and HMX tensor unit.
@@ -68,14 +68,14 @@ Both demos require the NPU to be **on** (current boot) with no step running. Lea
 
 ### Frame generation
 
-Draws a moving 1080p scene at `120 Hz ÷ multiplier`, sends each pair of game frames to the NPU for LSFG optical flow (using the `Lossless.dll` selected under Self-test), and blends intermediate frames on the GPU. *(First launch with a new DLL takes up to a minute to prepare the engine.)*
+Draws a moving 1080p scene at the screen's rate ÷ multiplier, sends each pair of game frames to the NPU for LSFG optical flow (using the `Lossless.dll` selected under Self-test), and blends intermediate frames on the GPU. *(First launch with a new DLL takes up to a minute to prepare the engine.)*
 
 ![Live Frame generation demo running at 3x on a 120 Hz display with zero missed refreshes and 19.63 ms NPU time per 25.0 ms game frame.](../docs/images/demo-framegen.png)
 
-- **Show:** `Generated` (NPU frame gen on), `Game rate` (held base frames), or `Every refresh` (native 120 Hz reference)
+- **Show:** `Generated` (NPU frame gen on), `Game rate` (held base frames), or `Every refresh` (every refresh drawn by the scene, the reference)
 - **Multiplier:** `2×` (60 fps), `3×` (40 fps), or `4×` (30 fps)
 - **Mark generated frames:** Draws a subtle corner indicator on every interpolated frame
-- **Strict NPU telemetry:** Once per second, shows refresh rate, frames generated, NPU time vs. frame budget, and answer latency vs. deadline. If the NPU misses a deadline, the previous game frame repeats and is counted—frames are never faked on the GPU.
+- **NPU readout:** Once per second, shows refresh rate, frames generated, NPU time vs. frame budget, and answer latency vs. deadline. If the NPU misses a deadline, the previous game frame repeats and is counted—frames are never faked on the GPU.
 
 ### Upscaling
 
@@ -86,7 +86,7 @@ Renders the scene at `960 × 540` and doubles it to `1920 × 1080` on the NPU vi
 | Category | Networks | Notes |
 |---|---|---|
 | **≤ 16 channels** | `FSRCNNX 16-0-4-1`, `ArtCNN C4F16`, `SESR M5 / M7 / M11` | Exact on the tested Thor (~1.7–4.7 ms/frame) |
-| **Guarded 32-ch** | `QuickSRNet S, guarded`, `QuickSRNet M, guarded` | Parks faulty channel slots idle for exact output on chips with the >16-ch defect |
+| **Guarded 32-ch** | `QuickSRNet S, guarded`, `QuickSRNet M, guarded` | Leaves channel slots 7, 15, 23 and 31 idle, the slots the tested Thor gets wrong, so they are exact on that unit; another chip's faulty slots may differ |
 | **Raw > 16-ch** | `QuickSRNet S`, `QuickSRNet M`, `QuickSRNet L` | 32–64 channels wide; the picker warns that chips with the >16-ch defect may flicker (**Check QNN** tests your unit) |
 
 - **Controls:** **Show** (`Split` with network left / bilinear right, `Network`, `Bilinear`, or native `1080p`), **Pixels** (`1:1` or `2:1`, drag to pan), and **Pause the scene**.
@@ -111,12 +111,12 @@ Read-only chip and compute DSP inspection requiring **zero root access**—works
 |---|---|
 | **No root access** | The app can't reach AYN's root service. Turn **Force SELinux** off in Thor settings, then tap **Refresh**. *(While off, any installed app can use that root service—[install only apps you trust](../README.md#before-you-run-anything).)* |
 | **Switch on unavailable** | Read the inline note: run **Check** once after every reboot, make sure **Force SELinux** is off, or verify the NPU isn't already running. |
-| **Unexpected restart** | Save any available report and pause testing; the next Switch on attempt will warn about the prior crash. |
+| **Unexpected restart** | Save any available report and pause testing; the next Switch on attempt may warn about the previous boot (once, after a restart nobody asked for). |
 | **Step appears stuck** | Tap **Refresh** and inspect the log. Monitoring timeouts stop UI tracking without killing detached root jobs; stale `/dev` locks clear on reboot. |
 | **No picture in Self-test** | Inspect the report for a skipped/failed frame test and verify your selected `Lossless.dll`. Vector and tensor tests still run independently. |
 
 - **Settings → Licences:** Browse every component's licence, copyright, source, and modification notes completely offline (including Qualcomm's QAIRT PDF rendered page by page).
 - **Settings → Save to Download:** Exports all three packed scripts under their exact `Download/*.sh` names for manual execution via **Thor settings → Run script as Root** (cleans up prior app-owned copies; notifies you if an unowned file already occupies a filename). Menu runs write reports to `Download/` and read `Lossless.dll` beside the script—separate from the app's private copies.
-- **Uninstalling:** Deletes the app's private reports, logs, and copied `Lossless.dll`. Exported files in `Download/` and `/data/local/thor-npu` markers remain. Rebooting resets the running kernel completely—boot partitions are never touched.
+- **Uninstalling:** Deletes the app's private reports, logs, and copied `Lossless.dll`. Exported files in `Download/` and the module and markers under `/data/local/thor-npu` remain. A self-test or demo stopped hard can leave its private copy (`/data/local/thor-npu-test.*`, `/data/local/thor-npu-demo.*`), removed at the next one's start. A restart resets the running kernel—boot partitions are never touched.
 
 [App Architecture](../docs/APP.md) · [Build Guide](../docs/BUILD.md) · [← Back to Thor NPU Kit](../README.md)

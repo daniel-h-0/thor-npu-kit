@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" role="img" aria-labelledby="title desc">
   <title id="title">How Thor NPU Kit enables the NPU at runtime</title>
-  <desc id="desc">Top row shows why the NPU is disabled on a stock boot: chip fuses mark the NPU as a subset part, the boot chain sets remoteproc-cdsp status to no, and Linux skips creating the device. Bottom row shows the runtime activation: Check and wait at least 120 seconds, thor_npu.ko flips the in-memory status to ok without touching boot partitions, and Qualcomm's driver loads the signed firmware until the next reboot.</desc>
+  <desc id="desc">Top row shows why the NPU is disabled on a stock boot: the chip reports the NPU as a subset part, the boot chain sets remoteproc-cdsp status to no, and Linux skips creating the device. Bottom row shows the runtime activation: Check and wait at least 120 seconds, thor_npu.ko flips the in-memory status to ok without touching boot partitions, and Qualcomm's driver loads the signed firmware until the next reboot.</desc>
 
   <!-- Card background -->
   <rect width="960" height="330" rx="16" fill="#12212e"/>
@@ -13,7 +13,7 @@
   <g font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif">
     <!-- Step 1 -->
     <rect x="28" y="46" width="272" height="84" rx="10" fill="#232c37" stroke="#536878" stroke-width="1.5"/>
-    <text x="44" y="72" font-size="11" font-weight="700" letter-spacing="1" fill="#ffd17a">CHIP FUSES (QCS8550)</text>
+    <text x="44" y="72" font-size="11" font-weight="700" letter-spacing="1" fill="#ffd17a">CHIP INFO (QCS8550)</text>
     <text x="44" y="96" font-size="16" font-weight="700" fill="#f5f8fa">NPU flagged as subset part</text>
     <text x="44" y="116" font-size="12.5" fill="#b7cad8">nsp=0x1 · subset_parts=8000</text>
 
@@ -72,6 +72,6 @@
   <!-- Footer bar -->
   <rect x="28" y="292" width="904" height="24" rx="6" fill="#192c3c"/>
   <text x="480" y="308" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="12" fill="#b7cad8">
-    Boot partitions stay untouched  ·  Restarting clears activation back to stock  ·  Requires SELinux permissive (Force SELinux off)
+    Boot partitions stay untouched  ·  Restarting clears the activation  ·  Requires SELinux permissive (Force SELinux off)
   </text>
 </svg>

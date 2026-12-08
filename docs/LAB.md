@@ -2,7 +2,7 @@
 # Lab Log · December 4–8, 2026
 
 > [!NOTE]
-> **Historical experiment record (initial unlock through app 0.8.0).**
+> **Historical experiment record (initial unlock through app 0.8.1).**
 > Instructions, limits, and file names below reflect the builds tested on those dates. For current documentation, see [How It Works](FINDINGS.md), [App Architecture](APP.md), and the [Android App Guide](../app/README.md).
 
 <details>
@@ -19,13 +19,14 @@
 - [The live demos on this Thor (2026-12-06 to 07)](#the-live-demos-on-this-thor-2026-12-06-to-07)
 - [The identity gate on this Thor (2026-12-07)](#the-identity-gate-on-this-thor-2026-12-07)
 - [This device and Check QNN on this Thor (2026-12-07)](#this-device-and-check-qnn-on-this-thor-2026-12-07)
+- [The first release on this Thor (2026-12-08)](#the-first-release-on-this-thor-2026-12-08)
 - [Test plan](#test-plan)
 
 </details>
 
 ---
 
-Baseline (2026-12-05): one rooted AYN Thor running firmware `Thor_V1.0.0.377_20260206`. Its boot image was temporarily reverted to stock for cold-start unlock tests so the boot chain disabled the NPU as on a factory unit. Everything below about a *stock* Thor notes its exact source.
+Baseline (2026-12-05): one rooted AYN Thor running firmware `Thor_V1.0.0.377_20260206`. It has its NPU on by another method. For the unlock's test its boot image was put back for one boot to the one from before that change, in which the boot chain switches the NPU off as on any Thor. Everything below about a *stock* Thor notes its exact source.
 
 ## Why the NPU is off
 
@@ -349,6 +350,15 @@ Not yet tried on hardware:
 - **Frame generation at 2×.** At 1080p, full flow, SurfaceFlinger's present times for the app's surface showed 120 frames presented and no refresh missed in each of 8 whole seconds (1,029 presents over 8.57 s, 120.00 Hz). The app read 121 shown a second, 60 of them generated, NPU 11.25 ms a game frame (longest 11.47), as 0.7.2's 11.24 to 11.29 ms. No game frame was shown again, none went unsent and no refresh was late.
 - **Closing.** Stopping the app ended its processes and closing removed its task. The system log had no crash or fatal line from the run; the one line flagged was the probe process ending itself after Check QNN, as designed. The readings at the end: CPU 48.3 °C, GPU 42.0, NPU 42.8.
 - **Not the Kit: a half-dismissed lock screen.** The test script woke the Thor and dismissed its lock screen 0.8 s later. The system UI then stayed in its lock-screen state while the window manager reported none, and it took every touch on both screens. Sleeping, waking and dismissing again, 3 s apart, cleared it. A script that wakes the Thor should let the lock screen finish drawing before it dismisses it.
+
+## The first release on this Thor (2026-12-08)
+
+**0.8.1 on the Thor (as built at aa5e740, versionCode 25, 2026-12-08 07:31Z to 07:46Z).** 0.8.1 is 0.8.0's app under its own version. The release APK (`thor-npu-0.8.1.apk`, SHA-256 `7a18a776a9f7…8754`) was installed over 0.8.0 as an update: the same id and the same release key, so the app's data and its copied `Lossless.dll` stayed. The installed APK read back with the release APK's hash and carried exactly the release key's certificate (SHA-256 `18c925478d05…4b23`); its native library folder held the APK's five libraries byte for byte and nothing else. The copied DLL kept its hash, uid, mode 600 and SELinux context. Before the install, the three scripts in Download were byte for byte the release APK's. The NPU was on and the other app's resident LSFG service ran beside it throughout, untouched.
+- **Open.** A cold start on the upper screen. Settings → About read "Thor NPU Kit 0.8.1" and "Built from aa5e7402ca91".
+- **Check.** It answered "this Thor's NPU is on already" and wrote a fresh report as designed: a plain file, mode 664, owned like its run folder.
+- **Check QNN.** It read 7 of 10 ok, as 0.7.0 and 0.8.0 did. Exact, with every layer within one level: ArtCNN 1.73 ms, FSRCNNX 2.32, SESR M5 2.24, M7 2.69, M11 4.71, QuickSRNet S guarded 2.67, M guarded 5.22. The raw QuickSRNet S, M and L failed (largest layer differences 18, 34 and 25 levels; L took 11.59 ms): this unit's fault on layers wider than 16 channels.
+- **Frame generation at 2×.** At 1080p, SurfaceFlinger's present times for the app's surface showed 996 presents over 8.29 s at 120.00 Hz and no refresh missed. Each whole second counted 120 presented, except one that counted 119 with none missed (a second's boundary falling between two presents). The app read 120 shown a second, 60 of them generated, NPU 11.25 ms a game frame (longest 11.66), as 0.8.0's 11.25 ms. No game frame was shown again, none went unsent and no refresh was late.
+- **Closing.** Stopping the app ended its process and closing removed its task. The system log had no crash or fatal line from the run. The readings at the end: CPU 47.3 °C, GPU 40.8, NPU 41.6.
 
 ## Test plan
 

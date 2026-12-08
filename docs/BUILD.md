@@ -8,7 +8,7 @@ All builds run locally on your host PC—nothing here connects to or modifies a 
 | Goal | Host requirements | Command | Output |
 |---|---|---|---|
 | **Check script only** | Python 3.10+ (any OS) | `python module/pack.py --check-only` | `dist/thor-npu-check.sh` |
-| **Development APK (no QNN)** | Windows x64, PowerShell 7, Python 3.14, JDK 17+, Android SDK/NDK | `./tools/prepare_engine.ps1` then `./app/build.ps1` | `app/out/thor-npu-<ver>.apk` (Upscaling demo disabled) |
+| **Development APK (no QNN)** | Windows x64, PowerShell 7, Python 3.14, JDK 17+, Android SDK/NDK | `./tools/prepare_engine.ps1` then `./app/build.ps1` | `app/out/thor-npu-<ver>-noqnn.apk` (Upscaling demo disabled) |
 | **Full APK (with QNN 2.52)** | Above + your own QAIRT `2.52.0.261104` download | `./app/build.ps1 -Qairt <SDK folder>` | `app/out/thor-npu-<ver>.apk` (all features enabled) |
 | **Official release signing** | Above + maintainer's external `.p12` keystore | `./app/build.ps1 -Qairt <SDK> -Keystore <p12>` | Verified against published release certificate |
 
@@ -28,7 +28,7 @@ Writes `dist/thor-npu-check.sh` (a single self-verifying launcher line with the 
 
 ### Host prerequisites
 
-- **OS & Shell:** Windows x64 with **PowerShell 7**, **Git**, and **Python 3.10+** (tested on Python 3.14)
+- **OS & Shell:** Windows x64 with **PowerShell 7**, **Git**, and **Python** (tested with Python 3.14)
 - **JDK:** JDK 17+ on Windows (`JAVA_HOME`) or inside WSL
 - **Android SDK (Windows):** Platform `android-35`, Build-Tools `35.0.0`, and NDK `28.2.13676358` *(set `ANDROID_HOME` if installed outside the standard per-user SDK path)*
 
@@ -51,7 +51,7 @@ No Qualcomm binaries live in this repository. To include the **Upscaling** demo 
 ./app/build.ps1 -Qairt <QAIRT SDK folder>
 ```
 
-`app/build.ps1` checksum-verifies four runtime files (`libQnnHtp.so`, `libQnnHtpPrepare.so`, `libQnnHtpV73Stub.so` into `lib/arm64-v8a/`; unsigned `libQnnHtpV73Skel.so` into `assets/`) along with `LICENSE.pdf` and `QNN_NOTICE.txt` (pinned in [app/licenses/index](../app/licenses/index)). Without `-Qairt` (as in [GitHub CI](../.github/workflows/build.yml)), the build still succeeds and the Upscaling tab explains that QNN is not bundled.
+`app/build.ps1` checksum-verifies four runtime files (`libQnnHtp.so`, `libQnnHtpPrepare.so`, `libQnnHtpV73Stub.so` into `lib/arm64-v8a/`; unsigned `libQnnHtpV73Skel.so` into `assets/`) along with `LICENSE.pdf` and `QNN_NOTICE.txt` (pinned in [app/licenses/index](../app/licenses/index); the APK carries them as `assets/licenses/QAIRT-LICENSE.pdf` and `QAIRT-NOTICE.txt`). Without `-Qairt` (as in [GitHub CI](../.github/workflows/build.yml)), the build still succeeds and the Upscaling tab explains that QNN is not bundled.
 
 <details>
 <summary>What <code>app/build.ps1</code> builds and checks under the hood</summary>
@@ -60,7 +60,7 @@ No Qualcomm binaries live in this repository. To include the **Upscaling** demo 
 2. Compiles both kernel modules, the native self-test, the demo helper (`thor-npu-demo`), and both unprivileged probe libraries (`libthornpu_probe.so`, `libthornpu_qnn.so`).
 3. Packs all three root scripts and compiles/runs the Java unit tests (`DeviceTest`, `DspInfoTest`, `LicencesTest`, `QnnCheckTest`, `ReportTest`, `SavedNameTest`, `SlotsTest`).
 4. Generates `assets/licenses/` (`NOTICE.txt`, index copy, licence texts) via [tools/licences.py](../tools/licences.py).
-5. Signs `app/out/thor-npu-<version>.apk` (generating a private local dev key in `app/.signing/` on first run—keep it for local upgrades) and audits every zip entry against [app/licenses/index](../app/licenses/index). Any unindexed file, modified licence text, or Windows backslash path fails the build.
+5. Signs `app/out/thor-npu-<version>.apk` (`thor-npu-<version>-noqnn.apk` without `-Qairt`; generating a private local dev key in `app/.signing/` on first run—keep it for local upgrades) and audits every zip entry against [app/licenses/index](../app/licenses/index). Any unindexed file, modified licence text, or Windows backslash path fails the build.
 
 </details>
 
@@ -138,7 +138,7 @@ python selftest/pack.py $Dsp
 | **QEMU kernel suite** | Linux / WSL + QEMU, `dtc`, static AArch64 GCC + matching Thor `Image` | `python3 tests/emulator/run.py /path/to/Image` — verifies device creation & refusal cases across 2 virtual CPUs |
 | **Demo networks & cache** | Linux / WSL + C compiler | [test_demo.py](../tests/test_demo.py) runs reference arithmetic at 540p/720p and exercises `net.c` context caching against [fake_qnn.c](../tests/fake_qnn.c) under ASan/UBSan |
 | **Network converter rebuild** | Python + `numpy` + `Pillow` | [test_nets_rebuild.py](../tests/test_nets_rebuild.py) rebuilds FSRCNNX & ArtCNN from [demo/nets/src/](../demo/nets/src/) and calibration frames. Exact bytes on NumPy 2.5 wheels (`KIT_REQUIRE_BYTES=1`), or identical tokens/integers with scales within `1e-5` on other builds (CI Linux: `≤3.4e-7`, `KIT_REQUIRE_NUMPY=1`) |
-| **QNN ABI struct checks** | Local QAIRT SDK (`-Qairt`) | Compiles [qnn_abi_check.c](../tests/qnn_abi_check.c) and [qnn_htp_check.c](../tests/qnn_htp_check.c) against Qualcomm headers before building `thor-npu-demo` |
+| **QNN ABI struct checks** | Local QAIRT SDK (`-Qairt`) | Compiles [qnn_abi_check.c](../tests/qnn_abi_check.c) and [qnn_htp_check.c](../tests/qnn_htp_check.c) against Qualcomm headers before building `thor-npu-demo`. This compile-time check covers the declarations, not the behaviour of a vendor library |
 | **Root-service probe** | Optional standalone APK | Separate developer diagnostic in [app/probe/README.md](../app/probe/README.md) (never bundled in the main APK) |
 
 [← Back to Thor NPU Kit](../README.md)
