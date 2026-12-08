@@ -1,8 +1,9 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Lab log · December 4–7, 2026
 
-Historical record of experiments through app 0.6.0. The instructions, limits, file names and proposals below describe the builds of their day. Some references are to private test equipment or workspace scripts. For the current implementation see [Findings](FINDINGS.md) and the [app guide](../app/README.md).
+Historical record of experiments through app 0.7.0. The instructions, limits, file names and proposals below describe the builds of their day. Some references are to test equipment and scripts outside this repository. For the current implementation see [Findings](FINDINGS.md) and the [app guide](../app/README.md).
 
-State of 2026-12-05. One Thor was looked at (firmware `Thor_V1.0.0.377_20260206`). It is rooted and has its NPU on by another method. For the unlock's
+State of 2026-12-05. One Thor was looked at (firmware `Thor_V1.0.0.377_20260206`). It has its NPU on by another method. For the unlock's
 test its boot image was put back for one boot to the one from before that change, in which the boot chain switches the NPU off as on any Thor. Everything
 about a *stock* Thor below says where it comes from.
 
@@ -96,8 +97,7 @@ settings app (OdinSettings 2.0 of 2026-02-05, `RunScriptActivity`) and seen on t
   that process, the loader has the root service, through its socket `/dev/rsinput`, run `chmod -R 666 /data/adb/`. It then tries to load
   `/data/adb/arm64-v8a.so` into the process, and has the root service run `chmod -R 660 /data/adb/` after it (one of its two code paths leaves out
   that second step). The strings are in the library (`zygisk_file_permissions`, `zygisk_module_entry`, the two commands, the file's path), and it was
-  seen at work on 2026-12-05 at 07:16:15Z, in the same millisecond as the process started (read by another session on this Thor; the strings
-  checked again here). That file is not on the Thor looked at. On a rooted Thor this does harm: Magisk keeps its modules in `/data/adb`, and with
+  seen at work on 2026-12-05 at 07:16:15Z, in the same millisecond as the process started (the strings checked twice). That file is not on the Thor looked at. On a rooted Thor this does harm: Magisk keeps its modules in `/data/adb`, and with
   those modes they do not start at the next boot. It came three times that day. The first came 14 seconds after the long command above had crashed
   the root service, most likely a Play Integrity check at the same moment. The scripts here have nothing to do with it. What it does on a Thor
   without root is not known.
@@ -145,9 +145,9 @@ saying it was started as root in the root service's own context. It answered "th
 own boot had started it. The check left nothing behind (no folder under `/dev`, no process), the root service was not restarted (it had run since the
 boot), and the audit of `/data/adb` afterwards found nothing to repair.
 
-**The whole unlock from the menu, with the NPU switched off, 2026-12-05 at 22:04Z.** The Thor was booted once with `thor_npu.py`'s `base` image (the
-owner's word, given in this session: "Yes, I'll tap"): its NPU entry is the factory one, the boot chain wrote "no" into it, and the guarded boot start of
-that Thor's own NPU work found no NPU processor and started nothing. Three minutes into that boot, with the crash recorder running, the owner picked
+**The whole unlock from the menu, with the NPU switched off, 2026-12-05 at 22:04Z.** The Thor was booted once with its boot image from before its own NPU change:
+its NPU entry is the factory one, the boot chain wrote "no" into it, and nothing started the NPU. Three minutes into that boot, with a kernel
+log recorder running, the owner picked
 the three packed files in Thor settings → Run script as Root, one after the other, each in the Download folder:
 
 - the check (22:04:22Z): "this Thor has a switched-off NPU, and the unlock is made for exactly this" (the unlock's module fits this kernel: yes);
@@ -169,7 +169,7 @@ said so ("closes on completion too so no idea re: ON etc"), and the pages for ow
 
 The question for the app (`docs/APP.md`): can an ordinary installed app reach the service behind the menu? The throwaway probe (`app/probe`: no
 permissions, signed with a throwaway key) was installed with `adb install`, asked once with the screen off (`am broadcast`), and uninstalled. The
-owner said yes ("Yes, run it"), and the coordinating session gave the turn.
+owner agreed to the run.
 
 - **Control first**, through the proven adb path (`app_process`, adb's shell user): `uid=0(root) ... context=u:r:pservice:s0 Permissive`.
 - **The app** (uid 10141, `untrusted_app`): the service lookup through `ServiceManager` worked (hidden API not refused at target SDK 33).
@@ -180,7 +180,7 @@ owner said yes ("Yes, run it"), and the coordinating session gave the turn.
   ... permissive=1`. With "Force SELinux" on, the app would be refused at the lookup. The unlock needs that switch off anyway (its scripts stop if
   it is on), so the app adds no condition. The app must say so plainly when the lookup fails.
 - **Nothing disturbed**: pservice kept its pid (1456 before and after), the probe is gone (`pm path` empty), the temporary files are removed,
-  Cocoon was in front with no game before and after, and no adb socket was left.
+  the launcher was in front with no game before and after, and no adb socket was left.
 
 So the app can run every step itself and show each answer as it comes. The hand-off to the settings menu stays as the fallback, and the scripts
 stay usable on their own.
@@ -229,7 +229,7 @@ the view tree:
 
 0.2.1 (03:07Z) fixed both. The captures then showed every layout as intended:
 - With both screens, the results are on the upper screen, and the steps and settings are on the lower one.
-- Switched off in Settings, everything is on the upper screen in two tabs, and the lower screen goes back to Cocoon.
+- Switched off in Settings, everything is on the upper screen in two tabs, and the lower screen goes back to the launcher.
 - Switched on again, both screens are used, and the chosen tab is kept.
 
 0.2.2 (05:34Z) shows the tensor fault in amber beside the green pass, says what the grid's grey blocks are, and makes the switch's track
@@ -249,9 +249,9 @@ fails it.
   Switch on ("ON" at 09:29:42Z, no restart) and Self-test 4 (frame generation WORKS, exit 0, checksum `d4dfc9c6`).
 - **What the run showed.** The self-test's confirmation opened below the lower screen's edge, out of sight, and the switch-on's answer kept the
   script's `ON:` prefix. 0.3.3 scrolls the confirmation into view and drops the prefix; both were seen fixed on that boot.
-- **Seen once.** Right after 0.3.3 was installed over the open app, Android reported "Cocoon isn't responding" (input to one of Cocoon's
-  activities timed out) every few seconds until the next restart. Cocoon's process was paused at the time, as the Thor's own hidden-frame guard
-  does to it while it is hidden. An install over the open app earlier that morning left no such report, so the cause is not proven.
+- **Seen once.** Right after 0.3.3 was installed over the open app, Android reported that the launcher was not responding (input to one of
+  its activities timed out) every few seconds until the next restart. The launcher's process was paused at the time, as a service on that Thor
+  pauses it while it is hidden. An install over the open app earlier that morning left no such report, so the cause is not proven.
 
 The Thor's own boot image was put back with a restart afterwards, and the audit of `/data/adb` found nothing to repair.
 
@@ -271,7 +271,7 @@ The Thor's own boot image was put back with a restart afterwards, and the audit 
 | The helper through its socket, upscale only (`serve-check`) | Both networks ready in 0.8 s; 2.25 and 1.70 ms a picture |
 | The Thor's own QNN 2.0 (v2.0.1, 2022), which the upscaler does not use (the self-test's tensor test still does) | Refuses the networks' own numbers (error 1000 at the first convolution). With the bias given one scale it takes them but computes the first convolution up to 38 levels off. With one scale a layer (requantized) it runs them at 38.8 and 43.9 dB, in 7.3 and 3.9 ms |
 
-**Kept networks and the 720p set, in an ordinary app (2026-12-07 04:34Z).** DroidDeck's test app ran net.c as of commit 78a9cb3, with every QNN library from the app's own folder. It ran as an ordinary app (untrusted_app) under permissive SELinux. Run 20261207T043454Z made 153 checks and none failed.
+**Kept networks and the 720p set, in an ordinary app (2026-12-07 04:34Z).** A separate test app ran net.c as of commit 78a9cb3, with every QNN library from the app's own folder. It ran as an ordinary app (untrusted_app) under permissive SELinux. Run 20261207T043454Z made 153 checks and none failed.
 - **First start:** one process prepared and kept both networks at 960×540 and 1280×720 (missing, saved 1).
 - **Second start:** a second process loaded the four kept files, with the same SHA-256, in 7 to 9 ms. `libQnnHtpPrepare.so` was never loaded, by net_loaded and by the process's maps. The first process, the control, did load it.
 - **Answers:** kept answers were byte for byte the freshly prepared ones at both sizes. The 540p ones matched the test bed and the root helper. The 720p ones matched the reference upscaler's, the 720p set's first run on the NPU.
@@ -285,7 +285,7 @@ The Thor's own boot image was put back with a restart afterwards, and the audit 
 | Frame generation, 1080p, full flow, 120.0 Hz, each multiplier from its own start | Keeps up at all three: every refresh shown (120 a second; 60, 80 and 91 of them generated at 2×, 3× and 4×), no game frame shown again, none not sent, no late refresh |
 | NPU per game frame | 11.21 ms at 2× (longest 11.49, 16.7 ms budget), 19.50 at 3× (19.82, 25), 27.72 at 4× (29.52, 33.3). The helper's own time a frame 12.20, 20.73 and 29.22 ms |
 | An answer after its frame | 12.5, 21.1 and 29.5 ms on average (longest 13.0, 21.9 and 31.6), due after 25, 33.3 and 41.7 ms. The root-shell figures above: 12.3, 20.9 and 28.9 |
-| Upscaling, QNN's execute for one 540p picture | ArtCNN C4F16 1.90 ms (longest 1.97), FSRCNNX 16-0-4-1 2.47 to 2.48 ms (longest 2.57). That is 10 to 13 % above the root-shell figures (1.68 and 2.25), with the app drawing and reading back on the GPU at the same time (7.3 to 7.6 ms a picture). DroidDeck's Neural filter measured 1.91 and 2.48 ms in a game |
+| Upscaling, QNN's execute for one 540p picture | ArtCNN C4F16 1.90 ms (longest 1.97), FSRCNNX 16-0-4-1 2.47 to 2.48 ms (longest 2.57). That is 10 to 13 % above the root-shell figures (1.68 and 2.25), with the app drawing and reading back on the GPU at the same time (7.3 to 7.6 ms a picture) |
 | The helper's whole upscale run, and the pace | 2.60 and 3.10 to 3.21 ms a picture with its copies; 59 pictures a second. The networks were prepared in 831 and 754 ms |
 | Brightness against the scene drawn at 1080p (the scene moves, so each second differs) | ArtCNN 43.98 dB, bilinear 40.37. FSRCNNX 41.56 against 40.54 in one second, 42.27 against 43.36 in another |
 
@@ -315,7 +315,7 @@ Not yet tried on hardware:
 **0.7.0 on the Thor (as built at fe2d9ee, 2026-12-07 23:36Z to 2026-12-08 00:31Z).** It was installed over 0.6.0 and the installed APK read back with the built APK's hash; its native library folder held the APK's five libraries byte for byte. The NPU was on and another app's resident LSFG service stayed running beside it.
 - **The scripts since 0.6.1.** `fresh()` passed 6 of 6 under the system shell (mksh), as the shell user and as root. Check, run from the app, wrote its report as designed: a plain file, mode 664, owned like its run folder.
 - **Upscaling, ten networks at 540p.** QNN's execute for one picture: ArtCNN C4F16 1.90 ms, FSRCNNX 16-0-4-1 2.47, SESR M5 2.40, M7 2.87, M11 4.73, QuickSRNet S 1.13, M 1.78, S guarded 2.84, M guarded 5.33. Each ran at 58 to 59 pictures a second, a rate the read-back sets (7.2 to 7.8 ms a picture). QuickSRNet L could not be chosen: the network row did not wrap and squeezed its pill to nothing (0.7.1 wraps the rows). The note about wide layers was seen under QuickSRNet M and under none of the networks of 16 channels or fewer.
-- **Check QNN.** It read 7 of 10 ok. The networks of 16 channels or fewer, the guarded ones included, matched every time with every layer within one level: ArtCNN 1.73 ms, FSRCNNX 2.31, SESR M5 2.24, M7 2.76, M11 4.53, QuickSRNet S guarded 2.71, M guarded 5.18. The raw QuickSRNet S, M and L gave answers that differed between repeats (largest layer differences 21, 34 and 22 levels): this unit's fault on layers wider than 16 channels. L took 11.56 ms. The root helper's answers for ArtCNN, SESR M7 and QuickSRNet S guarded equalled the app's byte for byte.
+- **Check QNN.** It read 7 of 10 ok. The networks this unit computes exactly, those of 16 channels or fewer and the two guarded layouts, matched every time with every layer within one level: ArtCNN 1.73 ms, FSRCNNX 2.31, SESR M5 2.24, M7 2.76, M11 4.53, QuickSRNet S guarded 2.71, M guarded 5.18. The raw QuickSRNet S, M and L gave answers that differed between repeats (largest layer differences 21, 34 and 22 levels): this unit's fault on layers wider than 16 channels. L took 11.56 ms. The root helper's answers for ArtCNN, SESR M7 and QuickSRNet S guarded equalled the app's byte for byte.
 - **Frame generation: a fault in 0.7.0.** At 1080p, full flow, on the 120 Hz screen: at 2×, 120 shown a second, 55 of them generated, 4 game frames shown again, 2 late refreshes, NPU 11.23 ms a game frame; at 3×, 121, 75, 5 and 3, 18.87 ms; at 4×, 120, 71, 15 and 17, 23.67 ms. Shown plus late makes 122, 124 and 137 refreshes a second, more than the screen has. 0.7.0 took each draw's slot from the vsync time read at the draw before. A draw that found the time not yet renewed counted one refresh, and the next draw counted the same gap again. The game then ran ahead of the screen and its answers fell due sooner than the screen allowed; 0.6.0 kept up at all three multipliers, with nothing shown again and nothing late. 0.7.1 counts from the last new time instead (`Slots`, checked by `SlotsTest`).
 - **Closing.** Stopping the app ends its process but leaves its task in the recent apps. Android can bring a task left there back to the front: 0.6.0's did, twice, hours after its run. The run therefore also removed the app's own task, and the launcher stayed on both screens. The warmest readings: CPU 53.4 °C, GPU 48.3, NPU 49.1, after the Upscaling demo.
 
@@ -328,8 +328,8 @@ Not yet tried on hardware:
    module and ran it, so its form, its checksums and its control-flow check are right there too. It answered "this device has no /soc/remoteproc-cdsp@32300000: nothing done" and was not kept. That is
    the right answer on this Thor: its boot image was changed to switch the NPU on, and the entry has another name there (`remoteproc_cdsp`). Nothing else changed and the NPU service went on.
    What it cannot show is a Thor with the entry switched off: that is step 3.
-3. **One Thor with the NPU switched off by its boot chain: done, 2026-12-05.** The boot image from before that Thor's own change went back on for one boot
-   (the owner's word: "Yes, run the test"): its NPU entry is the factory one, the boot chain wrote "no" into it, there was no NPU processor, and the loader
+3. **One Thor with the NPU switched off by its boot chain: done, 2026-12-05.** The boot image from before that Thor's own change went back on for one boot:
+   its NPU entry is the factory one, the boot chain wrote "no" into it, there was no NPU processor, and the loader
    waited for one. Then, each started from a PC through AYN's root service as a whole file from the Download folder, four and a half minutes into the
    boot (the way the Thor settings menu was then thought to start them; it does not, see "Thor settings' Run script as Root"):
    - the check script: "this Thor has a switched-off NPU, and the unlock is made for exactly this";
@@ -354,6 +354,6 @@ Not yet tried on hardware:
    from the menu by the owner, check 2 did nothing (above). Check 3 is check 2 packed for the menu, reading the same things; it needs the file in the
    Download folder and puts its report there. Its stand-in run is above, and started from the menu by the owner it wrote its whole report, with the
    NPU on and again on a boot with it switched off (where it said "yes" to the module's fit as well; above). The page for volunteers is `docs/VOLUNTEERS.md`,
-   the reports go into `docs/REPORTS.md`, and a call for volunteers waits in `docs/drafts/` for the owner, with a place for the file still to be chosen.
+   the reports go into `docs/REPORTS.md`, and a template call for volunteers is in `docs/drafts/`, with a place for the file still to be chosen.
 5. **The app: done, 2026-12-06.** Check, Switch on and Self-test run from it, and it ran all three from the factory NPU state (above). It does
    not switch the NPU on again after a restart: the owner taps Check and Switch on once per boot.

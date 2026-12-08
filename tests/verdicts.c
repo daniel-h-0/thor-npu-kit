@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Host-only substitutes exercise the production supervisor and summary, including a crashed child.
 #include <assert.h>
 #include <signal.h>

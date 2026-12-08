@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The built modules against what the Android 13 5.15 kernel's loader asks of one: everything that can be checked without a kernel. Run after module/build.ps1.
 
     python -m unittest discover -s tests

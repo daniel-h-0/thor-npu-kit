@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """QNN in the app (0.6.0): QNN's three ARM libraries are the app's native libraries, the helper copies them only from the folder the app names
 (an installed app's lib/arm64), the V73 skel stays a file of the work folder, and the in-app check (app/native/qnncheck.c) is the helper's own
 upscale-check, whose lines the app's reader (QnnCheck.java) still matches. On Linux the wrapper also runs end to end on tests/fake_qnn.c."""

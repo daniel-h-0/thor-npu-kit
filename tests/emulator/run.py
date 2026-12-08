@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The modules in an emulator, in a Thor's own kernel (Linux, or WSL on Windows):   python3 tests/emulator/run.py <Image>
 
 Needs qemu-system-aarch64, dtc and aarch64-linux-gnu-gcc. <Image> is the kernel out of the Thor's boot partition (extract: the kernel starts at byte 4096 of the image,

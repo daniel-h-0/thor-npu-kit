@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Build and test
 
 All builds run on the host. Nothing here installs software on the Thor. Run commands from the kit repository root.

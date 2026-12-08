@@ -1,9 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The APK's licence notices (tools/licences.py, app/licenses/index): every file the build puts into the APK is in a part of the index, every
 part's licence text is in this repository as pinned, and the APK check fails on each kind of gap. A built APK in app/out is checked too."""
 import contextlib
 import hashlib
 import io
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,6 +19,8 @@ import licences  # noqa: E402
 BUILD = (R / "app" / "build.ps1").read_text(encoding="utf-8")
 # Parts whose licence the owner has not chosen yet (none since 2026-12-07: scripts/ and tools/ are GPL-3.0-or-later). One added here waits
 # for the owner's choice; the choice means a licence and its text in the index.
+# Licence texts for parts of the repository that the APK does not carry (docs/ is CC BY-SA 4.0; no document ships in the APK).
+REPO_ONLY = {"CC-BY-SA-4.0.txt"}
 UNDECLARED_FOR_NOW = set()
 
 
@@ -81,12 +85,43 @@ def make_apk(path, inv, qnn, tmp, drop=(), extra=(), change=None, backslash=None
     return path
 
 
+class Declared(unittest.TestCase):
+    """Every file of tests/, docs/, .github/ and tools/, each whole script of scripts/ (the *.in.sh files: the fragments beside them are
+    pasted into those, and a line added to a fragment would change every packed script's hash), and the files at the top say their licence
+    in an SPDX line (docs/: CC-BY-SA-4.0; the rest GPL-3.0-or-later), and LICENSE names each licence text that LICENSES/ holds."""
+
+    def test_spdx_lines(self):
+        top = Path(__file__).resolve().parent.parent
+        try:
+            listed = subprocess.run(["git", "ls-files", "tests", "docs", ".github", "tools", "scripts/*.in.sh"], cwd=top,
+                                    capture_output=True, text=True, check=True).stdout.split()
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("not a git checkout")
+        listed += [".gitattributes", ".gitignore", "README.md"]
+        for f in listed:
+            if not (top / f).exists():
+                continue   # (deleted, not yet committed)
+            want ="CC-BY-SA-4.0" if f.startswith("docs/") else "GPL-3.0-or-later"
+            head = "\n".join((top / f).read_text(encoding="utf-8").splitlines()[:3])
+            with self.subTest(f=f):
+                self.assertIn(f"SPDX-License-Identifier: {want}", head)
+
+    def test_licence_file_names_every_text(self):
+        top = Path(__file__).resolve().parent.parent
+        text = (top / "LICENSE").read_text(encoding="utf-8")
+        for t in sorted((top / "LICENSES").iterdir()):
+            with self.subTest(text=t.name):
+                self.assertIn(f"LICENSES/{t.name}", text)
+
+
 class Index(unittest.TestCase):
     def test_index_is_valid_and_its_texts_are_here_as_pinned(self):
         inv = licences.Inventory.read()
         here = {p.name for p in (R / "LICENSES").iterdir()}
         named = {t["from"][len("LICENSES/"):] for t in inv.texts.values() if t["from"].startswith("LICENSES/")}
-        self.assertEqual(here, named, "every file of LICENSES is a text of the index, and every LICENSES text of the index is there")
+        self.assertLessEqual(REPO_ONLY, here, "every text for the repository alone is in LICENSES")
+        self.assertFalse(REPO_ONLY & named, "a text for the repository alone is not one the APK carries")
+        self.assertEqual(here - REPO_ONLY, named, "every other file of LICENSES is a text of the index, and every LICENSES text of the index is there")
         for t in inv.texts.values():
             if t["from"].startswith("LICENSES/"):
                 self.assertEqual(sha((R / t["from"]).read_bytes()), t["sha256"], t["text"])

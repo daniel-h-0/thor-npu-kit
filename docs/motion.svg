@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 138" role="img" aria-labelledby="title desc">
   <title id="title">LSFG in a game</title>
   <desc id="desc">The GPU prepares frame inputs. The Hexagon NPU estimates motion. The GPU blends and presents the result.</desc>

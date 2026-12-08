@@ -6,7 +6,7 @@
 // 2.31 ms a 540p picture.
 //
 // The file, one item a line ('#' starts a comment):
-//   id <name>                          the network's name (the app shows it; DroidDeck's Neural filter uses the same names)
+//   id <name>                          the network's name (the app shows it)
 //   conv <name> <input> <k> 1 <ch>     convolution, kernel k x k, stride 1, zero padding (k - 1) / 2, ch channels out
 //   prelu <name> <input>               PReLU, one slope a channel
 //   add <name> <a> <b>                 sum

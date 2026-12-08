@@ -1,4 +1,5 @@
-"""The app off the Thor (the owner's direction of 2026-12-07): it asks the root service for nothing and starts nothing unless AYN's maker and model
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The app off the Thor: it asks the root service for nothing and starts nothing unless AYN's maker and model
 say this is an AYN Thor. These read the source: the app's own behaviour on a phone needs a phone. Never contacts a device."""
 import re
 import subprocess

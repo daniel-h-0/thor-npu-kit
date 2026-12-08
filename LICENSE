@@ -1,0 +1,21 @@
+Thor NPU Kit: licences
+
+The kit's own parts are copyright the Thor NPU Kit contributors. Their licences, whose texts are in LICENSES/:
+
+  module/ (the kernel module)                              GPL-2.0                LICENSES/GPL-2.0.txt
+  app/, demo/, selftest/, scripts/, tools/, tests/,        GPL-3.0-or-later       LICENSES/GPL-3.0.txt
+  .github/ and the files at the top of the repository      with the additional permission under GPL-3 section 7
+                                                           for Qualcomm's QNN runtime, given in README.md
+  docs/                                                    CC-BY-SA-4.0           LICENSES/CC-BY-SA-4.0.txt
+
+Files by others in this repository, each with its own notice in its header:
+
+  demo/nets/fsrcnnx-16-0-4-1.net                           FSRCNNX by igv, LGPL-3.0-or-later      LICENSES/LGPL-3.0.txt
+  demo/nets/artcnn-c4f16.net                               ArtCNN, MIT                            LICENSES/ArtCNN-MIT.txt
+  demo/nets/sesr-*.net, demo/nets/quicksrnet-*.net         Qualcomm's AIMET model zoo, BSD-3-Clause
+                                                                                                  LICENSES/aimet-model-zoo-BSD-3-Clause.txt
+
+Source files carry an SPDX-License-Identifier line where their format allows one. The APK's files, each with its licence, holder,
+source and changes, are listed in app/licenses/index; the app shows that list offline under Settings, Licences. The APK also carries
+the Android NDK's bionic start-up code (LICENSES/android-bionic-crt.txt) and, when built with -Qairt, Qualcomm's QNN runtime under
+Qualcomm's own licence, which is not in this repository. README.md has the full statement.

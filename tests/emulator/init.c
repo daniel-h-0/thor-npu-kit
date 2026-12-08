@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* The only program in the emulator (run.py): loads the modules, says what happened in lines run.py reads, and switches off */
 #include <dirent.h>
 #include <errno.h>

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # How the kit enables and tests the NPU
 
 ## Evidence at a glance

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Check your Thor’s compatibility
 
 We need to know how firmware versions and chip flags vary across Snapdragon 8 Gen 2 Thors. This check reads the device configuration and writes a report. It leaves the NPU, kernel and boot partitions alone. The Thor Lite uses a different chip and is excluded.

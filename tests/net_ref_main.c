@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // For tests/test_demo.py: demo/net.c's reference on a PC.
 //   net_ref <network file> <h> <w> <in8 file, h x w x 4> <answer file> [plain]     prints the network's id, operations and set for h
 //   net_ref <network file> parsed      what the parser made of the file: id, operations, answer, the sets (name:rows), and each set's

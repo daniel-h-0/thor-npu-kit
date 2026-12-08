@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Run the packed shell logic against disposable host files. Never contact a device."""
 import base64
 import hashlib

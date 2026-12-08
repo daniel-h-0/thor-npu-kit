@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Compatibility reports
 
 **One physical Thor, five recorded checks.** Unit A is rooted. On 2026-12-05 runs 01 and 02 were started from a PC through AYN's root service and run 03 from Thor settings; on 2026-12-06 runs 04 and 05 ran from the app. Runs 01, 03 and 05 had the NPU switched off as on a stock Thor (the boot chain's own `status no`). Runs 02 and 04 used a modified boot image that switches it on. [Run 03](../app/test/fixtures/check-report.txt) · [Run 04](../app/test/fixtures/check-report-4-running.txt) · [Run 05](../app/test/fixtures/check-report-4-eligible.txt)

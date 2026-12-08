@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """tools/report_row.py against two real reports of the check, from the one Thor tested (2026-12-05).   python -m unittest discover -s tests"""
 import sys
 import unittest

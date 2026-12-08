@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The live demos offline: the app's and the helper's protocol numbers agree, the app carries both networks, demo/net.c's reference
 (the arithmetic the helper checks the NPU against) parses each network and gives a flat picture back flat, doubled, with the set of numbers
 for the picture's height, and (on Linux) its kept networks go through every path on a stand-in for QNN (tests/fake_qnn.c)."""
@@ -144,7 +145,7 @@ class Reference(unittest.TestCase):
     def test_shipped_networks_parse_as_before(self):
         # what the parser made of each file before it refused malformed lines (2026-12-07, Kit 6d58954): id, operations, answer, the sets,
         # and each set's numbers under both encodings as net_kept_hash hashes them. A comment line changed since; no number did. The zoo
-        # networks' lines are their first parse here (2026-12-07, the files R&D handed over).
+        # networks' lines are their first parse here (2026-12-07, when they were added).
         before = {"artcnn-c4f16": "artcnn-c4f16 8 c6 q540:0 q720:601 12ed0cb4a4bff4e0 9de504897386be49 25f01fb5a844bdea 5b9e133281dd05c3",
                   "fsrcnnx-16-0-4-1": "fsrcnnx-16-0-4-1 13 c9 q540:0 q720:601 beb60d57c8edbd11 9fc251ece8f7560c 52e9ce98ba20d1ec 105d737ed6d70d19",
                   "quicksrnet-large": "quicksrnet-large 15 a15 q540:0 q720:601 8a77b7331b790384 677f05045243fb05 adb3e48716d2c173 d176d32a4177d642",

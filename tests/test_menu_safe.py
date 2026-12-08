@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The packing that makes Thor settings' "Run script as Root" run a script as one script (tools/menu_safe.py).   python -m unittest tests.test_menu_safe
 
 That menu sends a file to AYN's root service one line at a time, each line on its own (OdinSettings 2.0, seen on the Thor on 2026-12-05). So a packed

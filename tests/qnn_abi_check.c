@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // For developers who have Qualcomm's SDK: are selftest/qnn_abi.h's layouts those of the SDK's own headers? Nothing of the SDK is needed to build the self-test.
 //   clang --target=aarch64-linux-android33 -fsyntax-only -I <SDK>/include/QNN -I selftest tests/qnn_abi_check.c
 #include <stdarg.h>

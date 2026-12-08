@@ -2,7 +2,7 @@
 // QNN in this app: the demos' helper's own upscaler check (demo/check.c's upscale_check, with demo/net.c, both unchanged) run in the app's
 // own process, without root, on Qualcomm's QNN runtime as the app carries it. libQnnHtp.so, libQnnHtpPrepare.so and libQnnHtpV73Stub.so are
 // in the app's native library folder (the APK's lib/arm64-v8a, extracted at install); the V73 skel is in the app's work folder, which
-// ADSP_LIBRARY_PATH names first. That is the way the workspace's app-load test ran QNN in an ordinary app on the Thor (2026-12-07).
+// ADSP_LIBRARY_PATH names first. A separate load test ran QNN this way in an ordinary app on the Thor (2026-12-07).
 // For each network it draws the demo's scene, checks every layer against the reference, times QNN's execute (the mean of 29 runs after the
 // first) and writes the answer, and the input beside it, for a byte comparison with the root helper's run of the same check
 // (thor-npu-demo upscale-check <folder> <network file> 30 0 <answer file>).

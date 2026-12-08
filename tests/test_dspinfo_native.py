@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """This device's capability query (app/native/dspinfo.c) on a PC: built as a command-line tool with -DDSPINFO_MAIN and run against stand-in
 FastRPC libraries (tests/fake_dspinfo_rpc.c): the Thor's own answers, every question refused, a library without the entry point, and no
 library at all. The app reads the same lines (DspInfo.java, tested in app/test). Never contacts a device."""
