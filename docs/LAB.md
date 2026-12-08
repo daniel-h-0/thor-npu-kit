@@ -2,7 +2,7 @@
 # Lab Log · December 4–8, 2026
 
 > [!NOTE]
-> **Historical experiment record (initial unlock through app 0.8.2).**
+> **Historical experiment record (initial unlock through app 0.9.0).**
 > Instructions, limits, and file names below reflect the builds tested on those dates. For current documentation, see [How It Works](FINDINGS.md), [App Architecture](APP.md), and the [Android App Guide](../app/README.md).
 
 <details>
@@ -21,6 +21,7 @@
 - [This device and Check QNN on this Thor (2026-12-07)](#this-device-and-check-qnn-on-this-thor-2026-12-07)
 - [The first release on this Thor (2026-12-08)](#the-first-release-on-this-thor-2026-12-08)
 - [0.8.2 on this Thor (2026-12-08)](#082-on-this-thor-2026-12-08)
+- [0.9.0 on this Thor (2026-12-08)](#090-on-this-thor-2026-12-08)
 - [Test plan](#test-plan)
 
 </details>
@@ -371,6 +372,15 @@ Not yet tried on hardware:
 - **Check & Self-test (post-0.6.1 script + tensor repeat check).** Check wrote a fresh report (mode 664, owned like its run folder): `RESULT: running`, `this Thor's NPU is on already`. Self-test ran end-to-end (`Works`): vector unit exact across all three speeds (560M values); frame generation 36.6 dB (vs. 19.9 dB repeat), 25 of 25 runs identical (`d4dfc9c6`), 11.2 / 19.4 / 27.6 ms (longest 11.5 / 20.1 / 28.8 ms) at 2× / 3× / 4×. The new repeat-determinism check in `tensor_unit.c` verified that even in QNN 2.0.1 copy convolutions, while 8 and 16 channels are exact and errors stay confined to the same 3 of 4,608 places at 24 channels (1 in 19,507) and 6 of 6,144 places at 32 channels (1 in 12,892, bits 5 and 6 both cleared when only one is set), **20 of 27 outputs differed between repeat runs** at both 24 and 32 channels. The Tensor unit card rendered this directly: `Exact at 8 and 16 ch; faults at 24 and 32 ch. At 32 ch: 1 in 12,892 wrong across 6 of 6,144 positions (varied between repeats).`
 - **Frame generation at 2×.** At 1080p, SurfaceFlinger's present times showed 1,013 presents over 8.43 s at 120.00 Hz with 120 presented and 0 refreshes missed in every whole second (8 of 8). The app read 120 shown a second, 60 generated, 0 shown again, 0 not sent, 0 late; NPU 11.15 ms a game frame (longest 11.54), engine 7.89 ms, answer after 12.4 ms on average.
 - **Closing.** Stopping the app ended its process and closing removed its task. Logcat since pre (9,606 lines) held 0 crash or fatal lines. Readings at end: CPU 56.4 °C, GPU 44.4, NPU 44.7.
+
+## 0.9.0 on this Thor (2026-12-08)
+
+**0.9.0 on the Thor (as built at 2e6c27b, versionCode 29, 2026-12-08 23:35Z to 23:41Z).** The release APK (`thor-npu-0.9.0.apk`, SHA-256 `cce9f365d1d1…c8721`, `45,681,696 B`) was installed over 0.8.2 (`vc27`) as an in-place update (`versionCode 29` because `28` was reserved by the local `0.8.1` way-back APK): same package id (`io.github.daniel_h_0.thornpukit`) and release key (`18c925478d05…4b23`), requesting strictly `android.permission.INTERNET` only. The installed `base.apk` read back with the release APK's exact hash and sole release certificate; all five native libraries matched the APK byte for byte with no extras; `Lossless.dll` (`626b196d7996…f0eb`, mode 600, uid 10188, identical SELinux context) and persisted `qnn-check.txt` (`b6d30bce…12e8`, `65,547 B`) survived untouched. The NPU was on and the resident LSFG service ran beside it throughout, untouched.
+- **Dual-screen Contribute UI & exact JSON preview.** Cold start in 437 ms on the upper screen with **Steps** / **Settings** on the lower screen. The new **Contribute** tab displayed `Ready`, automatically picking up persisted Step 1 Check, Step 3 Self-test (HVX, LSFG 1080p timings & checksum, coarse HMX summary without die coordinates), and Check QNN (`7/10 exact, 10 upscalers`), while marking **Ask the DSP** optional. The consent checkbox defaulted unchecked with **Submit anonymously** disabled. The exact on-device JSON preview (`9,070 B`, `meta.kit_commit: "2e6c27b535ea"`, `0x5d` section mask, zero file paths or install tokens) passed both `tools/validate_report.py` and `intake/src/validate.js` with zero errors.
+- **Live `201 Created` submission.** Checking consent and tapping **Submit anonymously** solved the live Proof-of-Work challenge and posted over HTTPS to `thor-npu-intake.thornpukit.workers.dev`, returning `Submitted anonymously. Your summary is queued for validation before joining the public CC0 dataset.`, disabling the button as **Already submitted**, and recording `sub_mask=93` (`0x5d`) in `shared_prefs/settings.xml`.
+- **Ask the DSP persistence & live `200 Updated` upsert.** Running **Ask the DSP** on **This device** persisted `files/run/dsp-info.txt` (Hexagon `V73` / `0x1008c73`, unsigned PD 1, `4 × 128B` HVX, `8 MiB × 1` VTCM). Returning to **Contribute** populated the `dsp` JSON block, automatically reset the consent checkbox to unchecked, and flipped the button to **Update submission**. Re-consenting and submitting returned `Submission updated. Your new benchmark results replaced this device's earlier entry for this firmware.`, restored **Already submitted** (disabled), and updated `sub_mask=125` (`0x7d`).
+- **Cold-restart survival & clean close.** Stopping the app and cold-starting it again (412 ms) reloaded both persisted `dsp-info.txt` (`Included`) and **Already submitted**. Logcat since pre (12,626 lines) held 0 crash or fatal lines. Stopping the app ended its process, removed its recents task, and left Cocoon on both panels.
+- **Quarantine PR sync & live dashboard.** Running `sync.yml` on `daniel-h-0/thor-npu-data` (run `48189102402`) exported exactly 1 sanitized record (`thor-0001`, confirming the `200 Updated` upsert replaced the row in place with all six sections and 0 privacy leaks) into PR #1. Merging PR #1 deployed `thor-0001` live to `https://daniel-h-0.github.io/thor-npu-data/` (`Deploy GitHub Pages` run `48189521650`).
 
 ## Test plan
 

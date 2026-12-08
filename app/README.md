@@ -13,7 +13,7 @@ Check your AYN Thor's Hexagon NPU, enable it for the current boot without flashi
 ## Installation
 
 1. Read **[Before you run anything](../README.md#before-you-run-anything)** (especially the SELinux permissive note).
-2. Download `thor-npu-0.8.2.apk` from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and verify its [release signing certificate](../README.md#releases)—or [build your own development APK](../docs/BUILD.md#development-apk).
+2. Download `thor-npu-0.9.0.apk` from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and verify its [release signing certificate](../README.md#releases)—or [build your own development APK](../docs/BUILD.md#development-apk).
    - **Upgrading from an older development build?** The app's id is `io.github.daniel_h_0.thornpukit` (since 0.8.0; 0.8.1 is the first release). Older builds (`0.7.2` and earlier) used `thornpu.app`; Android treats them as separate apps, so uninstall `thornpu.app` first *(its private reports and copied DLL will be removed)*.
 3. Open the APK on your Thor in **Files** and install it (allowing unknown sources if prompted). Keep the same signing key for future in-place upgrades.
 4. Launch **Thor NPU Kit** on the upper screen. The app declares **only Android's `INTERNET` permission** (used strictly when you explicitly tap Submit on the **Contribute** tab—no storage permission, nothing sent in the background); on a Thor it reads live NPU status through AYN's built-in root service.
