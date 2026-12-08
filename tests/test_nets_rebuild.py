@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """demo/nets' FSRCNNX 16-0-4-1 and ArtCNN C4F16 files rebuilt end to end by tools/nets/rebuild.py from the original shaders in
-demo/nets/src and the calibration pictures in demo/nets/calibration, and compared byte for byte with the shipped files; the shaders
-and pictures are the ones recorded (upstream release files, our own renders)."""
+demo/nets/src and the calibration pictures in demo/nets/calibration, and compared with the shipped files (byte for byte, or field by
+field on another numpy or BLAS: see RebuildTest); the shaders and pictures are the ones recorded (upstream release files, our own
+renders)."""
 import hashlib
 import os
 import sys
@@ -11,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 try:
-    import numpy  # noqa: F401
+    import numpy
     import PIL  # noqa: F401
 except ImportError:
     if os.environ.get("KIT_REQUIRE_NUMPY"):
@@ -58,13 +59,59 @@ class SourcesTest(unittest.TestCase):
             self.assertEqual(sha256(NETS / "calibration" / s / f), h, f"{s}/{f}")
 
 
+SCALE_RTOL = 1e-6   # far below one 8-bit level; float32 sums in another order move a scale by about 1e-8 of itself
+
+
+def fields(got, want):
+    """got against want, field by field: (differing words or integers, float fields that differ, their largest relative difference)."""
+    bad, floats, worst = [], 0, 0.0
+    g, w = got.decode("utf-8").splitlines(), want.decode("utf-8").splitlines()
+    if len(g) != len(w):
+        return [f"{len(g)} lines, not {len(w)}"], 0, 0.0
+    for n, (a, b) in enumerate(zip(g, w), 1):
+        ta, tb = a.split(), b.split()
+        if a.startswith("#") or len(ta) != len(tb):
+            if a != b:
+                bad.append(f"line {n}")
+            continue
+        for x, y in zip(ta, tb):
+            if x == y:
+                continue
+            try:
+                int(x), int(y)
+                bad.append(f"line {n}: {x} for {y}")
+                continue
+            except ValueError:
+                pass
+            try:
+                fx, fy = float(x), float(y)
+            except ValueError:
+                bad.append(f"line {n}: {x} for {y}")
+                continue
+            floats += 1
+            worst = max(worst, abs(fx - fy) / max(abs(fy), 1e-300))
+    return bad, floats, worst
+
+
 class RebuildTest(unittest.TestCase):
-    def test_each_shipped_file_is_rebuilt_byte_for_byte(self):
+    def test_each_shipped_file_is_rebuilt(self):
+        """Byte for byte with the numpy builds that made the files (numpy 2.5 wheels, on Windows and on Linux). With another numpy or
+        BLAS the float32 sums of the calibration run in another order: every word and integer must still be the same, and each scale
+        within SCALE_RTOL of the shipped one."""
         with tempfile.TemporaryDirectory() as d:
             for net_id in rebuild.RECIPES:
                 with self.subTest(net=net_id):
                     got = rebuild.rebuild(net_id, Path(d)).read_bytes()
-                    self.assertEqual(got, (NETS / f"{net_id}.net").read_bytes())
+                    want = (NETS / f"{net_id}.net").read_bytes()
+                    if got == want:
+                        print(f"\n{net_id}.net: byte for byte", file=sys.stderr)
+                        continue
+                    bad, floats, worst = fields(got, want)
+                    print(f"\n{net_id}.net: not byte for byte with numpy {numpy.__version__}: every word and integer "
+                          f"{'the same' if not bad else 'NOT the same: ' + '; '.join(bad[:5])}, {floats} scales differ, "
+                          f"by at most {worst:.2e} of themselves", file=sys.stderr)
+                    self.assertEqual(bad, [])
+                    self.assertLessEqual(worst, SCALE_RTOL)
 
 
 if __name__ == "__main__":

@@ -265,8 +265,9 @@ class XlsrTest(unittest.TestCase):
 
     def test_the_fold_is_the_brightness_of_the_rgb_network(self):
         ops, out = zx.to_ops(self.sd, "xlsr")
-        np.testing.assert_allclose(cx.forward(ops, out, self.y), zx.combine(zx.rgb_forward(self.sd, "xlsr", self.y), "crd", False),
-                                   atol=1e-4)
+        want = zx.combine(zx.rgb_forward(self.sd, "xlsr", self.y), "crd", False)
+        # float32 sums in another order (another numpy or BLAS) move the last digits: allowed up to 1e-5 of the largest value
+        np.testing.assert_allclose(cx.forward(ops, out, self.y), want, rtol=1e-5, atol=1e-5 * float(np.abs(want).max()))
         self.assertEqual(ops[11]["type"], cx.ADD)
         self.assertEqual([ops[i]["src"] for i in (9, 10)], [9, 1])           # tail.0's halves: the GBlocks' tensor, the residual's
         self.assertEqual(sum(1 for op in ops if op.get("key") == "tail.0"), 2)
