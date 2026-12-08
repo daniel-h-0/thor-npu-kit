@@ -5,11 +5,34 @@
 # intact (section 2b): they go into the APK beside it (assets\licenses). Nothing of it is in this repository.
 # Every file of the APK is a part of app\licenses\index: tools\licences.py writes the APK's NOTICE.txt and licence texts from it, and checks
 # the signed APK against it.
-param([string]$Python = 'python', [string]$Ndk = '', [string]$Qairt = '')
+# -Keystore <the release key's .p12, where the maintainer keeps it>: sign with the release key instead of the local development key.
+# apksigner asks for its password in this console (nothing here takes, stores or prints it). The key file is read where it is, never
+# copied, and the build fails, deleting the APK, unless the signed APK carries exactly the release certificate below (docs/BUILD.md).
+param([string]$Python = 'python', [string]$Ndk = '', [string]$Qairt = '', [string]$Keystore = '', [string]$KeyAlias = 'thornpukit')
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# The release key's certificate, as apksigner verify --print-certs prints its SHA-256 (docs/BUILD.md, "Release key").
+$ReleaseCertificate = '18c925478d058ae1bb082029a7948365362e7649d51d30006e318190f3784b23'
+if ($Keystore) {
+    # Before the build's long steps: a refusal costs nothing.
+    if ($KeyAlias -notmatch '^[a-z0-9_-]{1,32}$') { throw "KeyAlias: lower-case letters, digits, '_' and '-' only (1 to 32)." }
+    $Keystore = (Resolve-Path -LiteralPath $Keystore).Path
+    if (-not (Test-Path -LiteralPath $Keystore -PathType Leaf)) { throw "-Keystore: $Keystore is not a file." }
+    for ($d = Split-Path $Keystore; $d; $d = Split-Path $d) {
+        if (Test-Path -LiteralPath (Join-Path $d '.git')) { throw "-Keystore: $Keystore is inside the git work tree at $d. The release key stays outside every repository." }
+    }
+    if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
+        throw '-Keystore: run the build in a console window, with nothing piped or redirected: apksigner asks there for the password and does not echo it.'
+    }
+}
 . "$repo\tools\android.ps1"
 . "$repo\tools\engine.ps1"
+$jdk = Resolve-HostJdk
+function J([string[]]$p) { @(ConvertTo-JdkPath $jdk $p) }
+if ($Keystore -and $jdk -eq 'WSL') {
+    wsl.exe --exec test -r (J $Keystore)
+    if ($LASTEXITCODE) { throw "-Keystore: WSL, where this build's JDK is, cannot read $(J $Keystore). Use a drive WSL mounts: fixed drives are; a USB drive may need 'sudo mount -t drvfs E: /mnt/e' in WSL first." }
+}
 Confirm-Engine
 $sdk = Resolve-AndroidSdk
 if (!$Ndk) { $Ndk = Join-Path $sdk 'ndk\28.2.13676358' }
@@ -26,8 +49,6 @@ $platform = Join-Path $sdk 'platforms\android-35\android.jar'
 $aapt2 = Join-Path $buildTools.FullName 'aapt2.exe'
 $zipalign = Join-Path $buildTools.FullName 'zipalign.exe'
 foreach ($p in $aapt2, $zipalign, $platform) { if (-not (Test-Path -LiteralPath $p)) { throw "missing: $p" } }
-$jdk = Resolve-HostJdk
-function J([string[]]$p) { @(ConvertTo-JdkPath $jdk $p) }
 
 $out = Join-Path $PSScriptRoot 'out'
 $assets = Join-Path $out 'assets'; $gen = Join-Path $out 'gen'; $classes = Join-Path $out 'classes'; $tests = Join-Path $out 'test-classes'; $dex = Join-Path $out 'dex'
@@ -179,15 +200,27 @@ try {
 & $zipalign -P 16 -f 4 $unaligned $aligned
 if ($LASTEXITCODE -ne 0) { throw "zipalign failed: $LASTEXITCODE" }
 
-$keyDir = Join-Path $PSScriptRoot '.signing'; New-Item -ItemType Directory -Force -Path $keyDir | Out-Null
-$key = Join-Path $keyDir 'throwaway.keystore'
-if (-not (Test-Path -LiteralPath $key)) {
-    Invoke-JdkTool $jdk keytool @('-genkeypair', '-keystore', (J $key), '-alias', 'thornpu', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '3650',
-        '-storepass', 'android', '-keypass', 'android', '-dname', 'CN=Thor NPU (throwaway key)') 'keytool failed'
+Remove-Item -LiteralPath $signed -Force -ErrorAction SilentlyContinue
+if ($Keystore) {
+    # The release key, where it is kept. apksigner asks for the password in this console (PKCS12: one password for the store and the key).
+    Invoke-AndroidApkSigner $jdk $buildTools.FullName @('sign', '--ks', (J $Keystore), '--ks-type', 'PKCS12', '--ks-key-alias', $KeyAlias,
+        '--out', (J $signed), (J $aligned))
+} else {
+    $keyDir = Join-Path $PSScriptRoot '.signing'; New-Item -ItemType Directory -Force -Path $keyDir | Out-Null
+    $key = Join-Path $keyDir 'throwaway.keystore'
+    if (-not (Test-Path -LiteralPath $key)) {
+        Invoke-JdkTool $jdk keytool @('-genkeypair', '-keystore', (J $key), '-alias', 'thornpu', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '3650',
+            '-storepass', 'android', '-keypass', 'android', '-dname', 'CN=Thor NPU (throwaway key)') 'keytool failed'
+    }
+    Invoke-AndroidApkSigner $jdk $buildTools.FullName @('sign', '--ks', (J $key), '--ks-key-alias', 'thornpu', '--ks-pass', 'pass:android',
+        '--key-pass', 'pass:android', '--out', (J $signed), (J $aligned))
 }
-Invoke-AndroidApkSigner $jdk $buildTools.FullName @('sign', '--ks', (J $key), '--ks-key-alias', 'thornpu', '--ks-pass', 'pass:android',
-    '--key-pass', 'pass:android', '--out', (J $signed), (J $aligned))
 Invoke-AndroidApkSigner $jdk $buildTools.FullName @('verify', (J $signed))
+$certificates = @(Get-AndroidApkCertificates $jdk $buildTools.FullName $signed)
+if ($Keystore -and -not (Test-ApkCertificate $certificates $ReleaseCertificate)) {
+    Remove-Item -LiteralPath $signed -Force
+    throw "The signed APK's certificate is $($certificates -join ', '), not the release key's $ReleaseCertificate (docs/BUILD.md): another key file or alias. The APK is deleted."
+}
 & $Python -X utf8 "$repo\tools\licences.py" check $signed --qnn $(if ($Qairt) { 'yes' } else { 'no' })
 if ($LASTEXITCODE) { throw 'the licence check failed: a file of the APK, or a licence text, is not as app\licenses\index says' }
 
@@ -202,4 +235,5 @@ try {
     "assets: " + (($z.Entries | Where-Object FullName -like 'assets/*' | ForEach-Object Name) -join ', ')
     "native: " + (($z.Entries | Where-Object FullName -like 'lib/*' | ForEach-Object FullName) -join ', ')
 } finally { $z.Dispose() }
+"certificate: $($certificates -join ', ') ($(if ($Keystore) { 'the release key' } else { 'the local development key in app\.signing' }))"
 Get-FileHash -LiteralPath $signed -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $signed" }

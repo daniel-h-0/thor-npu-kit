@@ -46,6 +46,14 @@ The [Android app](app/README.md) puts results on the upper screen and controls o
 
 Both paths completed all three steps from the original disabled NPU state: the settings menu on 2026-12-05, the app (0.3.2) on 2026-12-06. Check found the NPU switched off and fit to start, Switch on started it and the self-test passed.
 
+## Releases
+
+There is no release yet. Releases will be APKs signed with the kit's release key, whose certificate has the SHA-256
+
+`18:C9:25:47:8D:05:8A:E1:BB:08:20:29:A7:94:83:65:36:2E:76:49:D5:1D:30:00:6E:31:81:90:F3:78:4B:23`
+
+`apksigner verify --print-certs <APK>` prints it as `18c925478d058ae1bb082029a7948365362e7649d51d30006e318190f3784b23`. An APK with any other certificate did not come from this project's releases. [Release key](docs/BUILD.md#release-key) explains how releases are signed.
+
 ## For contributors
 
 Start with the [build and test guide](docs/BUILD.md). The [app design](docs/APP.md) covers status, reports and recovery. The [lab log](docs/LAB.md) preserves the original experiments. Contributions come under GPL-3.0-or-later with the section 7 permission below (changes to the module: GPL-2.0; to the documentation: CC BY-SA 4.0). A file added to the APK needs its part in [app/licenses/index](app/licenses/index).

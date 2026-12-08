@@ -36,7 +36,21 @@ The engine checkout and [v0.1.0 DSP library](https://github.com/daniel-h-0/lsfg-
 
 ### Release key
 
-Released APKs are to be signed with one key that the maintainer keeps outside every repository. No release key exists yet. [tools/release-key.ps1](../tools/release-key.ps1) makes one, once:
+Released APKs are signed with one key that the maintainer keeps outside every repository. Its certificate's SHA-256 is
+
+`18:C9:25:47:8D:05:8A:E1:BB:08:20:29:A7:94:83:65:36:2E:76:49:D5:1D:30:00:6E:31:81:90:F3:78:4B:23`
+
+as keytool prints it. `apksigner verify --print-certs <APK>` prints it as `Signer #1 certificate SHA-256 digest: 18c925478d058ae1bb082029a7948365362e7649d51d30006e318190f3784b23`, on the only such line. An APK with any other certificate is not a release of the kit.
+
+To sign a build with the release key, give the build the key file where it is kept:
+
+```powershell
+./app/build.ps1 -Qairt <SDK folder> -Keystore <the key's .p12 file>
+```
+
+apksigner asks for the password in the console, so run the build in a console window with nothing piped or redirected. The build reads the key file where it is and never copies it. It refuses a key file inside a git work tree. It fails, deleting the APK, unless `apksigner verify --print-certs` shows exactly one certificate, the one above. Without `-Keystore` the build signs with the local development key as before. `-KeyAlias` names another alias; the default is `thornpukit`.
+
+[tools/release-key.ps1](../tools/release-key.ps1) made the key, once:
 
 ```powershell
 ./tools/release-key.ps1 -Folder <a folder outside every repository> -DryRun   # checks, makes nothing
@@ -47,8 +61,8 @@ keytool asks for the password itself: twice to make the key, once more to export
 
 1. Keep the password in a password manager.
 2. Copy the `.p12` file to two places away from the build machine, for example an encrypted USB drive and an encrypted archive in storage you trust. Keep it out of every repository and every unencrypted cloud folder.
-3. From each copy, run `keytool -list -keystore <copy> -storetype PKCS12`. It asks for the password and lists the key, which proves both.
-4. Publish the certificate's SHA-256 with the releases.
+3. From each copy, run `keytool -list -keystore <copy> -storetype PKCS12`. It asks for the password and lists the key, which proves both. To prove the copy signs, build once with `-Keystore <copy>`: the build checks the certificate above. Delete that test APK afterwards; it is not a release.
+4. Publish the certificate's SHA-256 with the releases. It is above and in the [README](../README.md#releases).
 
 Without the key and its password, no update installs over an APK signed with it, and changing keys means uninstalling, which loses the app's data.
 

@@ -42,3 +42,23 @@ function Invoke-AndroidApkSigner($jdk, $tools, [string[]]$arguments) {
     $jar = ConvertTo-JdkPath $jdk "$tools\lib\apksigner.jar"
     Invoke-JdkTool $jdk java (@('-jar', $jar) + $arguments) 'apksigner failed'
 }
+
+# Every certificate SHA-256 digest that apksigner verify --print-certs prints (each signer, a rotated key's, a source stamp's), in
+# lower-case hex, in its order.
+function ConvertFrom-ApkSignerCertificates([string]$text) {
+    @([regex]::Matches($text, '(?m)certificate SHA-256 digest: ([0-9A-Fa-f]{64})\r?$') | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() })
+}
+
+function Get-AndroidApkCertificates($jdk, $tools, $apk) {
+    $jar = ConvertTo-JdkPath $jdk "$tools\lib\apksigner.jar"
+    $file = ConvertTo-JdkPath $jdk $apk
+    $text = if ($jdk -eq 'WSL') { wsl.exe --exec java -jar $jar verify --print-certs $file | Out-String }
+            else { & "$jdk\java.exe" -jar $jar verify --print-certs $file | Out-String }
+    if ($LASTEXITCODE) { throw "apksigner verify --print-certs failed ($LASTEXITCODE)" }
+    ConvertFrom-ApkSignerCertificates $text
+}
+
+# True for exactly one certificate, the one wanted: a second signer, a rotated key or a stamp fails as well.
+function Test-ApkCertificate([string[]]$certificates, [string]$want) {
+    $null -ne $certificates -and $certificates.Count -eq 1 -and $certificates[0] -ceq $want.ToLowerInvariant()
+}
