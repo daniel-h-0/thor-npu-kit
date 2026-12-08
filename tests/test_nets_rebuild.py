@@ -59,11 +59,15 @@ class SourcesTest(unittest.TestCase):
             self.assertEqual(sha256(NETS / "calibration" / s / f), h, f"{s}/{f}")
 
 
-SCALE_RTOL = 1e-6   # far below one 8-bit level; float32 sums in another order move a scale by about 1e-8 of itself
+# A scale within 1e-5 of itself moves a value at the top of the 8-bit range (128 levels) by at most 0.0013 of a level. Float32 sums in
+# another order move scales by a few float32 steps: Ubuntu 24.04's numpy 1.26.4 (OpenBLAS) by at most 1.9e-7 and 3.4e-7 of
+# themselves (fsrcnnx, artcnn), every word and integer the same. The integers are the real check.
+SCALE_RTOL = 1e-5
 
 
-def fields(got, want):
-    """got against want, field by field: (differing words or integers, float fields that differ, their largest relative difference)."""
+def fields(got, want, rtol=SCALE_RTOL):
+    """got against want, field by field: (differences that count: any word or integer, a float beyond rtol or not a number; float
+    fields that differ; their largest relative difference)."""
     bad, floats, worst = [], 0, 0.0
     g, w = got.decode("utf-8").splitlines(), want.decode("utf-8").splitlines()
     if len(g) != len(w):
@@ -89,29 +93,55 @@ def fields(got, want):
                 bad.append(f"line {n}: {x} for {y}")
                 continue
             floats += 1
-            worst = max(worst, abs(fx - fy) / max(abs(fy), 1e-300))
+            rel = abs(fx - fy) / max(abs(fy), 1e-300)
+            if not rel <= rtol:   # a NaN fails here too
+                bad.append(f"line {n}: {x} for {y}")
+            elif rel > worst:
+                worst = rel
     return bad, floats, worst
 
 
 class RebuildTest(unittest.TestCase):
     def test_each_shipped_file_is_rebuilt(self):
-        """Byte for byte with the numpy builds that made the files (numpy 2.5 wheels, on Windows and on Linux). With another numpy or
-        BLAS the float32 sums of the calibration run in another order: every word and integer must still be the same, and each scale
-        within SCALE_RTOL of the shipped one."""
+        """Byte for byte with the numpy builds that made the files (numpy 2.5 wheels, on Windows and on Linux); KIT_REQUIRE_BYTES=1
+        requires that. Otherwise, with another numpy or BLAS the float32 sums of the calibration run in another order: every word and
+        integer must still be the same, and each scale within SCALE_RTOL of the shipped one."""
+        strict = bool(os.environ.get("KIT_REQUIRE_BYTES"))
         with tempfile.TemporaryDirectory() as d:
             for net_id in rebuild.RECIPES:
                 with self.subTest(net=net_id):
                     got = rebuild.rebuild(net_id, Path(d)).read_bytes()
                     want = (NETS / f"{net_id}.net").read_bytes()
                     if got == want:
-                        print(f"\n{net_id}.net: byte for byte", file=sys.stderr)
+                        print(f"\n{net_id}.net: byte for byte with numpy {numpy.__version__}", file=sys.stderr)
                         continue
                     bad, floats, worst = fields(got, want)
-                    print(f"\n{net_id}.net: not byte for byte with numpy {numpy.__version__}: every word and integer "
-                          f"{'the same' if not bad else 'NOT the same: ' + '; '.join(bad[:5])}, {floats} scales differ, "
-                          f"by at most {worst:.2e} of themselves", file=sys.stderr)
+                    print(f"\n{net_id}.net: not byte for byte with numpy {numpy.__version__}: "
+                          f"{'every word and integer the same' if not bad else 'DIFFERS: ' + '; '.join(bad[:5])}, "
+                          f"{floats} scales differ, by at most {worst:.2e} of themselves", file=sys.stderr)
+                    self.assertFalse(strict, f"{net_id}.net is not byte for byte (KIT_REQUIRE_BYTES)")
                     self.assertEqual(bad, [])
-                    self.assertLessEqual(worst, SCALE_RTOL)
+
+
+class FieldsTest(unittest.TestCase):
+    """The field-by-field comparison itself, on made-up lines."""
+    WANT = b"# header\nw c0 0.012345678 -3 7\nact s 0.5\n"
+
+    def test_same_and_last_digits(self):
+        self.assertEqual(fields(self.WANT, self.WANT), ([], 0, 0.0))
+        bad, floats, worst = fields(self.WANT.replace(b"0.012345678", b"0.012345679"), self.WANT)
+        self.assertEqual((bad, floats), ([], 1))
+        self.assertLess(worst, 1e-7)
+
+    def test_what_counts(self):
+        for got in (self.WANT.replace(b"-3", b"-4"),             # an integer
+                    self.WANT.replace(b"c0", b"c1"),             # a word
+                    self.WANT.replace(b"0.5", b"0.5001"),        # a scale beyond SCALE_RTOL
+                    self.WANT.replace(b"0.5", b"nan"),           # not a number
+                    self.WANT.replace(b"# header", b"# other"),  # a header line
+                    self.WANT + b"x 1\n"):                       # a line more
+            with self.subTest(got=got):
+                self.assertNotEqual(fields(got, self.WANT)[0], [])
 
 
 if __name__ == "__main__":

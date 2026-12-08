@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Calibration pictures
 
-The 8-bit activation ranges of [fsrcnnx-16-0-4-1.net](../fsrcnnx-16-0-4-1.net) and [artcnn-c4f16.net](../artcnn-c4f16.net) were calibrated on these pictures. [rebuild.py](../../../tools/nets/rebuild.py) rebuilds both files from these pictures and the original shaders in [src](../src/). CI checks that the result is byte for byte the shipped files.
+The 8-bit activation ranges of [fsrcnnx-16-0-4-1.net](../fsrcnnx-16-0-4-1.net) and [artcnn-c4f16.net](../artcnn-c4f16.net) were calibrated on these pictures. [rebuild.py](../../../tools/nets/rebuild.py) rebuilds both files from these pictures and the original shaders in [src](../src/). With the numpy 2.5 wheels that made them the result is byte for byte the shipped files. CI's Linux job, on Ubuntu's numpy, checks that every word and integer is the same and each scale within 1e-5 of the shipped one.
 
 Each picture is a frame drawn by the kit's own lab renderer: a ray-traced test scene made by our own shader code (lab.hlsl and lab.cpp, not in this repository). The renderer loads no image files. Nothing in these pictures comes from a game or from anyone else's work. Each file holds the frame's brightness: BT.709 of the rendered colour, rounded to 8 bits, in one grey channel. That is all the calibration reads. The pictures are part of the kit under GPL-3.0-or-later, copyright the Thor NPU Kit contributors.
 

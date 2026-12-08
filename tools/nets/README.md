@@ -11,7 +11,7 @@ The tools need Python 3.12 or later, numpy and Pillow. Run them with `python -I 
 python -I -X utf8 tools/nets/rebuild.py [--out <folder>]
 ```
 
-[rebuild.py](rebuild.py) remakes both files from the shaders and the calibration pictures and compares each with the shipped file byte for byte. [test_nets_rebuild.py](../../tests/test_nets_rebuild.py) runs it in CI. It holds each network's recipe, as found:
+[rebuild.py](rebuild.py) remakes both files from the shaders and the calibration pictures and compares each with the shipped file byte for byte. [test_nets_rebuild.py](../../tests/test_nets_rebuild.py) runs it in CI, where another numpy's float32 sums move scales in their last digits: there every word and integer must be the same and each scale within 1e-5 of the shipped one (`KIT_REQUIRE_BYTES=1` requires byte for byte). It holds each network's recipe, as found:
 
 - **fsrcnnx-16-0-4-1.** [cnn_export.py](cnn_export.py) `export` turns the shader into a `.cnn`. Then [cnn_npu.py](cnn_npu.py) `write`'s 8-bit network is made with `--pct 99.9`, not its default 99.99. Its 540p set is calibrated on pictures drawn with one sample a pixel, its 720p set on pictures drawn with four.
 - **artcnn-c4f16.** [artcnn_npu.py](artcnn_npu.py) `write`'s 8-bit network, at its default `--pct 99.99`, with both sets calibrated on pictures drawn with four samples a pixel. Use artcnn_npu.py, not cnn_npu.py: cnn_npu.py computes the same numbers, but names the tensors c1..c8 and a7 where the shipped file has c0..c6 and s.
