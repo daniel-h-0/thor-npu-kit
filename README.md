@@ -3,7 +3,7 @@
 
 The AYN Thor’s NPU can run **motion estimation for Lossless Scaling frame generation (LSFG)**. That frees GPU time for the game. Thor NPU Kit checks your handheld, enables the processor for the current boot and tests its accuracy and speed.
 
-**Experimental · Snapdragon 8 Gen 2 models only · One rooted Thor tested · No general release yet**
+**Experimental · Snapdragon 8 Gen 2 models only · One rooted Thor tested · First release 0.8.1**
 
 [Check compatibility](docs/VOLUNTEERS.md) · [Use the app](app/README.md) · [Build from source](docs/BUILD.md) · [How it works](docs/FINDINGS.md)
 
@@ -27,7 +27,7 @@ The [Android app](app/README.md) puts results on the upper screen and controls o
 
 ## Before you run anything
 
-- **Use only packed scripts.** The files under [scripts/](scripts/) are build inputs. Running them directly through the settings menu can execute individual lines as root. [Build only the check](docs/BUILD.md#standalone-check) with Python or wait for a verified download.
+- **Use only packed scripts.** The files under [scripts/](scripts/) are build inputs. Running them directly through the settings menu can execute individual lines as root. [Build only the check](docs/BUILD.md#standalone-check) with Python, or save them from a release's app (**Settings → Save to Download**).
 - **Only on an AYN Thor.** Each script first reads AYN's maker and model properties ([identity.sh](scripts/identity.sh)). On any other device all three refuse before they write anything, and Check answers `not-thor` in one line. Off the Thor the app asks for no root access and keeps its steps and demos off; its This device tab still works.
 - **The kit uses AYN’s built-in root service.** The goal is to work without installing root software. The one device tested was rooted, running firmware 1.0.0.377 with SELinux permissive. Enforcing mode (AYN's **Force SELinux** switch in Thor settings) blocks this method. Permissive mode reduces system protection.
 - **Install only apps you trust.** The kit reaches the NPU through AYN's own root service, the one behind Thor settings → Run script as Root. Other apps use it too, [PULSE](https://github.com/keiretrogaming/pulse) among them. While Force SELinux is off, which the kit needs, any installed app can ask that service to run commands as root, with no permission of its own ([tested with a throwaway app](docs/LAB.md#an-installed-app-can-use-the-same-root-service-2026-12-05-2254z)). Turning Force SELinux on closes that path, as Android's own log shows, and stops the kit until it is off again.
@@ -49,7 +49,7 @@ Both paths completed all three steps from the original disabled NPU state: the s
 
 ## Releases
 
-There is no release yet. Releases will be APKs signed with the kit's release key, whose certificate has the SHA-256
+Releases are APKs on the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases), signed with the kit's release key; the first is 0.8.1. The key's certificate has the SHA-256
 
 `18:C9:25:47:8D:05:8A:E1:BB:08:20:29:A7:94:83:65:36:2E:76:49:D5:1D:30:00:6E:31:81:90:F3:78:4B:23`
 
