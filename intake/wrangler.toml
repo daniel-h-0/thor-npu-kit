@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Cloudflare Worker configuration for Thor NPU Kit anonymous hardware-report intake.
+# See intake/README.md for the 4-step deployment guide.
+
+name = "thor-npu-intake"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+POW_BITS = "16"
+CHALLENGE_TTL_S = "90"
+MAX_UPDATES_PER_FW = "4"
+MAX_FW_PER_DEVICE = "6"
+RATE_LIMIT_MAX = "5"
+
+# Create the database with: npx wrangler d1 create thor-npu-intake
+# Then replace database_id below with the printed UUID and run:
+#   npx wrangler d1 execute thor-npu-intake --remote --file=schema.sql
+[[d1_databases]]
+binding = "DB"
+database_name = "thor-npu-intake"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Set secrets before deploying (never commit them):
+#   npx wrangler secret put SERVER_PEPPER
+#   npx wrangler secret put EXPORT_TOKEN
