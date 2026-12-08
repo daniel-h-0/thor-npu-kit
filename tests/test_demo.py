@@ -143,7 +143,7 @@ class Reference(unittest.TestCase):
             self.assertEqual(self.ref(net, h, 2)[0].stdout.split()[2], due)
 
     def test_shipped_networks_parse_as_before(self):
-        # what the parser made of each file before it refused malformed lines (2026-12-07, Kit 6d58954): id, operations, answer, the sets,
+        # what the parser made of each file before it refused malformed lines (2026-12-07, Kit df77061): id, operations, answer, the sets,
         # and each set's numbers under both encodings as net_kept_hash hashes them. A comment line changed since; no number did. The zoo
         # networks' lines are their first parse here (2026-12-07, when they were added).
         before = {"artcnn-c4f16": "artcnn-c4f16 8 c6 q540:0 q720:601 12ed0cb4a4bff4e0 9de504897386be49 25f01fb5a844bdea 5b9e133281dd05c3",
