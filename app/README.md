@@ -2,7 +2,7 @@
 
 Use the app to check compatibility, start the processor for this boot and inspect saved test results. The app runs the same packed scripts as Thor settings.
 
-**Development build 0.7.1.** It runs the three steps, Check, Switch on and Self-test, which ran from the factory NPU state on the tested Thor (0.3.2, 2026-12-06). It has two live demos on the NPU, frame generation and neural upscaling (since 0.4.0), and **This device**: what any app may read about the chip and its compute DSP, without root, with **Check QNN** on the Thor (0.5.0 and 0.6.0). 0.7.0 added eight networks from Qualcomm's AIMET model zoo to Upscaling and **Settings → Licences** (run on the Thor on 2026-12-08). 0.7.1 wraps the demos' choice rows, so every network can be chosen on the lower screen, and fixes frame generation's refresh count, which 0.7.0 ran ahead; it has not yet run on the Thor. Measurements and their dates are in the [app design](../docs/APP.md) and the [lab log](../docs/LAB.md). For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
+**Development build 0.7.2.** It runs the three steps, Check, Switch on and Self-test, which ran from the factory NPU state on the tested Thor (0.3.2, 2026-12-06). It has two live demos on the NPU, frame generation and neural upscaling (since 0.4.0), and **This device**: what any app may read about the chip and its compute DSP, without root, with **Check QNN** on the Thor (0.5.0 and 0.6.0). 0.7.0 added eight networks from Qualcomm's AIMET model zoo to Upscaling and **Settings → Licences** (run on the Thor on 2026-12-08). 0.7.2 wraps the demos' choice rows, so every network can be chosen, fixes frame generation's refresh count, which 0.7.0 ran ahead, and saves the scripts to Download only under their own names; it has not yet run on the Thor (0.7.1, its first cut, never left the PC). Measurements and their dates are in the [app design](../docs/APP.md) and the [lab log](../docs/LAB.md). For a compatibility report alone, use the [standalone check](../docs/VOLUNTEERS.md).
 
 **Off an AYN Thor** (any device whose maker and model are not AYN's `AYN` and `AYN Thor`) the app asks for no root access, its steps and demos stay off and the header says why; This device still works. The exported scripts refuse there too, before they write anything: Check answers `RESULT: not-thor` in one line, with no report.
 
@@ -10,7 +10,7 @@ Use the app to check compatibility, start the processor for this boot and inspec
 
 1. Review the [device requirements and risks](../README.md#before-you-run-anything). This kit targets Snapdragon 8 Gen 2 Thors. The Thor Lite is excluded.
 2. [Build the development APK](../docs/BUILD.md#development-apk) and verify its SHA-256. There is no public signing identity yet. Install only a trusted build. The development package is `thornpu.app`.
-3. Transfer `app/out/thor-npu-0.7.1.apk` to the Thor. Open it in Files and follow Android’s installation prompts. Android may ask you to allow installation from that source. For updates use the same signing key. Uninstalling to change keys clears the app’s private copies and results.
+3. Transfer `app/out/thor-npu-0.7.2.apk` to the Thor. Open it in Files and follow Android’s installation prompts. Android may ask you to allow installation from that source. For updates use the same signing key. Uninstalling to change keys clears the app’s private copies and results.
 4. Open **Thor NPU Kit** on the upper screen. On launch and on return, it uses AYN’s root service to read status. The app requests no Android permissions. Its privileged scripts can still read device state and change the running system.
 
 ## Controls
@@ -91,7 +91,7 @@ The answers are read in the order of Qualcomm's open-source FastRPC header. If t
 
 **Settings → Licences** lists every part of the app with its licence, copyright holder, source and changes, and opens each licence text and the NOTICE from the app itself, offline (Qualcomm's licence, a PDF, a page at a time).
 
-**Settings → Save to Download** exports all three packed scripts for manual use. Menu runs write reports to Download. They do not import into the app. A menu self-test reads a DLL beside the script, independently of the app’s copy. Use only trusted files and check timestamps before reading a report or PNG.
+**Settings → Save to Download** exports all three packed scripts for manual use. It first removes the app's own earlier copies, under any name, and saves each script only under its own name, because the menu finds a script only as `Download/*.sh`: if another file in Download already has that name, that script is not saved and the note says which file to delete. Menu runs write reports to Download. They do not import into the app. A menu self-test reads a DLL beside the script, independently of the app’s copy. Use only trusted files and check timestamps before reading a report or PNG.
 
 Uninstalling removes private reports, logs and the imported DLL. Exported files in Download and the module and markers under `/data/local/thor-npu` remain. A self-test or demo stopped hard can leave its private copy (`/data/local/thor-npu-test.*`, `/data/local/thor-npu-demo.*`), removed at the next one's start. A restart resets the running kernel. The kit never flashes boot partitions.
 

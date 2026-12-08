@@ -1,6 +1,6 @@
 # App architecture
 
-For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.7.1 source.
+For installation, controls and interpreting results, see the [owner guide](../app/README.md). This page describes the 0.7.2 source.
 
 ## From a tap to a report
 
