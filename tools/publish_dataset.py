@@ -594,7 +594,7 @@ DASHBOARD_HTML = r"""<!doctype html>
   .summary-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
   /* Breakdown 2x2 subcards */
-  .sub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .sub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .sub-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
   .sub-card {
     background: var(--bg-sub);
@@ -766,11 +766,11 @@ DASHBOARD_HTML = r"""<!doctype html>
   }
   .drawer-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
   .drawer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
-  .drawer-box { background: var(--bg-elev); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; }
+  .drawer-box { background: var(--bg-elev); border: 1px solid var(--line); border-radius: 8px; padding: 11px 13px; font-size: 0.82rem; min-width: 0; overflow: hidden; }
   .drawer-box h4 { margin: 0 0 6px; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-  .kv-line { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
-  .kv-k { color: var(--text-2); }
-  .kv-v { color: var(--text); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.79rem; text-align: right; }
+  .kv-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 2px 0; }
+  .kv-k { color: var(--text-2); flex: 0 0 auto; }
+  .kv-v { color: var(--text); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.78rem; text-align: right; min-width: 0; overflow-wrap: anywhere; }
 
   /* Empty state */
   .empty-state {
@@ -819,6 +819,9 @@ DASHBOARD_HTML = r"""<!doctype html>
   .hidden { display: none !important; }
   .muted { color: var(--text-2); font-size: 0.87rem; }
 
+  @media (max-width: 720px) {
+    .sub-grid { grid-template-columns: 1fr; }
+  }
   @media (max-width: 640px) {
     main { padding: 18px 12px 48px; }
     .card { padding: 14px; }
@@ -1012,14 +1015,14 @@ function pill(text, cls = "") {
 function kpiCard(lbl, val, sub, cls = "") {
   return `<div class="kpi ${cls}"><div class="kpi-lbl">${esc(lbl)}</div><div class="kpi-val">${esc(val)}</div><div class="kpi-sub">${esc(sub)}</div></div>`;
 }
-function breakdownCard(title, obj, barCls = "") {
+function breakdownCard(title, obj, barCls = "", denom = null) {
   const entries = Object.entries(obj || {});
-  const total = entries.reduce((a, [, v]) => a + Number(v || 0), 0) || 1;
+  const total = (denom !== null && denom > 0) ? Number(denom) : (entries.reduce((a, [, v]) => a + Number(v || 0), 0) || 1);
   if (!entries.length) {
     return `<div class="sub-card"><div class="sub-title">${esc(title)}</div><div class="muted" style="font-size:0.82rem;">None recorded yet</div></div>`;
   }
   const rows = entries.map(([k, v]) => {
-    const pct = Math.round((Number(v) / total) * 100);
+    const pct = Math.min(100, Math.round((Number(v) / total) * 100));
     const fillCls = barCls || (k === "running" || k === "eligible" ? "good" : (k === "Permissive" || k === "unlocked" ? "cyan" : ""));
     return `<div class="bar-row">`
       + `<div class="bar-head"><span class="bar-key">${esc(k)}</span><span class="bar-num">${esc(v)} <span style="color:var(--muted)">(${pct}%)</span></span></div>`
@@ -1113,6 +1116,7 @@ function renderQnnTable() {
 function renderUnitDrawer(rec) {
   const r = rec.report || {};
   const chk = r.check || {};
+  const sw = r.switch_on || null;
   const st = r.selftest || {};
   const fr = st.frame || {};
   const ten = st.tensor || {};
@@ -1137,6 +1141,7 @@ function renderUnitDrawer(rec) {
     + `<div class="kv-line"><span class="kv-k">Chip SKU</span><span class="kv-v">${esc(chk.chip_sku || "\u2014")}</span></div>`
     + `<div class="kv-line"><span class="kv-k">Subset / NSP</span><span class="kv-v">${esc(chk.subset_parts || "\u2014")} / ${esc(chk.nsp || "\u2014")}</span></div>`
     + `<div class="kv-line"><span class="kv-k">SELinux / Boot</span><span class="kv-v">${esc(chk.selinux || "\u2014")} / ${esc(chk.bootloader_state || "\u2014")}</span></div>`
+    + (sw ? `<div class="kv-line"><span class="kv-k">Switch on</span><span class="kv-v">${esc(sw.status)}${sw.loaded_module ? " (module loaded)" : ""}</span></div>` : "")
     + `</div>`
     + `<div class="drawer-box"><h4>HVX &amp; LSFG 1080p</h4>`
     + `<div class="kv-line"><span class="kv-k">Vector unit</span><span class="kv-v">${esc(st.vector?.status || "\u2014")}</span></div>`
@@ -1293,10 +1298,10 @@ async function load() {
   for (const [k, v] of Object.entries(t.by_subset_parts || {})) skuAndSubset[`subset_parts=${k}`] = v;
 
   document.getElementById("thor-compat").innerHTML =
-    breakdownCard("Check Result", t.by_check_result)
-    + breakdownCard("Firmware Builds", t.by_firmware, "cyan")
-    + breakdownCard("Chip SKU & Subset Flags", skuAndSubset, "purple")
-    + breakdownCard("Runtime Posture", posture, "good");
+    breakdownCard("Check Result", t.by_check_result, "", t.total_records)
+    + breakdownCard("Firmware Builds", t.by_firmware, "cyan", t.total_records)
+    + breakdownCard("Chip SKU & Subset Flags", skuAndSubset, "purple", t.total_records)
+    + breakdownCard("Runtime Posture", posture, "good", t.total_records);
 
   // LSFG 1080p Frame Generation
   document.getElementById("thor-lsfg-pills").innerHTML =
