@@ -10,7 +10,7 @@ All builds run locally on your host PC—nothing here connects to or modifies a 
 | **Check script only** | Python 3.10+ (any OS) | `python module/pack.py --check-only` | `dist/thor-npu-check.sh` |
 | **Development APK (no QNN)** | Windows x64, PowerShell 7, Python 3.14, JDK 17+, Android SDK/NDK | `./tools/prepare_engine.ps1` then `./app/build.ps1` | `app/out/thor-npu-<ver>-noqnn.apk` (Upscaling demo disabled) |
 | **Full APK (with QNN 2.52)** | Above + your own QAIRT `2.52.0.261104` download | `./app/build.ps1 -Qairt <SDK folder>` | `app/out/thor-npu-<ver>.apk` (all features enabled) |
-| **Official release signing** | Above + maintainer's external `.p12` keystore | `./app/build.ps1 -Qairt <SDK> -Keystore <p12> -IntakeUrl <https://...>` | Verified against published release certificate |
+| **Official release signing** | Above + maintainer's external `.p12` keystore | `./app/build.ps1 -Qairt <SDK> -Keystore <p12>` | Verified against published release certificate (defaults to live intake URL) |
 
 ---
 
@@ -60,7 +60,7 @@ No Qualcomm binaries live in this repository. To include the **Upscaling** demo 
 2. Compiles both kernel modules, the native self-test, the demo helper (`thor-npu-demo`), and both unprivileged probe libraries (`libthornpu_probe.so`, `libthornpu_qnn.so`).
 3. Packs all three root scripts and compiles/runs the Java unit tests (`DeviceTest`, `DspInfoTest`, `LicencesTest`, `QnnCheckTest`, `ReportTest`, `SavedNameTest`, `SlotsTest`, `SubmissionTest`, `SubmitClientTest`).
 4. Generates `assets/licenses/` (`NOTICE.txt`, index copy, licence texts) via [tools/licences.py](../tools/licences.py).
-5. Signs `app/out/thor-npu-<version>.apk` (`thor-npu-<version>-noqnn.apk` without `-Qairt`; generating a private local dev key in `app/.signing/` on first run—keep it for local upgrades), audits every zip entry against [app/licenses/index](../app/licenses/index), and enforces that `android.permission.INTERNET` is the sole declared permission. Pass `-IntakeUrl https://<your-worker>.workers.dev` to enable direct online submission on the **Contribute** tab (leaving it unset keeps preview, Copy JSON, and Share JSON active while disabling network send).
+5. Signs `app/out/thor-npu-<version>.apk` (`thor-npu-<version>-noqnn.apk` without `-Qairt`; generating a private local dev key in `app/.signing/` on first run—keep it for local upgrades), audits every zip entry against [app/licenses/index](../app/licenses/index), and enforces that `android.permission.INTERNET` is the sole declared permission. `-IntakeUrl` defaults to the live production intake Worker (`https://thor-npu-intake.thornpukit.workers.dev`); pass `-IntakeUrl ''` to build an offline-only APK (keeping JSON preview, Copy JSON, and Share JSON active with network send disabled), or pass your own `https://` Worker URL.
 
 </details>
 

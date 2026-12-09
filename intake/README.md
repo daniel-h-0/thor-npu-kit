@@ -18,7 +18,7 @@ Requires a free Cloudflare account and Node.js 20+:
 ```sh
 cd intake
 
-# 1. Authenticate Wrangler
+# 1. Authenticate Wrangler (on Windows, add --device if Hyper-V reserves port 8976)
 npx wrangler login
 
 # 2. Create the D1 database and apply schema.sql
@@ -41,11 +41,13 @@ curl -fsS https://<your-worker>.workers.dev/v1/health
 # -> {"ok":true,"schema_version":1}
 ```
 
-Then set `SubmitClient.DEFAULT_ENDPOINT` (or build with `app/build.ps1 -IntakeUrl https://<your-worker>.workers.dev`) to point release APKs at your deployed Worker URL.
+`app/build.ps1` defaults `-IntakeUrl` to the project's live Worker (`https://thor-npu-intake.thornpukit.workers.dev`). For a self-hosted fork, pass `-IntakeUrl https://<your-worker>.workers.dev` (or pass `-IntakeUrl ''` to disable network send).
 
 ## Publishing to a Public Dataset Repo (`thor-npu-data`)
 
-Copy `sync-workflow.example.yml` into `.github/workflows/sync.yml` of your public data repository (with repository variable `INTAKE_URL` and secret `EXPORT_TOKEN`), enable GitHub Pages from the `site/` output (or Actions Pages deploy), and merge each sync PR after a quick sanity review.
+Live dataset & dashboard: **[daniel-h-0/thor-npu-data](https://github.com/daniel-h-0/thor-npu-data)** · **[daniel-h-0.github.io/thor-npu-data](https://daniel-h-0.github.io/thor-npu-data/)**.
+
+To mirror this setup in your own data repository, copy `sync-workflow.example.yml` into `.github/workflows/sync.yml` (setting repository variable `INTAKE_URL` and secret `EXPORT_TOKEN`), enable GitHub Pages via workflow deployment (`site/`), and merge each daily (`06:00 UTC`) or manually triggered sync PR after reviewing the diff.
 
 ## Local Tests
 

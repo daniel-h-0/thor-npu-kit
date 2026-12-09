@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Privacy, Anonymization & Public Dataset Policy
 
-Thor NPU Kit includes an optional **Contribute** tab that lets volunteers submit an anonymized summary of their device's compatibility check and NPU benchmark results to a public, community-maintained dataset.
+Thor NPU Kit includes an optional **Contribute** tab that lets volunteers submit an anonymized summary of their device's compatibility check and NPU benchmark results to the public **[Community Dataset Dashboard](https://daniel-h-0.github.io/thor-npu-data/)** ([CC0-1.0 repository](https://github.com/daniel-h-0/thor-npu-data)).
 
 **Submitting is strictly opt-in.** Nothing is uploaded automatically, nothing is sent in the background, and the app carries zero third-party analytics, crash-reporting, or advertising SDKs.
 
@@ -64,9 +64,9 @@ To keep distinct-unit counts honest and allow updating your entry when you run m
 
 ## Quarantine, CC0 license & irreversibility
 
-- **Review before publication:** Incoming submissions land in a private quarantine queue (`status = 'pending'`) and are re-validated and reviewed before merging into the public dataset repository (`github.com/daniel-h-0/thor-npu-data`).
+- **Review before publication:** Incoming submissions land in a private quarantine queue (`status = 'pending'`) and are re-validated and reviewed before merging into **[github.com/daniel-h-0/thor-npu-data](https://github.com/daniel-h-0/thor-npu-data)** and deploying to **[daniel-h-0.github.io/thor-npu-data](https://daniel-h-0.github.io/thor-npu-data/)**.
 - **Public CC0 dataset:** Published datasets (`thor-reports.jsonl`, `thor-reports.csv`, `other-devices.jsonl`, `other-devices.csv`, `summary.json`) are dedicated to the public domain under **CC0 1.0 Universal** so emulator authors, kernel developers, and handheld owners can use them freely. Public views spotlight the **AYN Thor** dataset, with other Android devices listed separately.
 - **Cannot be recalled later:** Because no personal identity or retrievable device identifier is published, individual entries cannot be looked up, edited externally, or deleted after they join the public dataset.
 - **Hardware & custom-build caveat:** If you run a rare custom firmware/kernel build or post your device's exact benchmark results publicly elsewhere, someone comparing those details might recognize the matching row. Review the exact JSON preview in the app before consenting.
 
-[App Guide](../app/README.md) · [Volunteer Check Guide](VOLUNTEERS.md) · [Compatibility Reports](REPORTS.md) · [← Back to Thor NPU Kit](../README.md)
+**[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/)** · [App Guide](../app/README.md) · [Volunteer Check Guide](VOLUNTEERS.md) · [Lab Compatibility Log](REPORTS.md) · [← Back to Thor NPU Kit](../README.md)

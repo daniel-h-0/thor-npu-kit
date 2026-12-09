@@ -3,21 +3,24 @@
 
 **Unlock, verify, and benchmark the AYN Thor's dormant Snapdragon 8 Gen 2 Hexagon NPU at runtime—with no boot-partition flashing.**
 
-> **Status:** Experimental · **Release `0.9.0`** · Snapdragon 8 Gen 2 AYN Thor only *(not Thor Lite)* · Verified on 1 rooted unit (`Thor_V1.0.0.377`)
+> **Status:** Experimental · **Release `0.9.0`** · Snapdragon 8 Gen 2 AYN Thor only *(not Thor Lite)* · **[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/)**
 
-[Use the App](app/README.md) · [Check Compatibility](docs/VOLUNTEERS.md) · [How It Works](docs/FINDINGS.md) · [Build from Source](docs/BUILD.md) · [Releases](#releases)
+[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/) · [Use the App](app/README.md) · [How It Works](docs/FINDINGS.md) · [Privacy](docs/PRIVACY.md) · [Build from Source](docs/BUILD.md) · [Releases](#releases)
+
+> [!TIP]
+> **Browse live community results:** See real-world compatibility, LSFG 1080p timings, HMX tensor lane behavior, and 10-model QNN upscaler benchmarks across AYN Thor units on the **[Community Dataset Dashboard](https://daniel-h-0.github.io/thor-npu-data/)** ([CC0-1.0 data repository](https://github.com/daniel-h-0/thor-npu-data)). Submissions are strictly opt-in from the app's **Contribute** tab.
 
 ---
 
 ## Why unlock the NPU?
 
-The Snapdragon 8 Gen 2 inside the tested AYN Thor has a **Hexagon V73 NPU**, disabled at every boot because the chip flags that block as a "subset part" (`subset_parts=8000`). Enabling it lets host apps offload heavy post-processing off the Adreno GPU:
+The Snapdragon 8 Gen 2 inside the AYN Thor carries a **Hexagon V73 NPU**, disabled at every boot because the chip flags that block as a "subset part" (`subset_parts=8000`). Enabling it lets host apps offload post-processing off the Adreno GPU:
 
 ![In a game, the GPU prepares frame inputs, the Hexagon NPU estimates motion, and the GPU blends and presents the generated frame.](docs/motion.svg)
 
-- **GPU time saved in a game:** In [DroidDeck's proposed NPU LSFG integration (#3674)](https://github.com/Droid-Deck/DroidDeck/pull/3674), offloading Lossless Scaling frame generation (LSFG) motion estimation to the NPU saved **2.5 ms/frame of GPU time at 2×** and **4.5 ms/frame at 3×** in a Skyrim comparison in which neither path waited for the GPU before showing a frame ([#3688](https://github.com/Droid-Deck/DroidDeck/pull/3688)). The same branch displayed **120 fps** in Skyrim's menu at 2×, 3× and 4×. *(Measured on a modified Thor with specific compositor settings; frame generation can add latency.)*
-- **Neural upscaling too:** Quantized 8-bit super-resolution models (ArtCNN, FSRCNNX, SESR, slot-masked QuickSRNet) run on the same NPU in **1.7–5.2 ms** at 540p→1080p *(measured on 1 Thor; in-app **Check QNN** verifies which models are exact on your unit)*.
-- **What this kit does (and doesn't do):** Thor NPU Kit **enables, verifies, and demos** the processor on your handheld. Games themselves still need a host app integrating [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) or another compatible engine—installing this kit alone does not modify any games.
+- **GPU time saved in a game:** In [DroidDeck's proposed NPU LSFG integration (#3674)](https://github.com/Droid-Deck/DroidDeck/pull/3674), offloading Lossless Scaling frame generation (LSFG) motion estimation to the NPU saved **2.5 ms/frame of GPU time at 2×** and **4.5 ms/frame at 3×** in a Skyrim comparison where neither path waited for the GPU before showing a frame ([#3688](https://github.com/Droid-Deck/DroidDeck/pull/3688)), displaying **120 fps** in Skyrim's menu at 2×, 3×, and 4×. *(Measured on 1 modified Thor with specific compositor settings; frame generation can add latency.)*
+- **Neural upscaling too:** Quantized 8-bit super-resolution models (ArtCNN, FSRCNNX, SESR, QuickSRNet) run on the same NPU in **1.0–11.6 ms** at 540p→1080p (**1.7–5.2 ms** for ≤16-ch and guarded models). Exactness varies by chip—run in-app **Check QNN** to test your unit, or browse the [live community dataset](https://daniel-h-0.github.io/thor-npu-data/).
+- **What this kit does (and doesn't do):** Thor NPU Kit **enables, verifies, and demos** the processor on your handheld. Games still need a host app integrating [lsfg-hexagon](https://github.com/daniel-h-0/lsfg-hexagon) or another compatible engine—installing this kit alone does not modify any games.
 
 ---
 
@@ -33,8 +36,8 @@ Designed for the AYN Thor's dual screens (with automatic single-screen fallback)
 | **2 · Switch on** | Starts the compute DSP (cDSP), loading a minimal runtime module (`thor_npu.ko`) if needed to enable it in RAM—boot partitions stay untouched. A restart clears the activation; the module file, boot markers and reports stay on disk. |
 | **3 · Self-test** | Tests the HVX vector unit and HMX tensor unit independently. Add your own `Lossless.dll` to test 1080p LSFG motion accuracy and 120 Hz timing budgets. |
 | **Live demos** | Real-time **Frame generation** (2×/3×/4× with a live NPU readout) and **Neural upscaling** (10 models, split view, 2× zoom, per-model status from your unit's **Check QNN**). |
-| **This device** | Rootless chip & FastRPC DSP query (works on any arm64 Android 12+ device) plus persisted in-app **Check QNN** verification on the Thor. |
-| **Contribute** | Strictly opt-in submission of an anonymized summary (Check + whichever HVX/LSFG/HMX/DSP/QNN benchmarks you ran) to the public CC0 dataset, with full JSON preview before sending. See [Privacy & Dataset Policy](docs/PRIVACY.md). |
+| **This device** | Rootless chip & persisted FastRPC DSP query (any arm64 Android 12+ device) plus persisted in-app **Check QNN** verification on the Thor. |
+| **Contribute** | Strictly opt-in submission of an anonymized summary to the **[live CC0 dataset](https://daniel-h-0.github.io/thor-npu-data/)**, with a full JSON preview before sending. See [Privacy Policy](docs/PRIVACY.md). |
 
 *Prefer not to use the app?* The exact same three packed scripts can be exported (**Settings → Save to Download**) or built standalone and run through **Thor settings → Run script as Root**. See the [App Guide](app/README.md) or [Volunteer Check Guide](docs/VOLUNTEERS.md).
 
@@ -59,25 +62,25 @@ Read the deep dive in **[How It Works: Technical Findings](docs/FINDINGS.md)** a
 > - **Save your work before switching on:** A refused cDSP firmware start can panic and reboot the Thor. Three unexpected restarts occurred during earlier NPU experiments (cause unknown). Activation clears on every reboot; the module file, boot markers and reports can remain.
 > - **Only use packed scripts:** Raw files in [scripts/](scripts/) are build inputs—running them directly in Thor settings executes individual lines as root. Always use the app, **Settings → Save to Download**, or [build a packed check](docs/BUILD.md#standalone-check).
 > - **AYN Thor (Snapdragon 8 Gen 2) only:** Every script and the app gate strictly on `AYN` / `AYN Thor` ([identity.sh](scripts/identity.sh)). Off a Thor, the app asks for no root and keeps steps/demos disabled; scripts refuse immediately (`not-thor`) without writing anything.
-> - **Chips can differ—measure your own unit:** The single Thor tested so far flags a partially functional NPU: its vector unit was exact in every test, while its tensor unit miscomputed some outputs in layers wider than 16 channels. Other Thors may have intact NPUs, different faulty tensor lanes, vector-unit faults, or a cDSP that refuses to start. A passing **Check** predicts compatibility only; run **Self-test** and **Check QNN** to measure your chip's actual arithmetic.
+> - **Chips vary—measure your own unit:** Community reports under the same `subset_parts=8000` flag already show wide silicon variation. HVX vector / LSFG workloads have tested exact on every unit reported so far, while HMX tensor units range from **fully intact (exact through 32 ch, 10/10 QNN)** to **partial wide-layer faults (24–32 ch)** to **faults across all widths (0/10 QNN)**. A passing **Check** predicts compatibility only; run **Self-test** and **Check QNN** to measure your chip, and compare on the [live community dataset](https://daniel-h-0.github.io/thor-npu-data/).
 
 ---
 
-## Measured results (1 AYN Thor)
+## Community results & measured performance
 
-All hardware numbers below come from one rooted AYN Thor (`Thor_V1.0.0.377`, Android 13, SELinux permissive). Both the settings menu (2026-12-05) and the Android app (2026-12-06) completed the full cold-start unlock from the stock disabled NPU state.
+Live anonymized reports from AYN Thor owners are published at **[daniel-h-0.github.io/thor-npu-data](https://daniel-h-0.github.io/thor-npu-data/)** ([CC0-1.0 data repository](https://github.com/daniel-h-0/thor-npu-data)). Snapshot across **7 distinct AYN Thors** on firmware `Thor_V1.0.0.377` (Android 13, unlocked bootloader, SELinux permissive) as of 2026-12-09:
 
-![Reference profile from 1 tested AYN Thor: HVX vector unit runs LSFG frame generation within 120 Hz budgets while the HMX tensor unit is exact up to 16 channels and faults above 16 channels on that unit; other Thors may differ.](docs/npu-units.svg)
-
-| Workload | Result on tested Thor |
+| Workload | Observed across reported Thors |
 |---|---|
-| **Vector & VTCM exactness** | Matched simulator reference checksums across all 3 power levels (560M values) |
-| **1080p LSFG motion (NPU time/frame)** | **11.1 ms** (2× / 16.7 ms budget) · **19.4 ms** (3× / 25.0 ms) · **27.5 ms** (4× / 33.3 ms) *(excludes CPU blend)* |
-| **Generated midpoint quality** | **36.6 dB PSNR** vs. ground truth (compared to **19.9 dB** repeating the previous frame); 25/25 runs identical |
-| **Tensor copy convolutions (HMX)** | Exact at **8 & 16 channels**; mismatches in the same few places at **24 & 32 channels** *(LSFG uses HVX vectors, not HMX)* |
-| **In-app Check QNN (10 models)** | **7/10 exact** (all five ≤16-ch models + both guarded QuickSRNet layouts; raw 32/64-ch QuickSRNet hit the >16-ch fault) |
+| **Runtime unlock (`Switch on`)** | Succeeded from stock disabled boots (`eligible` → `on`) across all 5 stock-disabled units reported (`QCS_KALAMAP-3-AC`, `subset_parts=8000`) |
+| **Vector & VTCM exactness (HVX)** | **7/7 exact** across all 3 power levels (560M values) |
+| **1080p LSFG motion (NPU time/frame)** | **7/7 passed** (**36.6 dB** PSNR vs. **19.9 dB** repeat; identical `d4dfc9c6` checksum): **11.2–11.4 ms** (2× / 16.7 ms), **19.4–19.7 ms** (3× / 25.0 ms), **27.6–28.1 ms** (4× / 33.3 ms) *(excludes CPU blend)* |
+| **Tensor copy convolutions (HMX)** | **4/7 exact** at all widths (8–32 ch); **3/7 faulted** in distinct patterns (32-ch only, 24–32 ch, or all widths 8–32 ch). *LSFG uses HVX vectors, so even units with faulted HMX ran LSFG identically.* |
+| **In-app Check QNN (10 models)** | Spans **10/10 exact** (intact HMX), **7/10 exact** (≤16-ch + guarded exact), and **0/10 exact** (all-width slot-7 fault) across the 3 units that ran Check QNN |
 
-[Full self-test report](app/test/fixtures/test-report-4.txt) · [Technical findings](docs/FINDINGS.md) · [Compatibility reports](docs/REPORTS.md) · [Lab log](docs/LAB.md)
+![Diagram of Hexagon V73 HVX vs. HMX units, illustrating an example unit with exact HVX frame generation and >16-channel HMX faults; other Thors test fully exact across all widths or fault on different lanes.](docs/npu-units.svg)
+
+**[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/)** · [Full self-test fixture](app/test/fixtures/test-report-4.txt) · [Technical findings](docs/FINDINGS.md) · [Lab compatibility log](docs/REPORTS.md) · [Lab archive](docs/LAB.md)
 
 ---
 
@@ -102,15 +105,16 @@ An APK carrying any other certificate did not come from this project's releases.
 
 ## Contributing & documentation map
 
-| Document | Audience |
+| Document / Resource | Audience |
 |---|---|
+| **[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/)** ([repo](https://github.com/daniel-h-0/thor-npu-data)) | Everyone: live CC0-1.0 compatibility, LSFG, HMX lane heatmap, QNN benchmarks & per-unit explorer |
 | [app/README.md](app/README.md) | End users: installing, dual-screen controls, demos, troubleshooting |
 | [docs/VOLUNTEERS.md](docs/VOLUNTEERS.md) | Thor owners running the standalone read-only check |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Technical overview: device tree, runtime module, HVX/HMX findings |
 | [docs/APP.md](docs/APP.md) | App internals: integrity checks, IPC, `:probe` isolation |
 | [docs/BUILD.md](docs/BUILD.md) | Building check scripts, APKs, `-Qairt` bundles, and running test suites |
-| [docs/REPORTS.md](docs/REPORTS.md) & [docs/LAB.md](docs/LAB.md) | Recorded compatibility matrix & original experiment archive |
-| [docs/PRIVACY.md](docs/PRIVACY.md) & [intake/README.md](intake/README.md) | Anonymization rules, duplicate-prevention hash, CC0 public dataset & Cloudflare Worker intake |
+| [docs/REPORTS.md](docs/REPORTS.md) & [docs/LAB.md](docs/LAB.md) | Initial lab bring-up compatibility table & original experiment archive |
+| [docs/PRIVACY.md](docs/PRIVACY.md) & [intake/README.md](intake/README.md) | Anonymization rules, duplicate-prevention hash, CC0 dataset & Cloudflare Worker intake |
 
 Contributions follow each area's licence below. Any new file packaged into the APK must also be declared in [app/licenses/index](app/licenses/index) (enforced by CI).
 

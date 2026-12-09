@@ -1,6 +1,6 @@
 # Thor NPU Kit for Android
 
-Check your AYN Thor's Hexagon NPU, enable it for the current boot without flashing, run accuracy and timing self-tests, and try live NPU frame generation and neural upscaling—all from one dual-screen app.
+Check your AYN Thor's Hexagon NPU, enable it for the current boot without flashing, run accuracy and timing self-tests, try live NPU frame generation and neural upscaling, and optionally share anonymized results to the **[live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/)**—all from one dual-screen app.
 
 ![Thor NPU Kit running across both AYN Thor screens: self-test results and 120 Hz timing bars on the upper screen, and the three setup steps on the lower screen.](../docs/images/app-dual-screen.png)
 
@@ -86,9 +86,9 @@ Renders the scene at `960 × 540` and doubles it to `1920 × 1080` on the NPU vi
 
 | Category | Networks | Layout & empirical note |
 |---|---|---|
-| **16-channel** | `FSRCNNX 16-0-4-1`, `ArtCNN C4F16`, `SESR M5 / M7 / M11` | Standard ≤16-ch layers (exact on the 1 tested Thor at ~1.7–4.7 ms/frame) |
-| **32–64 channel** | `QuickSRNet S`, `QuickSRNet M`, `QuickSRNet L` | Standard 32-ch / 64-ch layers (hit faults on the 1 tested Thor; another unit may compute them exactly) |
-| **Slot-masked 36-ch (`-guard`)** | `QuickSRNet S, guarded`, `QuickSRNet M, guarded` | Experimental layouts leaving channel slots `7, 15, 23, 31` idle—worked around the 1 tested Thor's fault pattern; another chip may not need them or may have faults in other slots |
+| **16-channel** | `FSRCNNX 16-0-4-1`, `ArtCNN C4F16`, `SESR M5 / M7 / M11` | Standard ≤16-ch layers (~1.7–4.7 ms/frame); exact on units with intact or wide-layer-only HMX faults, fails on chips with faults inside ≤16-ch lanes |
+| **32–64 channel** | `QuickSRNet S`, `QuickSRNet M`, `QuickSRNet L` | Standard 32-ch / 64-ch layers (~1.0–11.6 ms/frame); exact on intact-HMX Thors, hits faults on chips with wide-layer defects |
+| **Slot-masked 36-ch (`-guard`)** | `QuickSRNet S, guarded`, `QuickSRNet M, guarded` | Experimental layouts leaving channel slots `7, 15, 23, 31` idle (~2.7–5.2 ms/frame)—helps chips whose faults fall on specific wide lanes, unnecessary on intact chips, and cannot bypass every defect pattern |
 
 Before **Check QNN** has run, the picker shows neutral layout facts for each model. Once you run **Check QNN** under **This device**, its results stay saved and the picker immediately highlights which models are verified exact (green) or computed wrong outputs / varied between repeats (amber) on **your** Thor.
 
@@ -102,7 +102,7 @@ Before **Check QNN** has run, the picker shows neutral layout facts for each mod
 Read-only chip and compute DSP inspection requiring **zero root access**—works on any arm64 Android 12+ device.
 
 - **Device facts:** Manufacturer, model, SoC (`Build.SOC_MODEL`), board, Android version, `/sys/devices/soc0` fields (where readable), FastRPC device node visibility, and whether `libcdsprpc.so` is exposed to apps.
-- **Ask the DSP:** Queries FastRPC capabilities (Hexagon architecture, unsigned PD support, HVX contexts, VTCM size, HMX) inside a crash-isolated `:probe` process (10 s timeout). Because querying a disabled cDSP is untested on AYN's kernel family, this button activates on a Thor **only while the NPU is on**, stays disabled on other AYN devices, and runs freely on non-AYN devices.
+- **Ask the DSP:** Queries FastRPC capabilities (Hexagon architecture, unsigned PD support, HVX contexts, VTCM size, HMX) inside a crash-isolated `:probe` process (10 s timeout) and persists the readout across restarts. Because querying a disabled cDSP is untested on AYN's kernel family, this button activates on a Thor **only while the NPU is on**, stays disabled on other AYN devices, and runs freely on non-AYN devices.
 - **Check QNN *(Thor only, NPU on, no root)*:** Runs all 10 Upscaling networks directly inside the app's `:probe` process (up to 10 minutes), verifying every layer against reference arithmetic, checking repeat determinism, and measuring 540p execution speed. Completed results stay saved for this device and automatically update the **Upscaling** picker.
 - **Share:** Exports the facts, decoded DSP answers, raw probe lines, and QNN check results through Android's chooser (available on both the **Compute DSP** and **QNN in this app** cards).
 
@@ -110,14 +110,14 @@ Read-only chip and compute DSP inspection requiring **zero root access**—works
 
 ## Contribute anonymous results
 
-Open the **Contribute** tab (or tap **Contribute** on **This device** / the link under **Steps** once Check finishes) to optionally contribute your anonymized results to the public CC0 hardware & benchmark dataset:
+Open the **Contribute** tab (or tap **Contribute** on **This device** / the link under **Steps** once Check finishes) to optionally share your anonymized summary to the **[live Community Dataset Dashboard](https://daniel-h-0.github.io/thor-npu-data/)** ([CC0-1.0 data repository](https://github.com/daniel-h-0/thor-npu-data)):
 
-- **Submit anytime after Check (or enrich later):** You can submit right after Step 1 (**Check**), or run **Self-test**, **Ask the DSP**, and **Check QNN** first to include HVX, LSFG 1080p, HMX, and 10-model QNN upscaler performance metrics. Submitting Check first and running benchmarks later updates your device's single record in place rather than creating a duplicate. Non-Thor devices can also contribute rootless chip & DSP facts (public summaries spotlight the AYN Thor dataset).
-- **Full transparency before sending:** The screen lists what is and isn't included, displays the complete exact JSON preview, and requires an unchecked-by-default consent box acknowledging publication under **CC0 1.0 (Public Domain)** and irreversibility.
-- **Duplicate prevention:** Sends a separate one-way SHA-256 hash derived from Android's app-scoped `ANDROID_ID` (never published, stored privately as an HMAC on the intake server) to block repeat submissions of unchanged results while letting new benchmarks enrich your entry.
-- **Offline option:** Use **Copy JSON** or **Share JSON** if you prefer inspecting or exporting the anonymized payload without using the network.
+- **Submit anytime after Check (or enrich later):** Submit right after Step 1 (**Check**), or run **Self-test**, **Ask the DSP**, and **Check QNN** first to include HVX, LSFG 1080p, HMX, DSP, and 10-model QNN metrics. Running more benchmarks later lets you **Update submission** in place rather than duplicating your unit. Non-Thor devices can also contribute rootless chip & DSP facts (public views spotlight AYN Thors).
+- **Full transparency before sending:** The screen lists what is and isn't included, displays the complete exact JSON preview, and requires an unchecked-by-default consent box acknowledging publication under **CC0 1.0 (Public Domain)** and irreversibility (the checkbox automatically resets whenever new benchmarks change the payload).
+- **Duplicate prevention:** Sends a separate one-way SHA-256 hash derived from Android's app-scoped `ANDROID_ID` (never published, stored privately as an HMAC on the intake server) to block duplicate re-submissions of unchanged results while letting new benchmarks enrich your entry.
+- **Offline option:** Use **Copy JSON** or **Share JSON** to inspect or export the anonymized payload without touching the network.
 
-Read the full details in **[Privacy, Anonymization & Public Dataset Policy](../docs/PRIVACY.md)**.
+Read the full details in **[Privacy, Anonymization & Public Dataset Policy](../docs/PRIVACY.md)** or browse live submissions at **[daniel-h-0.github.io/thor-npu-data](https://daniel-h-0.github.io/thor-npu-data/)**.
 
 ---
 
@@ -135,4 +135,4 @@ Read the full details in **[Privacy, Anonymization & Public Dataset Policy](../d
 - **Settings → Save to Download:** Exports all three packed scripts under their exact `Download/*.sh` names for manual execution via **Thor settings → Run script as Root** (cleans up prior app-owned copies; recognizes an identical existing copy as already up to date, and notifies you if a different unowned file occupies a filename). Menu runs write reports to `Download/` and read `Lossless.dll` beside the script—separate from the app's private copies.
 - **Uninstalling:** Deletes the app's private reports, logs, and copied `Lossless.dll`. Exported files in `Download/` and the module and markers under `/data/local/thor-npu` remain. A self-test or demo stopped hard can leave its private copy (`/data/local/thor-npu-test.*`, `/data/local/thor-npu-demo.*`), removed at the next one's start. A restart resets the running kernel—boot partitions are never touched.
 
-[App Architecture](../docs/APP.md) · [Build Guide](../docs/BUILD.md) · [← Back to Thor NPU Kit](../README.md)
+[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/) · [App Architecture](../docs/APP.md) · [Build Guide](../docs/BUILD.md) · [← Back to Thor NPU Kit](../README.md)
