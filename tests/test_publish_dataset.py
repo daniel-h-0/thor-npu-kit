@@ -63,6 +63,9 @@ class PublishDatasetTest(unittest.TestCase):
             self.assertEqual(summary["thor"]["lsfg"]["motion_checksums"], {"d4dfc9c6": 2})
             self.assertEqual(summary["thor"]["tensor"]["by_width"]["32"]["mod8_slot_counts"][2], 2)
             self.assertEqual(summary["thor"]["tensor"]["by_width"]["32"]["mod8_slot_counts"][4], 2)
+            self.assertEqual(summary["thor"]["dsp"]["runs"], 2)
+            self.assertEqual(summary["thor"]["dsp"]["by_generation"], {"V73": 2})
+            self.assertEqual(summary["thor"]["dsp"]["by_vtcm_mb"], {"8 MiB": 2})
             self.assertEqual(summary["thor"]["qnn_upscalers"]["by_network"]["artcnn-c4f16"]["exec_median_ms"], 1.72)
             self.assertEqual(summary["other_devices"]["distinct_units"], 1)
             self.assertEqual(summary["other_devices"]["unsigned_pd_yes"], 1)
@@ -73,7 +76,10 @@ class PublishDatasetTest(unittest.TestCase):
             self.assertEqual(rows[0]["lsfg_checksum"], "d4dfc9c6")
             self.assertEqual(rows[0]["qnn_artcnn-c4f16_ms"], "1.72")
 
-            self.assertTrue((out / "site" / "index.html").is_file())
+            html = (out / "site" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Submitted Units Explorer", html)
+            self.assertIn("slot-strip", html)
+            self.assertNotIn("https://cdn.", html)
             self.assertTrue((out / "site" / "data" / "summary.json").is_file())
 
     def test_excludes_pending_by_default(self):
