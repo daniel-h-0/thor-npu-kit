@@ -1,20 +1,20 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Thor NPU Kit
 
-**Unlock, verify, and benchmark the AYN Thor's dormant Snapdragon 8 Gen 2 Hexagon NPU at runtime—with no boot-partition flashing.**
+**Unlock, verify, and benchmark the dormant Snapdragon 8 Gen 2 Hexagon NPU on AYN Thor and AYN Odin2 Portal at runtime—with no boot-partition flashing.**
 
-> **Status:** Experimental · **Release `0.9.0`** · Snapdragon 8 Gen 2 AYN Thor only *(not Thor Lite)* · **[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/)**
+> **Status:** Experimental · **Release `0.10.0`** · Supported: **AYN Thor** & **AYN Odin2 Portal** *(Snapdragon 8 Gen 2; not Thor Lite or other AYN models)* · **[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/)**
 
 [Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/) · [Use the App](app/README.md) · [How It Works](docs/FINDINGS.md) · [Privacy](docs/PRIVACY.md) · [Build from Source](docs/BUILD.md) · [Releases](#releases)
 
 > [!TIP]
-> **Browse live community results:** See real-world compatibility, LSFG 1080p timings, HMX tensor lane behavior, and 10-model QNN upscaler benchmarks across AYN Thor units on the **[Community Dataset Dashboard](https://daniel-h-0.github.io/thor-npu-data/)** ([CC0-1.0 data repository](https://github.com/daniel-h-0/thor-npu-data)). Submissions are strictly opt-in from the app's **Contribute** tab.
+> **Browse live community results:** See real-world compatibility, LSFG 1080p timings, HMX tensor lane behavior, and 10-model QNN upscaler benchmarks across AYN Thor and Odin2 Portal units on the **[Community Dataset Dashboard](https://daniel-h-0.github.io/thor-npu-data/)** ([CC0-1.0 data repository](https://github.com/daniel-h-0/thor-npu-data)). Submissions are strictly opt-in from the app's **Contribute** tab.
 
 ---
 
 ## Why unlock the NPU?
 
-The Snapdragon 8 Gen 2 inside the AYN Thor carries a **Hexagon V73 NPU**, disabled at every boot because the chip flags that block as a "subset part" (`subset_parts=8000`). Enabling it lets host apps offload post-processing off the Adreno GPU:
+The Snapdragon 8 Gen 2 inside the AYN Thor and AYN Odin2 Portal carries a **Hexagon V73 NPU**, disabled at every boot because the chip flags that block as a "subset part" (`subset_parts=8000`). Enabling it lets host apps offload post-processing off the Adreno GPU:
 
 ![In a game, the GPU prepares frame inputs, the Hexagon NPU estimates motion, and the GPU blends and presents the generated frame.](docs/motion.svg)
 
@@ -26,7 +26,7 @@ The Snapdragon 8 Gen 2 inside the AYN Thor carries a **Hexagon V73 NPU**, disabl
 
 ## Inside the Android app
 
-Designed for the AYN Thor's dual screens (with automatic single-screen fallback), the app walks through compatibility checking, volatile activation, self-testing, live NPU demos, and optional anonymized result submission—requesting only Android's `INTERNET` permission (used solely when you explicitly submit on the **Contribute** tab).
+Designed for the AYN Thor's dual screens with automatic single-screen tabbed mode (used on AYN Odin2 Portal or when dual-screen is toggled off), the app walks through compatibility checking, volatile activation, self-testing, live NPU demos, and optional anonymized result submission—requesting only Android's `INTERNET` permission (used solely when you explicitly submit on the **Contribute** tab).
 
 ![Thor NPU Kit across both AYN Thor screens: self-test results and 120 Hz timing bars on the upper screen, setup steps on the lower screen.](docs/images/app-dual-screen.png)
 
@@ -36,7 +36,7 @@ Designed for the AYN Thor's dual screens (with automatic single-screen fallback)
 | **2 · Switch on** | Starts the compute DSP (cDSP), loading a minimal runtime module (`thor_npu.ko`) if needed to enable it in RAM—boot partitions stay untouched. A restart clears the activation; the module file, boot markers and reports stay on disk. |
 | **3 · Self-test** | Tests the HVX vector unit and HMX tensor unit independently. Add your own `Lossless.dll` to test 1080p LSFG motion accuracy and 120 Hz timing budgets. |
 | **Live demos** | Real-time **Frame generation** (2×/3×/4× with a live NPU readout) and **Neural upscaling** (10 models, split view, 2× zoom, per-model status from your unit's **Check QNN**). |
-| **This device** | Rootless chip & persisted FastRPC DSP query (any arm64 Android 12+ device) plus persisted in-app **Check QNN** verification on the Thor. |
+| **This device** | Rootless chip & persisted FastRPC DSP query (any arm64 Android 12+ device) plus persisted in-app **Check QNN** verification on supported AYN handhelds. |
 | **Contribute** | Strictly opt-in submission of an anonymized summary to the **[live CC0 dataset](https://daniel-h-0.github.io/thor-npu-data/)**, with a full JSON preview before sending. See [Privacy Policy](docs/PRIVACY.md). |
 
 *Prefer not to use the app?* The exact same three packed scripts can be exported (**Settings → Save to Download**) or built standalone and run through **Thor settings → Run script as Root**. See the [App Guide](app/README.md) or [Volunteer Check Guide](docs/VOLUNTEERS.md).
@@ -61,7 +61,7 @@ Read the deep dive in **[How It Works: Technical Findings](docs/FINDINGS.md)** a
 > - **SELinux permissive is required (`Force SELinux` off):** The kit activates the NPU via AYN's built-in root service (the same service behind **Thor settings → Run script as Root**, also used by tools like [PULSE](https://github.com/keiretrogaming/pulse)). Turning **Force SELinux** on blocks the kit; leaving it off reduces Android's system isolation because **any installed app can ask that service to run commands as root without requesting permissions** ([verified in the lab log](docs/LAB.md#an-installed-app-can-use-the-same-root-service-2026-12-05-2254z)). **Install only apps you trust** while Force SELinux is off.
 > - **Save your work before switching on:** A refused cDSP firmware start can panic and reboot the Thor. Three unexpected restarts occurred during earlier NPU experiments (cause unknown). Activation clears on every reboot; the module file, boot markers and reports can remain.
 > - **Only use packed scripts:** Raw files in [scripts/](scripts/) are build inputs—running them directly in Thor settings executes individual lines as root. Always use the app, **Settings → Save to Download**, or [build a packed check](docs/BUILD.md#standalone-check).
-> - **AYN Thor (Snapdragon 8 Gen 2) only:** Every script and the app gate strictly on `AYN` / `AYN Thor` ([identity.sh](scripts/identity.sh)). Off a Thor, the app asks for no root and keeps steps/demos disabled; scripts refuse immediately (`not-thor`) without writing anything.
+> - **AYN Thor & Odin2 Portal (Snapdragon 8 Gen 2) only:** Every script and the app gate strictly on `AYN` / `AYN Thor` and `AYN` / `Odin2 Portal` ([identity.sh](scripts/identity.sh)). On any other device (including Thor Lite, Odin2, and Odin2 Mini), the app asks for no root and keeps steps/demos disabled; scripts refuse immediately (`not-thor`) without writing anything.
 > - **Chips vary—measure your own unit:** Community reports under the same `subset_parts=8000` flag already show wide silicon variation. HVX vector / LSFG workloads have tested exact on every unit reported so far, while HMX tensor units range from **fully intact (exact through 32 ch, 10/10 QNN)** to **partial wide-layer faults (24–32 ch)** to **faults across all widths (0/10 QNN)**. A passing **Check** predicts compatibility only; run **Self-test** and **Check QNN** to measure your chip, and compare on the [live community dataset](https://daniel-h-0.github.io/thor-npu-data/).
 
 ---
@@ -77,6 +77,7 @@ Live anonymized reports from AYN Thor owners are published at **[daniel-h-0.gith
 | **1080p LSFG motion (NPU time/frame)** | **7/7 passed** (**36.6 dB** PSNR vs. **19.9 dB** repeat; identical `d4dfc9c6` checksum): **11.2–11.4 ms** (2× / 16.7 ms), **19.4–19.7 ms** (3× / 25.0 ms), **27.6–28.1 ms** (4× / 33.3 ms) *(excludes CPU blend)* |
 | **Tensor copy convolutions (HMX)** | **4/7 exact** at all widths (8–32 ch); **3/7 faulted** in distinct patterns (32-ch only, 24–32 ch, or all widths 8–32 ch). *LSFG uses HVX vectors, so even units with faulted HMX ran LSFG identically.* |
 | **In-app Check QNN (10 models)** | Spans **10/10 exact** (intact HMX), **7/10 exact** (≤16-ch + guarded exact), and **0/10 exact** (all-width slot-7 fault) across the 3 units that ran Check QNN |
+| **AYN Odin2 Portal** *(added in `0.10.0`)* | Community-verified on `Odin2Portal_V1.0.0.338_20260319` (`QCS_KALAMAP-3-AC`, `subset_parts=8000`, `5.15.123-android13-8`): `Check` `eligible`, `Switch on` succeeded, HVX exact at all 3 speeds, LSFG `11.4 / 19.8 / 28.2 ms` (`36.6 dB`, `d4dfc9c6` 25/25), HMX exact 8–32 ch |
 
 ![Diagram of Hexagon V73 HVX vs. HMX units, illustrating an example unit with exact HVX frame generation and >16-channel HMX faults; other Thors test fully exact across all widths or fault on different lanes.](docs/npu-units.svg)
 
@@ -86,12 +87,12 @@ Live anonymized reports from AYN Thor owners are published at **[daniel-h-0.gith
 
 ## Releases
 
-Download signed APKs from the **[GitHub Releases page](https://github.com/daniel-h-0/thor-npu-kit/releases)** (`0.9.0`; first public release: `0.8.1`).
+Download signed APKs from the **[GitHub Releases page](https://github.com/daniel-h-0/thor-npu-kit/releases)** (`0.10.0`; first public release: `0.8.1`).
 
 Every official release APK is signed with one release key. Verify any downloaded APK before installing:
 
 ```sh
-apksigner verify --print-certs thor-npu-0.9.0.apk
+apksigner verify --print-certs thor-npu-0.10.0.apk
 ```
 
 Confirm the **sole** signer certificate SHA-256 matches:

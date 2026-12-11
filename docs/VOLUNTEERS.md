@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Check Your Thor's Compatibility
 
-To map how firmware versions, kernel interfaces, bootloader states, and chip binning vary across **Snapdragon 8 Gen 2** AYN Thors *(Thor Lite uses a different SoC and is not supported)*, we maintain a public **[Community Dataset Dashboard](https://daniel-h-0.github.io/thor-npu-data/)** ([CC0-1.0 repository](https://github.com/daniel-h-0/thor-npu-data)).
+To map how firmware versions, kernel interfaces, bootloader states, and chip binning vary across **Snapdragon 8 Gen 2** **AYN Thor** and **AYN Odin2 Portal** handhelds *(Thor Lite, Odin2, and Odin2 Mini are not supported)*, we maintain a public **[Community Dataset Dashboard](https://daniel-h-0.github.io/thor-npu-data/)** ([CC0-1.0 repository](https://github.com/daniel-h-0/thor-npu-data)).
 
 The easiest way to run the check and optionally share results is the **[Android app](../app/README.md)** (**Check** → **Contribute**). If you prefer not to run activation from the app, this standalone shell check is **read-only**: it writes a short text report to `Download/thor-npu-check.txt` and leaves the NPU, kernel, and boot partitions untouched.
 
@@ -32,7 +32,7 @@ If no report appears, double-check that the file is directly in `Download/`, end
 | `offline` | Linux already registered the cDSP device, but it is stopped. The kit can try starting it without loading the kernel module. |
 | `blocked` | A required precondition failed (e.g., **Force SELinux** is enabled or kernel symbols differ). Read `ANSWER:` and stop here. |
 | `unknown` | A check could not be read reliably. Keep the report for review. |
-| `not-thor` | Device is not an AYN Thor. The script writes nothing (not even a report) and exits with a single `RESULT: not-thor` line. |
+| `not-thor` | Device is not a supported AYN handheld (`AYN Thor` or `Odin2 Portal`). The script writes nothing (not even a report) and exits with a single `RESULT: not-thor` line. |
 
 **Every result is valuable—even `blocked` or `unknown`.** The volunteer check stops here; you do not need to enable the NPU or run the self-test.
 
@@ -42,7 +42,7 @@ The shell check deliberately refuses non-Thor devices. If you want to inspect th
 
 - Runs completely **without root** and changes nothing.
 - Tap **Ask the DSP** to query Hexagon architecture, HVX vectors, VTCM size, and FastRPC support, then optionally submit on the **Contribute** tab (or tap **Share** to export a clean text summary with no serials, accounts, or network details).
-- **Safety guard on AYN hardware:** Because it is unknown whether querying a switched-off cDSP can panic AYN's kernel family, **Ask the DSP** only runs on an AYN Thor when the NPU is already on, and is disabled on other AYN devices. Non-AYN devices whose cDSP runs normally can query freely.
+- **Safety guard on AYN hardware:** Because it is unknown whether querying a switched-off cDSP can panic AYN's kernel family, **Ask the DSP** only runs on supported AYN handhelds (`AYN Thor` and `Odin2 Portal`) when the NPU is already on, and is disabled on unsupported AYN devices. Non-AYN devices whose cDSP runs normally can query freely.
 
 ## Privacy and what gets shared
 

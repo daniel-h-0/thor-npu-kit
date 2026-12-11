@@ -43,6 +43,17 @@ curl -fsS https://<your-worker>.workers.dev/v1/health
 
 `app/build.ps1` defaults `-IntakeUrl` to the project's live Worker (`https://thor-npu-intake.thornpukit.workers.dev`). For a self-hosted fork, pass `-IntakeUrl https://<your-worker>.workers.dev` (or pass `-IntakeUrl ''` to disable network send).
 
+## Upgrading an Existing D1 Database
+
+Schema migrations live under `intake/migrations/`. Always export a remote backup before applying a migration:
+
+```sh
+cd intake
+npx wrangler d1 export thor-npu-intake --remote --output=backup-pre-0002.sql
+npx wrangler d1 execute thor-npu-intake --remote --file=migrations/0002_odin2_portal.sql
+npx wrangler deploy
+```
+
 ## Publishing to a Public Dataset Repo (`thor-npu-data`)
 
 Live dataset & dashboard: **[daniel-h-0/thor-npu-data](https://github.com/daniel-h-0/thor-npu-data)** · **[daniel-h-0.github.io/thor-npu-data](https://daniel-h-0.github.io/thor-npu-data/)**.
