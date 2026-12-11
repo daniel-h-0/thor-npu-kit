@@ -81,19 +81,20 @@ final class Submission {
     }
 
     static final class Bundle {
-        final String compactJson, prettyJson, firmwareKey, contentHash;
+        final String compactJson, prettyJson, firmwareKey, contentHash, deviceClass;
         final int sectionMask;
         final boolean thor, hasCheck, hasSwitchOn, hasSelftest, hasLsfg, hasTensor, hasDsp, hasQnn;
         final boolean selftestStale, qnnStale;
         final int qnnOk, qnnOf;
 
-        Bundle(String compactJson, String prettyJson, String firmwareKey, String contentHash, int sectionMask,
+        Bundle(String compactJson, String prettyJson, String firmwareKey, String contentHash, String deviceClass, int sectionMask,
                boolean thor, boolean hasCheck, boolean hasSwitchOn, boolean hasSelftest, boolean hasLsfg, boolean hasTensor,
                boolean hasDsp, boolean hasQnn, boolean selftestStale, boolean qnnStale, int qnnOk, int qnnOf) {
             this.compactJson = compactJson;
             this.prettyJson = prettyJson;
             this.firmwareKey = firmwareKey;
             this.contentHash = contentHash;
+            this.deviceClass = deviceClass;
             this.sectionMask = sectionMask;
             this.thor = thor;
             this.hasCheck = hasCheck;
@@ -122,7 +123,7 @@ final class Submission {
     static Bundle build(Meta meta, DeviceFacts dev, String checkText, String onText, Boolean moduleLoaded,
                         String testText, DspInfo dsp, QnnCheck qnn, String qnnFirmware) {
         boolean thor = Device.isThor(dev.manufacturer, dev.model);
-        String deviceClass = thor ? "thor" : "other";
+        String deviceClass = Device.deviceClass(dev.manufacturer, dev.model);
 
         String commit = "0000000";
         boolean modified = false;
@@ -266,11 +267,11 @@ final class Submission {
             mask |= BIT_DSP;
         }
 
-        String fwKey = checkFirmware != null ? "thor:" + checkFirmware : deviceClass + ":" + mfg + ":" + mdl + ":api" + sdk;
+        String fwKey = checkFirmware != null ? deviceClass + ":" + checkFirmware : deviceClass + ":" + mfg + ":" + mdl + ":api" + sdk;
         String compact = Json.stringify(root, false);
         String pretty = Json.stringify(root, true);
         String hash = sha256Hex(compact);
-        return new Bundle(compact, pretty, fwKey, hash, mask, thor, hasCheck, hasSwitchOn, hasSelftest, hasLsfg, hasTensor,
+        return new Bundle(compact, pretty, fwKey, hash, deviceClass, mask, thor, hasCheck, hasSwitchOn, hasSelftest, hasLsfg, hasTensor,
                 hasDsp, hasQnn, selftestStale, qnnStale, qnnOk, qnnOf);
     }
 

@@ -4,9 +4,9 @@
 VERSION=4
 [ "$(id -u)" = 0 ] || { echo "Run the packed check from Thor settings"; exit 1; }
 @IDENTITY@
-# (not an AYN Thor: nothing is written, not even the report; this one line is the whole answer, and the root service reads one line)
+# (not an AYN Thor or Odin2 Portal: nothing is written, not even the report; this one line is the whole answer, and the root service reads one line)
 is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || {
-  echo "RESULT: not-thor: this is not an AYN Thor ($(prop ro.product.manufacturer), $(prop ro.product.model)): nothing was written or changed"; exit 0; }
+  echo "RESULT: not-thor: this is not an AYN Thor or Odin2 Portal ($(prop ro.product.manufacturer), $(prop ro.product.model)): nothing was written or changed"; exit 0; }
 @FRESH@
 here=$(cd "$(dirname "$0")" && pwd); out=""
 for d in "$here" /data/media/0/Download /sdcard/Download /data/local/tmp; do

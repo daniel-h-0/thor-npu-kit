@@ -1,29 +1,40 @@
 package thornpu.app;
 
-/** The identity checks: the Thor by AYN's maker and model, both, exactly; another AYN device by the maker alone. java thornpu.app.DeviceTest */
+/** The identity checks: supported AYN handhelds by exact maker and model; other AYN devices by maker alone. java thornpu.app.DeviceTest */
 public final class DeviceTest {
     public static void main(String[] a) {
         int failed = 0;
-        String[][] thor = {{"AYN", "AYN Thor"}};
-        String[][] not = {{"samsung", "SM-S911B"}, {"AYN", "AYN Odin2"}, {"AYN", "AYN Odin 2 Portal"}, {"ayn", "AYN Thor"}, {"AYN Thor", "AYN Thor"},
-                          {"AYN", "AYN Thor "}, {"AYN", ""}, {"", "AYN Thor"}, {null, "AYN Thor"}, {"AYN", null}, {null, null}, {"QTI", "QCS8550"}};
+        String[][] thor = {{"AYN", "AYN Thor"}, {"AYN", "Odin2 Portal"}};
+        String[][] not = {{"samsung", "SM-S911B"}, {"AYN", "AYN Odin2"}, {"AYN", "Odin2"}, {"AYN", "Odin2 Mini"},
+                          {"AYN", "AYN Odin 2 Portal"}, {"AYN", "Odin 2 Portal"}, {"AYN", "Odin2 Portal "}, {"ayn", "AYN Thor"},
+                          {"ayn", "Odin2 Portal"}, {"AYN Thor", "AYN Thor"}, {"AYN", "AYN Thor "}, {"AYN", ""},
+                          {"", "AYN Thor"}, {null, "AYN Thor"}, {"AYN", null}, {null, null}, {"QTI", "QCS8550"}};
         for (String[] d : thor) {
             if (!Device.isThor(d[0], d[1])) {
                 failed++;
-                System.out.println("FAILED: not a Thor: " + d[0] + " / " + d[1]);
+                System.out.println("FAILED: not supported: " + d[0] + " / " + d[1]);
             }
         }
         for (String[] d : not) {
             if (Device.isThor(d[0], d[1])) {
                 failed++;
-                System.out.println("FAILED: taken for a Thor: " + d[0] + " / " + d[1]);
+                System.out.println("FAILED: wrongly accepted: " + d[0] + " / " + d[1]);
             }
         }
-        // another AYN device (its DSP is not asked): any AYN maker string but the Thor's exact pair
-        String[][] otherAyn = {{"AYN", "AYN Odin2"}, {"AYN", "AYN Odin 2 Portal"}, {"ayn", "AYN Thor"}, {"Ayn", "Odin3"}, {" AYN ", "AYN Thor"},
-                               {"AYN", "AYN Thor "}, {"AYN", ""}, {"AYN", null}, {"AYN Thor", "AYN Thor"}, {"AYN Technologies", "X"}, {"ayn-tech", "X"}};
-        String[][] notOtherAyn = {{"AYN", "AYN Thor"}, {"samsung", "SM-S911B"}, {"QTI", "QCS8550"}, {"", "AYN Thor"}, {null, "AYN Thor"},
-                                  {null, null}, {"Aynsley", "X"}, {"rayn", "X"}, {"OnePlus", "AYN"}};
+        if (!"thor".equals(Device.deviceClass("AYN", "AYN Thor"))
+                || !"odin2_portal".equals(Device.deviceClass("AYN", "Odin2 Portal"))
+                || !"other".equals(Device.deviceClass("AYN", "AYN Odin2"))
+                || !"other".equals(Device.deviceClass("samsung", "SM-S911B"))) {
+            failed++;
+            System.out.println("FAILED: deviceClass mapping");
+        }
+        // another AYN device (its DSP is not asked): any AYN maker string except the supported models' exact pairs
+        String[][] otherAyn = {{"AYN", "AYN Odin2"}, {"AYN", "Odin2 Mini"}, {"AYN", "AYN Odin 2 Portal"}, {"AYN", "Odin 2 Portal"},
+                               {"ayn", "AYN Thor"}, {"ayn", "Odin2 Portal"}, {"Ayn", "Odin3"}, {" AYN ", "AYN Thor"},
+                               {"AYN", "AYN Thor "}, {"AYN", "Odin2 Portal "}, {"AYN", ""}, {"AYN", null}, {"AYN Thor", "AYN Thor"},
+                               {"AYN Technologies", "X"}, {"ayn-tech", "X"}};
+        String[][] notOtherAyn = {{"AYN", "AYN Thor"}, {"AYN", "Odin2 Portal"}, {"samsung", "SM-S911B"}, {"QTI", "QCS8550"},
+                                  {"", "AYN Thor"}, {null, "AYN Thor"}, {null, null}, {"Aynsley", "X"}, {"rayn", "X"}, {"OnePlus", "AYN"}};
         for (String[] d : otherAyn) {
             if (!Device.isOtherAyn(d[0], d[1])) {
                 failed++;

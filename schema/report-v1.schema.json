@@ -27,7 +27,7 @@
         "modified_build": { "type": "boolean" },
         "qnn_bundled": { "type": "boolean" },
         "engine_revision": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
-        "device_class": { "enum": ["thor", "other"] },
+        "device_class": { "enum": ["thor", "odin2_portal", "other"] },
         "source": { "enum": ["app", "script"] }
       }
     },

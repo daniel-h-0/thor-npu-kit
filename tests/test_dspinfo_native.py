@@ -142,7 +142,7 @@ class Source(unittest.TestCase):
         main = (self.app / "MainActivity.java").read_text(encoding="utf-8")
         at = main.index("public String probeBlocked()")
         off = main[main.index("if (!thor) {", at):main.index("if (!statusRead)", at)]
-        self.assertRegex(off, r"return Device\.isOtherAyn\(Build\.MANUFACTURER, Build\.MODEL\)\s*\?\s*\"Not asked on AYN devices other than the Thor\.")
+        self.assertRegex(off, r"return Device\.isOtherAyn\(Build\.MANUFACTURER, Build\.MODEL\)\s*\?\s*\"Not asked on unsupported AYN devices")
         self.assertRegex(off, r":\s*null;\s*\}\s*$")
         self.assertEqual(off.count("return"), 1)
         # the unknown is said on the tab, to everyone

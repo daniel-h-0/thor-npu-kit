@@ -63,8 +63,8 @@ preflight() {
 
 decide() {
   result=blocked
-  # (first: off the Thor nothing below matters, a running NPU included)
-  if ! is_thor "$maker" "$model"; then result=not-thor; reason="this is not an AYN Thor (${maker:-no maker}, ${model:-no model}): the kit changes nothing here"
+  # (first: off supported AYN handhelds nothing below matters, a running NPU included)
+  if ! is_thor "$maker" "$model"; then result=not-thor; reason="this is not an AYN Thor or Odin2 Portal (${maker:-no maker}, ${model:-no model}): the kit changes nothing here"
   elif [ "$ambiguous" = yes ]; then result=unknown; reason="more than one NPU entry or processor was found: this needs a look first"
   elif [ "$processor" = running ]; then result=running; reason="this Thor's NPU is on already"
   elif [ -z "$node" ]; then reason="no NPU entry was found: the unlock cannot work here"

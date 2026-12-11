@@ -21,12 +21,12 @@ def clean(s: str, n: int = 60) -> str:
     return re.sub(r"[^A-Za-z0-9 .,:/+_()'=-]", "", s.replace("|", "/")).strip()[:n]
 
 
-NOT_THOR = re.compile(r"RESULT: not-thor: this is not an AYN Thor \((.*)\): nothing was written or changed")
+NOT_THOR = re.compile(r"RESULT: not-thor: this is not an AYN Thor(?: or Odin2 Portal)? \((.*)\): nothing was written or changed")
 
 
 def device(answer: str) -> str:
     """The maker and model a not-thor answer names (the one line, or a check 4 report's ANSWER before 0.6.1)."""
-    m = re.search(r"this is not an AYN Thor \((.*)\):", answer)
+    m = re.search(r"this is not an AYN Thor(?: or Odin2 Portal)? \((.*)\):", answer)
     return m.group(1).strip(" ,") if m else ""
 
 
@@ -68,8 +68,12 @@ def row(text: str) -> str:
         cells = ("pending", "pending", r["check"]) + ("",) * 8 + ("not-thor: " + (r["device"] or "unnamed device"),)
         return "| " + " | ".join(clean(c) for c in cells) + " |"
     fw = r.get("firmware", "")
-    m = re.match(r"Thor_V([\d.]+)_(\d{4})(\d\d)(\d\d)", fw)
-    firmware = f"{m.group(1)} ({m.group(2)}-{m.group(3)}-{m.group(4)})" if m else fw
+    m = re.match(r"(Thor|Odin2Portal)_V([\d.]+)_(\d{4})(\d\d)(\d\d)", fw)
+    if m:
+        prefix = "" if m.group(1) == "Thor" else "Odin2Portal "
+        firmware = f"{prefix}{m.group(2)} ({m.group(3)}-{m.group(4)}-{m.group(5)})"
+    else:
+        firmware = fw
     kernel = re.sub(r"-g[0-9a-f]+$", "", r.get("kernel", ""))
     chip = r.get("chip", "").split(", ")
     chip = f"{chip[-1]}, {chip[2]}" if len(chip) >= 4 else ", ".join(chip)

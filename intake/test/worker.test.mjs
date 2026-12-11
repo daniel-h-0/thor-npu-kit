@@ -59,10 +59,13 @@ function makeMockDb() {
       for (const r of submissions.values()) if (r.dedup_hash === args[0]) n++;
       return { first: { n } };
     }
-    if (q.startsWith("INSERT OR IGNORE INTO units")) {
-      if (!units.has(args[0])) {
+    if (q.startsWith("INSERT INTO units")) {
+      const cur = units.get(args[0]);
+      if (!cur) {
         seq++;
         units.set(args[0], { unit_seq: seq, dedup_hash: args[0], device_class: args[1], first_seen_date: args[2] });
+      } else if (cur.device_class === "other" && args[1] !== "other") {
+        cur.device_class = args[1];
       }
       return { meta: { changes: 1 } };
     }
@@ -101,12 +104,12 @@ function makeMockDb() {
       return { results };
     }
     if (q.startsWith("UPDATE submissions SET status = ?")) {
-      const [status, firmware_key, unit_seq, device_class] = args;
+      const [status, firmware_key, device_class, unit_seq] = args;
       let changes = 0;
       for (const u of units.values()) {
-        if (u.unit_seq === unit_seq && u.device_class === device_class) {
+        if (u.unit_seq === unit_seq) {
           const r = submissions.get(`${u.dedup_hash}::${firmware_key}`);
-          if (r) { r.status = status; changes++; }
+          if (r && r.device_class === device_class) { r.status = status; changes++; }
         }
       }
       return { meta: { changes } };
@@ -198,6 +201,13 @@ function sampleThorCheckOnly(fw = "Thor_V1.0.0.377_20260206_165408_user", kitVer
       other_remoteprocs: [{ name: "adsp", state: "running" }],
     },
   };
+}
+
+function sampleOdin2PortalCheckOnly(fw = "Odin2Portal_V1.0.0.338_20260319", kitVer = "0.10.0") {
+  const r = sampleThorCheckOnly(fw, kitVer);
+  r.meta.device_class = "odin2_portal";
+  r.device.model = "Odin2 Portal";
+  return r;
 }
 
 function sampleOtherDevice() {
@@ -434,4 +444,71 @@ test("blocks challenge replay, expired challenge, bad PoW, privacy leaks, and ra
   leaked.check.vendor_build = "bad/data/app/~~tok==/lib";
   const rLeak = await submitReport(env, leaked, "c".repeat(64), { ip: "198.51.100.99", nowMs });
   assert.equal(rLeak.status, 400);
+});
+
+test("Odin2 Portal submits as first-class odin2_portal, exports cleanly, and moderates (including post-upgrade from legacy other)", async () => {
+  const env = makeEnv();
+  const KEY_PORTAL = "d".repeat(64);
+
+  // Submit Odin2 Portal report
+  const p1 = await submitReport(env, sampleOdin2PortalCheckOnly(), KEY_PORTAL, { ip: "198.51.100.20" });
+  assert.equal(p1.status, 201);
+  const p1Json = await p1.json();
+  assert.equal(p1Json.firmware_key, "odin2_portal:Odin2Portal_V1.0.0.338_20260319");
+
+  // Wrong device_class for Odin2 Portal rejected 400
+  const badClass = sampleOdin2PortalCheckOnly();
+  badClass.meta.device_class = "thor";
+  const pBad = await submitReport(env, badClass, KEY_PORTAL, { ip: "198.51.100.21" });
+  assert.equal(pBad.status, 400);
+
+  // Export returns odin2_portal-0001 alias
+  const expRes = await worker.fetch(
+    new Request("https://intake.example/v1/export?status=pending", {
+      headers: { authorization: `Bearer ${env.EXPORT_TOKEN}` },
+    }),
+    env,
+  );
+  assert.equal(expRes.status, 200);
+  const exp = await expRes.json();
+  assert.equal(exp.count, 1);
+  assert.equal(exp.records[0].unit_alias, "odin2_portal-0001");
+
+  // Moderate approves odin2_portal-0001 cleanly
+  const modRes = await worker.fetch(
+    new Request("https://intake.example/v1/moderate", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${env.EXPORT_TOKEN}` },
+      body: JSON.stringify({
+        decisions: [
+          { unit_alias: "odin2_portal-0001", firmware_key: "odin2_portal:Odin2Portal_V1.0.0.338_20260319", status: "approved" },
+        ],
+      }),
+    }),
+    env,
+  );
+  assert.equal(modRes.status, 200);
+  assert.equal((await modRes.json()).updated, 1);
+
+  // Legacy unit promoted from 'other' -> 'odin2_portal' can moderate both old and new submissions
+  const KEY_UPGRADED = "e".repeat(64);
+  const rOld = await submitReport(env, sampleOtherDevice(), KEY_UPGRADED, { ip: "198.51.100.22" });
+  assert.equal(rOld.status, 201);
+  const rNew = await submitReport(env, sampleOdin2PortalCheckOnly(), KEY_UPGRADED, { ip: "198.51.100.23" });
+  assert.equal(rNew.status, 201);
+  const modBoth = await worker.fetch(
+    new Request("https://intake.example/v1/moderate", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${env.EXPORT_TOKEN}` },
+      body: JSON.stringify({
+        decisions: [
+          { unit_alias: "other-0002", firmware_key: "other:samsung:SM-S911B:api34", status: "rejected" },
+          { unit_alias: "odin2_portal-0002", firmware_key: "odin2_portal:Odin2Portal_V1.0.0.338_20260319", status: "approved" },
+        ],
+      }),
+    }),
+    env,
+  );
+  assert.equal(modBoth.status, 200);
+  assert.equal((await modBoth.json()).updated, 2);
 });

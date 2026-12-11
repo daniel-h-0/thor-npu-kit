@@ -36,18 +36,19 @@ class Guards(unittest.TestCase):
 node=remoteproc-cdsp@32300000; compat=qcom,kalama-cdsp-pas; dt=no; processor=absent
 fw=found; security=Permissive; fits=yes; modules=yes; miss=
 """
-        for setup, expected in [(":", "eligible"), ("processor=running", "running"),
+        for setup, expected in [(":", "eligible"), ("model='Odin2 Portal'", "eligible"), ("processor=running", "running"),
                                 ("processor=offline; dt=ok; modules=no; fits=unknown", "offline"),
                                 ("dt=ok", "unknown"), ("dt=disabled", "unknown"), ("node=", "blocked"),
                                 ("ambiguous=yes", "unknown"), ("security=Enforcing", "blocked"),
                                 ("fits=unknown", "unknown"), ("modules=unknown", "unknown"),
                                 ("fits=no", "blocked"), ("compat=other", "blocked"), ("modules=no", "blocked"),
                                 ("processor=crashed", "unknown"), ("kernel=5.15.0-android13-80", "blocked"),
-                                # not an AYN Thor: first, whatever else is found (a phone whose NPU runs, another AYN model, an unread
-                                # property, an ambiguous entry)
+                                # not a supported AYN handheld: first, whatever else is found (a phone whose NPU runs, another AYN model,
+                                # mis-spaced Portal string, an unread property, an ambiguous entry)
                                 ("maker=samsung; model=SM-S911B; processor=running", "not-thor"), ("model='AYN Odin2'", "not-thor"),
+                                ("model='Odin 2 Portal'", "not-thor"), ("model='AYN Odin 2 Portal'", "not-thor"),
                                 ("maker=", "not-thor"), ("model=", "not-thor"), ("maker=ayn", "not-thor"),
-                                ("maker=samsung; ambiguous=yes", "not-thor"), ("model='AYN Thor '", "not-thor")]:
+                                ("maker=samsung; ambiguous=yes", "not-thor"), ("model='AYN Thor '", "not-thor"), ("model='Odin2 Portal '", "not-thor")]:
             with self.subTest(setup=setup):
                 r = self.shell(common + defaults + setup + '\ndecide\necho "$result"\n')
                 self.assertEqual(r.stdout.strip(), expected, r.stderr)
@@ -116,10 +117,10 @@ insmod() {{ echo loaded > insmod-called; }}
 
     def test_every_script_does_nothing_off_the_thor(self):
         # (the check answers, so it ends 0; the other two did nothing they were asked, so 1. One line each: the root service reads one)
-        for name, said, code in [("thor-npu-check", "RESULT: not-thor: this is not an AYN Thor ({maker}, {model}): nothing was written or changed", 0),
-                                 ("thor-npu-on", "NOT ON: this is not an AYN Thor: nothing was done", 1),
-                                 ("thor-npu-test", "ANSWER: not tested: this is not an AYN Thor: nothing was done", 1)]:
-            for maker, model in [("samsung", "SM-S911B"), ("AYN", "AYN Odin2"), ("", ""), ("AYN Thor", "AYN Thor"), ("ayn", "AYN Thor")]:
+        for name, said, code in [("thor-npu-check", "RESULT: not-thor: this is not an AYN Thor or Odin2 Portal ({maker}, {model}): nothing was written or changed", 0),
+                                 ("thor-npu-on", "NOT ON: this is not an AYN Thor or Odin2 Portal: nothing was done", 1),
+                                 ("thor-npu-test", "ANSWER: not tested: this is not an AYN Thor or Odin2 Portal: nothing was done", 1)]:
+            for maker, model in [("samsung", "SM-S911B"), ("AYN", "AYN Odin2"), ("AYN", "Odin 2 Portal"), ("", ""), ("AYN Thor", "AYN Thor"), ("ayn", "AYN Thor"), ("ayn", "Odin2 Portal")]:
                 with self.subTest(script=name, maker=maker, model=model):
                     r, left = self.packed_run(name, maker, model)
                     self.assertEqual(r.returncode, code, r)
@@ -128,15 +129,16 @@ insmod() {{ echo loaded > insmod-called; }}
 
     def test_garbled_identity_values_are_not_a_thor(self):
         # what the two properties could read on another or a damaged firmware: a near miss in spacing, case or model, two lines, a tab,
-        # nothing at all, a line ending in a carriage return, getprop missing. Each is not a Thor, in every script. (printf formats, so that
+        # nothing at all, a line ending in a carriage return, getprop missing. Each is not a supported model, in every script. (printf formats, so that
         # no control character sits in the script's text)
         cases = [(r"AYN \n", r"AYN Thor\n"), (r" AYN\n", r"AYN Thor\n"), (r"AYN\n", r"AYN  Thor\n"), (r"AYN\n", r"AYN Thor \n"),
                  (r"AYN\n", r"AYN Thor Lite\n"), (r"AYN\n", r"ayn thor\n"), (r"AYN\nAYN\n", r"AYN Thor\n"), (r"AYN\n", r"AYN Thor\nAYN Thor\n"),
-                 (r"AYN\n", r"AYN\tThor\n"), ("", ""), (r"AYN\r\n", r"AYN Thor\n"), (r"AYN\n", r"AYN Thor\r\n"), (None, None)]
+                 (r"AYN\n", r"AYN\tThor\n"), (r"AYN\n", r"Odin2  Portal\n"), (r"AYN\n", r"Odin2 Portal \n"), (r"AYN\n", r"odin2 portal\n"),
+                 ("", ""), (r"AYN\r\n", r"AYN Thor\n"), (r"AYN\n", r"AYN Thor\r\n"), (r"AYN\n", r"Odin2 Portal\r\n"), (None, None)]
         # (Git for Windows' sh drops a carriage return before the newline that $(...) strips; Android's shell, dash and bash keep it)
         strips_cr = self.shell("x=$(printf 'A\\r\\n'); echo ${#x}\n").stdout.strip() == "1"
-        for name, said, code in [("thor-npu-check", None, 0), ("thor-npu-on", "NOT ON: this is not an AYN Thor: nothing was done\n", 1),
-                                 ("thor-npu-test", "ANSWER: not tested: this is not an AYN Thor: nothing was done\n", 1)]:
+        for name, said, code in [("thor-npu-check", None, 0), ("thor-npu-on", "NOT ON: this is not an AYN Thor or Odin2 Portal: nothing was done\n", 1),
+                                 ("thor-npu-test", "ANSWER: not tested: this is not an AYN Thor or Odin2 Portal: nothing was done\n", 1)]:
             for maker, model in cases:
                 with self.subTest(script=name, maker=maker, model=model):
                     if strips_cr and "\\r" in (maker or "") + (model or ""):
@@ -150,21 +152,24 @@ insmod() {{ echo loaded > insmod-called; }}
                     if said:
                         self.assertEqual(r.stdout, said, r)
                     else:   # (the check quotes what it read, line breaks and all: its first line is the answer)
-                        self.assertTrue(r.stdout.startswith("RESULT: not-thor: this is not an AYN Thor ("), r)
+                        self.assertTrue(r.stdout.startswith("RESULT: not-thor: this is not an AYN Thor or Odin2 Portal ("), r)
                         self.assertTrue(r.stdout.endswith("): nothing was written or changed\n"), r)
                     self.assertEqual(left, [], "files written off the Thor")
 
     def test_switch_on_and_self_test_pass_the_identity_on_a_thor(self):
-        # the control: AYN and "AYN Thor" get past the identity check to the steps' own next stops, with their lock and report (the
-        # check's own control is test_packed_check_reads_runtime_state_separately: its report on a Thor, as before)
-        r, left = self.packed_run("thor-npu-on", "AYN", "AYN Thor")
-        self.assertEqual(r.returncode, 1, r)
-        self.assertIn("NOT ON: Android is still starting", r.stdout)
-        self.assertEqual(left, ["thor-npu-on.txt"])   # (the lock went with the trap)
-        r, left = self.packed_run("thor-npu-test", "AYN", "AYN Thor")
-        self.assertEqual(r.returncode, 1, r)
-        self.assertIn("ANSWER: the NPU is off.", r.stdout)
-        self.assertEqual(left, ["thor-npu-test.txt"])
+        # the control: supported AYN handhelds get past the identity check to the steps' own next stops, with their lock and report
+        for model in ("AYN Thor", "Odin2 Portal"):
+            with self.subTest(model=model):
+                self.setUp()
+                r, left = self.packed_run("thor-npu-on", "AYN", model)
+                self.assertEqual(r.returncode, 1, r)
+                self.assertIn("NOT ON: Android is still starting", r.stdout)
+                self.assertEqual(left, ["thor-npu-on.txt"])   # (the lock went with the trap)
+                self.setUp()
+                r, left = self.packed_run("thor-npu-test", "AYN", model)
+                self.assertEqual(r.returncode, 1, r)
+                self.assertIn("ANSWER: the NPU is off.", r.stdout)
+                self.assertEqual(left, ["thor-npu-test.txt"])
 
     def test_self_test_sweeps_a_killed_tests_copy_once_its_lock_is_held(self):
         for maker, model, swept in [("AYN", "AYN Thor", True), ("samsung", "SM-S911B", False)]:

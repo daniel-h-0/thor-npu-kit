@@ -515,10 +515,10 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     @Override
     public String blocked(int kind) {
         if (!thor) {
-            return "The demos run on the AYN Thor's NPU only.";
+            return "The demos run on supported AYN handhelds (AYN Thor, Odin2 Portal) only.";
         }
         if (!statusRead) {
-            return "Reading the Thor's state...";
+            return "Reading device state...";
         }
         if (!rootOk()) {
             return "The demo needs the root service.";
@@ -553,15 +553,15 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             // another AYN device: its compute DSP may be switched off, which this app cannot see without root, and whether the query is
             // safe against a stopped one is not known on that kernel family (where a refused start panics the kernel). Other makers: asked.
             return Device.isOtherAyn(Build.MANUFACTURER, Build.MODEL)
-                    ? "Not asked on AYN devices other than the Thor. Their compute DSP may be switched off, which an app cannot see without "
+                    ? "Not asked on unsupported AYN devices (only AYN Thor and Odin2 Portal are supported). Their compute DSP may be switched off, which an app cannot see without "
                       + "root, and whether the query is safe against a switched-off DSP is not known on their kernel. The facts above need no DSP."
                     : null;
         }
         if (!statusRead) {
-            return "Reading the Thor's state...";
+            return "Reading device state...";
         }
         if (!rootOk()) {
-            return "Without the root service the NPU's state is unknown, and the kit asks the Thor's DSP only while the NPU is on.";
+            return "Without the root service the NPU's state is unknown, and the kit asks the DSP only while the NPU is on.";
         }
         if (!npuOn()) {
             return "Switch the NPU on first: the kit doesn't ask a stopped DSP.";
@@ -575,7 +575,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     @Override
     public String qnnBlocked() {
         if (!thor) {
-            return "On the AYN Thor only in this version: the check puts code on the compute DSP.";
+            return "On supported AYN handhelds (AYN Thor, Odin2 Portal) only in this version: the check puts code on the compute DSP.";
         }
         if (!BuildInfo.QNN) {
             return "This build of the app carries no Qualcomm QNN runtime (built without app\\build.ps1 -Qairt).";
@@ -955,11 +955,11 @@ public final class MainActivity extends Activity implements SettingsView.Actions
 
     private void renderHeader() {
         if (!thor) {
-            header.set("Not an AYN Thor", Ui.WARN, Build.MANUFACTURER + " " + Build.MODEL
+            header.set("Unsupported device", Ui.WARN, Build.MANUFACTURER + " " + Build.MODEL
                     + (Build.SOC_MODEL.isEmpty() || Build.UNKNOWN.equals(Build.SOC_MODEL) ? "" : "  ·  " + Build.SOC_MODEL));
-            header.problem("This kit switches on and tests the AYN Thor's NPU. Here it changes nothing and asks for no root access: its steps and "
+            header.problem("This kit switches on and tests the NPU on supported AYN handhelds (AYN Thor and Odin2 Portal). Here it changes nothing and asks for no root access: its steps and "
                     + "demos stay off. This device shows what any app can read about this chip"
-                    + (Device.isOtherAyn(Build.MANUFACTURER, Build.MODEL) ? " (on AYN devices other than the Thor it does not ask the compute DSP)."
+                    + (Device.isOtherAyn(Build.MANUFACTURER, Build.MODEL) ? " (on unsupported AYN devices it does not ask the compute DSP)."
                        : " and its compute DSP."), Ui.INFO);
             return;
         }
@@ -969,8 +969,8 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         }
         if (!rootOk()) {
             header.set("No root access", Ui.BAD, "");
-            header.problem("The app can't reach the Thor's root service" + (statusError == null ? "" : " (" + statusError + ")")
-                    + ". If Force SELinux is on in Thor settings, the kit needs it off. Then tap Refresh.", Ui.BAD);
+            header.problem("The app can't reach AYN's root service" + (statusError == null ? "" : " (" + statusError + ")")
+                    + ". If Force SELinux is on in AYN settings, the kit needs it off. Then tap Refresh.", Ui.BAD);
             return;
         }
         String entry = status.getOrDefault("npu_entry", "");
@@ -1005,14 +1005,14 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         header.set(chip, color, facts.toString());
 
         if ("Enforcing".equals(status.get("selinux"))) {
-            header.problem("Force SELinux is on in Thor settings. Switching the NPU on needs it off (which lowers Android's protection).", Ui.BAD);
+            header.problem("Force SELinux is on in AYN settings. Switching the NPU on needs it off (which lowers Android's protection).", Ui.BAD);
         }
         String kernel = status.getOrDefault("kernel", "");
         if (!(kernel.startsWith("5.15.") && kernel.contains("android13-8"))) {
             header.problem("Kernel " + kernel + " isn't the one the kit is made for (5.15, android13-8).", Ui.WARN);
         }
         if (entry.isEmpty()) {
-            header.problem("No NPU entry found: the kit can't work on this Thor.", Ui.BAD);
+            header.problem("No NPU entry found: the kit can't work on this device.", Ui.BAD);
         }
         for (String[] b : new String[][] {{"on", "switch-on"}, {"test", "self-test"}}) {
             if (status.containsKey("busy_" + b[0])) {
@@ -1055,7 +1055,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         test.setNote(rootOk() && !npuOn() ? "Switch the NPU on first." : null);
         if (!thor) {
             for (StepView v : steps.values()) {
-                v.setNote("For the AYN Thor only.");
+                v.setNote("For AYN Thor and Odin2 Portal only.");
             }
         }
         if (demoOn && running == null) {

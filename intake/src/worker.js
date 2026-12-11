@@ -227,7 +227,9 @@ async function handleSubmit(request, env, nowMs) {
       return json({ status: "limit_reached", message: "Firmware submission limit reached for this device." }, 409);
     }
     await env.DB.prepare(
-      "INSERT OR IGNORE INTO units (dedup_hash, device_class, first_seen_date) VALUES (?, ?, ?)",
+      `INSERT INTO units (dedup_hash, device_class, first_seen_date) VALUES (?, ?, ?)
+       ON CONFLICT(dedup_hash) DO UPDATE SET device_class = excluded.device_class
+         WHERE units.device_class = 'other' AND excluded.device_class != 'other'`,
     ).bind(dedupHash, deviceClass, today).run();
 
     await env.DB.prepare(
@@ -333,14 +335,15 @@ async function handleModerate(request, env) {
     if (!d || !["approved", "rejected"].includes(d.status) || typeof d.unit_alias !== "string" || typeof d.firmware_key !== "string") {
       return json({ status: "error", message: "invalid decision entry" }, 400);
     }
-    const m = /^(thor|other)-(\d{4,})$/.exec(d.unit_alias);
+    const m = /^(thor|odin2_portal|other)-(\d{4,})$/.exec(d.unit_alias);
     if (!m) return json({ status: "error", message: `invalid unit_alias: ${d.unit_alias}` }, 400);
     const seq = parseInt(m[2], 10);
     const res = await env.DB.prepare(
       `UPDATE submissions SET status = ?
         WHERE firmware_key = ?
-          AND dedup_hash = (SELECT dedup_hash FROM units WHERE unit_seq = ? AND device_class = ?)`,
-    ).bind(d.status, d.firmware_key, seq, m[1]).run();
+          AND device_class = ?
+          AND dedup_hash = (SELECT dedup_hash FROM units WHERE unit_seq = ?)`,
+    ).bind(d.status, d.firmware_key, m[1], seq).run();
     updated += res?.meta?.changes ?? 0;
   }
   return json({ status: "ok", updated }, 200);

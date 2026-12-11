@@ -5,7 +5,7 @@
 
 Reads sanitized JSON exported by intake/src/worker.js (GET /v1/export), re-validates every report
 against schema/report-v1.schema.json via tools/validate_report.py, writes deterministic JSONL/CSV
-datasets split into Thor (primary) and Other Android devices (secondary), aggregates summary.json,
+datasets split into AYN Thor, Odin2 Portal, and Other Android devices, aggregates summary.json,
 and emits a zero-dependency static dashboard under site/index.html.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ NET_IDS = (
     "quicksrnet-medium-guard",
 )
 
-UNIT_ALIAS_RE = re.compile(r"^(thor|other)-\d{4,}$")
+UNIT_ALIAS_RE = re.compile(r"^(thor|odin2_portal|other)-\d{4,}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -169,7 +169,7 @@ def _other_csv_row(rec: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_summary(thor_records: list[dict[str, Any]], other_records: list[dict[str, Any]], generated_date: str) -> dict[str, Any]:
+def _summarize_handheld(records: list[dict[str, Any]]) -> dict[str, Any]:
     by_result: Counter[str] = Counter()
     by_firmware: Counter[str] = Counter()
     by_sku: Counter[str] = Counter()
@@ -207,7 +207,7 @@ def build_summary(thor_records: list[dict[str, Any]], other_records: list[dict[s
     dsp_vtcm: Counter[str] = Counter()
     dsp_unsigned = 0
 
-    for rec in thor_records:
+    for rec in records:
         r = rec["report"]
         chk = r.get("check")
         if chk:
@@ -313,6 +313,51 @@ def build_summary(thor_records: list[dict[str, Any]], other_records: list[dict[s
             "fast_enough": lsfg_fast[mult],
         }
 
+    return {
+        "distinct_units": len({r["unit_alias"] for r in records}),
+        "total_records": len(records),
+        "by_check_result": dict(by_result.most_common()),
+        "by_firmware": dict(by_firmware.most_common()),
+        "by_chip_sku": dict(by_sku.most_common()),
+        "by_subset_parts": dict(by_subset.most_common()),
+        "by_selinux": dict(by_selinux.most_common()),
+        "by_bootloader_state": dict(by_boot.most_common()),
+        "vector_status": dict(vec_counts.most_common()),
+        "lsfg": {
+            "runs_with_dll": lsfg_with_dll,
+            "runs_without_dll": lsfg_no_dll,
+            "psnr_median_db": _median(lsfg_psnrs),
+            "motion_checksums": dict(lsfg_checksums.most_common()),
+            "timings": lsfg_timings_summary,
+        },
+        "tensor": {
+            "runs": tensor_runs,
+            "status_counts": dict(tensor_status.most_common()),
+            "by_width": {str(k): v for k, v in tensor_widths.items()},
+        },
+        "dsp": {
+            "runs": dsp_runs,
+            "by_generation": dict(dsp_gen.most_common()),
+            "by_hvx_128b": dict(dsp_hvx.most_common()),
+            "by_vtcm_mb": dict(dsp_vtcm.most_common()),
+            "unsigned_pd_yes": dsp_unsigned,
+        },
+        "qnn_upscalers": {
+            "runs": qnn_runs,
+            "all_exact": qnn_all_ok,
+            "partial": qnn_partial,
+            "none_exact": qnn_none_ok,
+            "by_network": qnn_summary,
+        },
+    }
+
+
+def build_summary(
+    thor_records: list[dict[str, Any]],
+    other_records: list[dict[str, Any]],
+    generated_date: str,
+    portal_records: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     other_soc: Counter[str] = Counter()
     other_gen: Counter[str] = Counter()
     other_unsigned = 0
@@ -331,43 +376,8 @@ def build_summary(thor_records: list[dict[str, Any]], other_records: list[dict[s
         "schema_version": 1,
         "license": "CC0-1.0",
         "generated_date": generated_date,
-        "thor": {
-            "distinct_units": len({r["unit_alias"] for r in thor_records}),
-            "total_records": len(thor_records),
-            "by_check_result": dict(by_result.most_common()),
-            "by_firmware": dict(by_firmware.most_common()),
-            "by_chip_sku": dict(by_sku.most_common()),
-            "by_subset_parts": dict(by_subset.most_common()),
-            "by_selinux": dict(by_selinux.most_common()),
-            "by_bootloader_state": dict(by_boot.most_common()),
-            "vector_status": dict(vec_counts.most_common()),
-            "lsfg": {
-                "runs_with_dll": lsfg_with_dll,
-                "runs_without_dll": lsfg_no_dll,
-                "psnr_median_db": _median(lsfg_psnrs),
-                "motion_checksums": dict(lsfg_checksums.most_common()),
-                "timings": lsfg_timings_summary,
-            },
-            "tensor": {
-                "runs": tensor_runs,
-                "status_counts": dict(tensor_status.most_common()),
-                "by_width": {str(k): v for k, v in tensor_widths.items()},
-            },
-            "dsp": {
-                "runs": dsp_runs,
-                "by_generation": dict(dsp_gen.most_common()),
-                "by_hvx_128b": dict(dsp_hvx.most_common()),
-                "by_vtcm_mb": dict(dsp_vtcm.most_common()),
-                "unsigned_pd_yes": dsp_unsigned,
-            },
-            "qnn_upscalers": {
-                "runs": qnn_runs,
-                "all_exact": qnn_all_ok,
-                "partial": qnn_partial,
-                "none_exact": qnn_none_ok,
-                "by_network": qnn_summary,
-            },
-        },
+        "thor": _summarize_handheld(thor_records),
+        "odin2_portal": _summarize_handheld(portal_records or []),
         "other_devices": {
             "distinct_units": len({r["unit_alias"] for r in other_records}),
             "total_records": len(other_records),
@@ -853,55 +863,110 @@ DASHBOARD_HTML = r"""<!doctype html>
 
   <nav class="tabs" role="tablist" aria-label="Dataset sections">
     <button class="tab active" id="tab-thor" role="tab" aria-selected="true" type="button">AYN Thor <span class="tab-count" id="cnt-thor">&mdash;</span></button>
+    <button class="tab" id="tab-portal" role="tab" aria-selected="false" type="button">Odin2 Portal <span class="tab-count" id="cnt-portal">&mdash;</span></button>
     <button class="tab" id="tab-other" role="tab" aria-selected="false" type="button">Other Android Devices <span class="tab-count" id="cnt-other">&mdash;</span></button>
     <button class="tab" id="tab-privacy" role="tab" aria-selected="false" type="button">Privacy &amp; Methodology</button>
   </nav>
 
   <section id="view-thor" role="tabpanel" aria-labelledby="tab-thor">
-    <div class="kpi-grid" id="thor-stats"></div>
+    <div id="thor-empty"></div>
+    <div id="thor-content">
+      <div class="kpi-grid" id="thor-stats"></div>
 
-    <div class="card">
-      <div class="card-head">
-        <h2>Compatibility &amp; Hardware Profile</h2>
-        <div class="summary-pills" id="thor-compat-pills"></div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Compatibility &amp; Hardware Profile</h2>
+          <div class="summary-pills" id="thor-compat-pills"></div>
+        </div>
+        <div class="sub-grid" id="thor-compat"></div>
       </div>
-      <div class="sub-grid" id="thor-compat"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>LSFG 1080p Frame Generation <span class="muted" style="font-weight:500;">(HVX Vector Unit)</span></h2>
+          <div class="summary-pills" id="thor-lsfg-pills"></div>
+        </div>
+        <p class="card-sub">NPU motion-estimation time per game frame against 120 Hz output budgets (2&times; = 60&rarr;120 fps / 16.7 ms, 3&times; = 40&rarr;120 fps / 25.0 ms, 4&times; = 30&rarr;120 fps / 33.3 ms).</p>
+        <div class="scroll" id="thor-lsfg"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>HMX Tensor Unit <span class="muted" style="font-weight:500;">(Copy Convolutions &amp; Channel Mod-8 Lanes)</span></h2>
+          <div class="summary-pills" id="thor-tensor-pills"></div>
+        </div>
+        <p class="card-sub">Checks exactness and repeat determinism across 8&ndash;32 channel copy convolutions. Highlighted slots show which <span class="mono">channel % 8</span> lane groups faulted across reported units (no exact die coordinates collected).</p>
+        <div class="scroll" id="thor-tensor"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>QNN 2.52 Neural Upscalers <span class="muted" style="font-weight:500;">(540p &rarr; 1080p)</span></h2>
+          <div class="summary-pills" id="thor-qnn-controls"></div>
+        </div>
+        <p class="card-sub">Rootless in-app Check QNN verification across 10 quantized super-resolution models. Guarded variants leave observed fault-prone channel slots idle and sit beside their raw counterparts for comparison.</p>
+        <div class="scroll" id="thor-qnn"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Submitted Units Explorer</h2>
+          <input class="search-input" id="thor-unit-search" type="search" placeholder="Filter by alias, firmware, SKU..." aria-label="Filter submitted AYN Thor units">
+        </div>
+        <p class="card-sub">Anonymized per-unit records from <span class="mono">thor-reports.jsonl</span>. Click any row to inspect full measurements or copy its sanitized JSON.</p>
+        <div class="scroll" id="thor-units"></div>
+      </div>
     </div>
+  </section>
 
-    <div class="card">
-      <div class="card-head">
-        <h2>LSFG 1080p Frame Generation <span class="muted" style="font-weight:500;">(HVX Vector Unit)</span></h2>
-        <div class="summary-pills" id="thor-lsfg-pills"></div>
-      </div>
-      <p class="card-sub">NPU motion-estimation time per game frame against 120 Hz output budgets (2&times; = 60&rarr;120 fps / 16.7 ms, 3&times; = 40&rarr;120 fps / 25.0 ms, 4&times; = 30&rarr;120 fps / 33.3 ms).</p>
-      <div class="scroll" id="thor-lsfg"></div>
-    </div>
+  <section id="view-portal" class="hidden" role="tabpanel" aria-labelledby="tab-portal">
+    <div id="portal-empty"></div>
+    <div id="portal-content">
+      <div class="kpi-grid" id="portal-stats"></div>
 
-    <div class="card">
-      <div class="card-head">
-        <h2>HMX Tensor Unit <span class="muted" style="font-weight:500;">(Copy Convolutions &amp; Channel Mod-8 Lanes)</span></h2>
-        <div class="summary-pills" id="thor-tensor-pills"></div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Compatibility &amp; Hardware Profile</h2>
+          <div class="summary-pills" id="portal-compat-pills"></div>
+        </div>
+        <div class="sub-grid" id="portal-compat"></div>
       </div>
-      <p class="card-sub">Checks exactness and repeat determinism across 8–32 channel copy convolutions. Highlighted slots show which <span class="mono">channel % 8</span> lane groups faulted across reported units (no exact die coordinates collected).</p>
-      <div class="scroll" id="thor-tensor"></div>
-    </div>
 
-    <div class="card">
-      <div class="card-head">
-        <h2>QNN 2.52 Neural Upscalers <span class="muted" style="font-weight:500;">(540p &rarr; 1080p)</span></h2>
-        <div class="summary-pills" id="thor-qnn-controls"></div>
+      <div class="card">
+        <div class="card-head">
+          <h2>LSFG 1080p Frame Generation <span class="muted" style="font-weight:500;">(HVX Vector Unit)</span></h2>
+          <div class="summary-pills" id="portal-lsfg-pills"></div>
+        </div>
+        <p class="card-sub">NPU motion-estimation time per game frame against 120 Hz output budgets (2&times; = 60&rarr;120 fps / 16.7 ms, 3&times; = 40&rarr;120 fps / 25.0 ms, 4&times; = 30&rarr;120 fps / 33.3 ms).</p>
+        <div class="scroll" id="portal-lsfg"></div>
       </div>
-      <p class="card-sub">Rootless in-app Check QNN verification across 10 quantized super-resolution models. Guarded variants leave observed fault-prone channel slots idle and sit beside their raw counterparts for comparison.</p>
-      <div class="scroll" id="thor-qnn"></div>
-    </div>
 
-    <div class="card">
-      <div class="card-head">
-        <h2>Submitted Units Explorer</h2>
-        <input class="search-input" id="unit-search" type="search" placeholder="Filter by alias, firmware, SKU..." aria-label="Filter submitted Thor units">
+      <div class="card">
+        <div class="card-head">
+          <h2>HMX Tensor Unit <span class="muted" style="font-weight:500;">(Copy Convolutions &amp; Channel Mod-8 Lanes)</span></h2>
+          <div class="summary-pills" id="portal-tensor-pills"></div>
+        </div>
+        <p class="card-sub">Checks exactness and repeat determinism across 8&ndash;32 channel copy convolutions. Highlighted slots show which <span class="mono">channel % 8</span> lane groups faulted across reported units (no exact die coordinates collected).</p>
+        <div class="scroll" id="portal-tensor"></div>
       </div>
-      <p class="card-sub">Anonymized per-unit records from <span class="mono">thor-reports.jsonl</span>. Click any row to inspect full measurements or copy its sanitized JSON.</p>
-      <div class="scroll" id="thor-units"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>QNN 2.52 Neural Upscalers <span class="muted" style="font-weight:500;">(540p &rarr; 1080p)</span></h2>
+          <div class="summary-pills" id="portal-qnn-controls"></div>
+        </div>
+        <p class="card-sub">Rootless in-app Check QNN verification across 10 quantized super-resolution models. Guarded variants leave observed fault-prone channel slots idle and sit beside their raw counterparts for comparison.</p>
+        <div class="scroll" id="portal-qnn"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Submitted Units Explorer</h2>
+          <input class="search-input" id="portal-unit-search" type="search" placeholder="Filter by alias, firmware, SKU..." aria-label="Filter submitted Odin2 Portal units">
+        </div>
+        <p class="card-sub">Anonymized per-unit records from <span class="mono">odin2-portal-reports.jsonl</span>. Click any row to inspect full measurements or copy its sanitized JSON.</p>
+        <div class="scroll" id="portal-units"></div>
+      </div>
     </div>
   </section>
 
@@ -909,7 +974,7 @@ DASHBOARD_HTML = r"""<!doctype html>
     <div class="kpi-grid" id="other-stats"></div>
     <div class="card">
       <div class="card-head">
-        <h2>Reported Non-Thor Android Devices <span class="muted" style="font-weight:500;">(Rootless DSP Query)</span></h2>
+        <h2>Reported Other Android Devices <span class="muted" style="font-weight:500;">(Rootless DSP Query)</span></h2>
       </div>
       <div id="other-body"></div>
     </div>
@@ -959,11 +1024,13 @@ DASHBOARD_HTML = r"""<!doctype html>
         </div>
       </div>
       <div class="dl-grid">
-        <a class="dl-card" href="./data/thor-reports.jsonl"><span class="dl-card-name">thor-reports.jsonl</span><span class="dl-card-desc">Full nested per-unit Thor reports (1 JSON object per line)</span></a>
-        <a class="dl-card" href="./data/thor-reports.csv"><span class="dl-card-name">thor-reports.csv</span><span class="dl-card-desc">Flat spreadsheet table of all Thor metrics &amp; 10 QNN models</span></a>
+        <a class="dl-card" href="./data/thor-reports.jsonl"><span class="dl-card-name">thor-reports.jsonl</span><span class="dl-card-desc">Full nested per-unit AYN Thor reports (1 JSON object per line)</span></a>
+        <a class="dl-card" href="./data/thor-reports.csv"><span class="dl-card-name">thor-reports.csv</span><span class="dl-card-desc">Flat spreadsheet table of AYN Thor metrics &amp; 10 QNN models</span></a>
+        <a class="dl-card" href="./data/odin2-portal-reports.jsonl"><span class="dl-card-name">odin2-portal-reports.jsonl</span><span class="dl-card-desc">Full nested per-unit AYN Odin2 Portal reports (1 JSON object per line)</span></a>
+        <a class="dl-card" href="./data/odin2-portal-reports.csv"><span class="dl-card-name">odin2-portal-reports.csv</span><span class="dl-card-desc">Flat spreadsheet table of Odin2 Portal metrics &amp; 10 QNN models</span></a>
         <a class="dl-card" href="./data/summary.json"><span class="dl-card-name">summary.json</span><span class="dl-card-desc">Pre-aggregated counts, medians, ranges &amp; slot heatmaps</span></a>
-        <a class="dl-card" href="./data/other-devices.jsonl"><span class="dl-card-name">other-devices.jsonl</span><span class="dl-card-desc">Rootless non-Thor Android DSP capability reports</span></a>
-        <a class="dl-card" href="./data/other-devices.csv"><span class="dl-card-name">other-devices.csv</span><span class="dl-card-desc">Flat CSV of non-Thor Android SoC &amp; FastRPC answers</span></a>
+        <a class="dl-card" href="./data/other-devices.jsonl"><span class="dl-card-name">other-devices.jsonl</span><span class="dl-card-desc">Rootless other Android DSP capability reports</span></a>
+        <a class="dl-card" href="./data/other-devices.csv"><span class="dl-card-name">other-devices.csv</span><span class="dl-card-desc">Flat CSV of other Android SoC &amp; FastRPC answers</span></a>
       </div>
     </div>
   </section>
@@ -996,7 +1063,18 @@ const LSFG_META = {
   "4x": { label: "30 \u2192 120 fps", budget: 33.3 }
 };
 
-let state = { summary: null, thorUnits: [], otherUnits: [], qnnFilter: "all", openUnit: null };
+let state = {
+  summary: null,
+  units: { thor: [], portal: [], other: [] },
+  qnnFilter: { thor: "all", portal: "all" },
+  openUnit: { thor: null, portal: null },
+  activeTab: "thor"
+};
+
+const HANDHELDS = {
+  thor: { summaryKey: "thor", label: "AYN Thor", jsonl: "thor-reports.jsonl", csv: "thor-reports.csv" },
+  portal: { summaryKey: "odin2_portal", label: "Odin2 Portal", jsonl: "odin2-portal-reports.jsonl", csv: "odin2-portal-reports.csv" }
+};
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -1037,9 +1115,11 @@ function parseJsonl(txt) {
   }).filter(Boolean);
 }
 
-function renderQnnTable() {
-  const t = state.summary.thor;
-  const netsMap = t.qnn_upscalers.by_network || {};
+function renderQnnTable(prefix) {
+  const cfg = HANDHELDS[prefix];
+  const t = state.summary[cfg.summaryKey] || {};
+  const qnnAgg = t.qnn_upscalers || { all_exact: 0, partial: 0, by_network: {} };
+  const netsMap = qnnAgg.by_network || {};
   const ordered = [
     ...NET_ORDER.filter((id) => Object.prototype.hasOwnProperty.call(netsMap, id)),
     ...Object.keys(netsMap).filter((id) => !NET_ORDER.includes(id))
@@ -1052,29 +1132,32 @@ function renderQnnTable() {
     if (n.failed > 0) faultModels++;
   }
 
-  document.getElementById("thor-qnn-controls").innerHTML =
-    pill(`All exact: ${t.qnn_upscalers.all_exact}`, t.qnn_upscalers.all_exact ? "good" : "")
-    + pill(`Partial: ${t.qnn_upscalers.partial}`, t.qnn_upscalers.partial ? "warn" : "")
-    + `<div class="filter-group" role="group" aria-label="Filter QNN networks">`
-    + `<button type="button" class="filter-btn ${state.qnnFilter === "all" ? "active" : ""}" data-qf="all">All (${ordered.length})</button>`
-    + `<button type="button" class="filter-btn ${state.qnnFilter === "exact" ? "active" : ""}" data-qf="exact">Exact (${exactModels})</button>`
-    + `<button type="button" class="filter-btn ${state.qnnFilter === "fault" ? "active" : ""}" data-qf="fault">Faulted (${faultModels})</button>`
+  const curFilter = state.qnnFilter[prefix] || "all";
+  const ctrlEl = document.getElementById(prefix + "-qnn-controls");
+  ctrlEl.innerHTML =
+    pill(`All exact: ${qnnAgg.all_exact || 0}`, qnnAgg.all_exact ? "good" : "")
+    + pill(`Partial: ${qnnAgg.partial || 0}`, qnnAgg.partial ? "warn" : "")
+    + `<div class="filter-group" role="group" aria-label="Filter ${esc(cfg.label)} QNN networks">`
+    + `<button type="button" class="filter-btn ${curFilter === "all" ? "active" : ""}" data-qf="all">All (${ordered.length})</button>`
+    + `<button type="button" class="filter-btn ${curFilter === "exact" ? "active" : ""}" data-qf="exact">Exact (${exactModels})</button>`
+    + `<button type="button" class="filter-btn ${curFilter === "fault" ? "active" : ""}" data-qf="fault">Faulted (${faultModels})</button>`
     + `</div>`;
 
-  for (const btn of document.querySelectorAll("[data-qf]")) {
-    btn.addEventListener("click", () => { state.qnnFilter = btn.dataset.qf; renderQnnTable(); });
+  for (const btn of ctrlEl.querySelectorAll("[data-qf]")) {
+    btn.addEventListener("click", () => { state.qnnFilter[prefix] = btn.dataset.qf; renderQnnTable(prefix); });
   }
 
   const maxExec = Math.max(1, ...ordered.map((id) => Number(netsMap[id].exec_median_ms || 0)));
   const filtered = ordered.filter((id) => {
     const n = netsMap[id];
-    if (state.qnnFilter === "exact") return n.ok > 0 && n.failed === 0;
-    if (state.qnnFilter === "fault") return n.failed > 0;
+    if (curFilter === "exact") return n.ok > 0 && n.failed === 0;
+    if (curFilter === "fault") return n.failed > 0;
     return true;
   });
 
+  const bodyEl = document.getElementById(prefix + "-qnn");
   if (!filtered.length) {
-    document.getElementById("thor-qnn").innerHTML = `<p class="muted" style="margin:6px 0;">No networks match this filter.</p>`;
+    bodyEl.innerHTML = `<p class="muted" style="margin:6px 0;">No networks match this filter.</p>`;
     return;
   }
 
@@ -1106,7 +1189,7 @@ function renderQnnTable() {
       + `</tr>`;
   }).join("");
 
-  document.getElementById("thor-qnn").innerHTML =
+  bodyEl.innerHTML =
     `<table><thead><tr>`
     + `<th>Network</th><th>Status</th><th class="num">Exact</th><th class="num">Wrong</th><th class="num">Varied</th>`
     + `<th>Median Execute</th><th class="num">Prepare</th><th class="num">Median PSNR</th>`
@@ -1161,21 +1244,25 @@ function renderUnitDrawer(rec) {
     + `</div>`;
 }
 
-function renderThorUnits() {
-  const q = (document.getElementById("unit-search").value || "").trim().toLowerCase();
-  const list = state.thorUnits.filter((rec) => {
+function renderHandheldUnits(prefix) {
+  const cfg = HANDHELDS[prefix];
+  const allUnits = state.units[prefix] || [];
+  const searchEl = document.getElementById(prefix + "-unit-search");
+  const q = (searchEl ? searchEl.value : "").trim().toLowerCase();
+  const list = allUnits.filter((rec) => {
     if (!q) return true;
     const r = rec.report || {};
     const hay = [rec.unit_alias, rec.submitted_date, r.meta?.kit_version, r.check?.firmware, r.check?.chip_sku, r.check?.result, r.dsp?.generation].join(" ").toLowerCase();
     return hay.includes(q);
   });
 
-  if (!state.thorUnits.length) {
-    document.getElementById("thor-units").innerHTML = `<div class="empty-state"><h3>No AYN Thor units published yet</h3><p>Run Check, Self-test, Ask the DSP, or Check QNN in Thor NPU Kit and opt in on the Contribute tab to add the first unit.</p></div>`;
+  const hostEl = document.getElementById(prefix + "-units");
+  if (!allUnits.length) {
+    hostEl.innerHTML = `<div class="empty-state"><h3>No ${esc(cfg.label)} units published yet</h3><p>Run Check, Self-test, Ask the DSP, or Check QNN in Thor NPU Kit and opt in on the Contribute tab to add the first unit.</p></div>`;
     return;
   }
   if (!list.length) {
-    document.getElementById("thor-units").innerHTML = `<p class="muted" style="margin:6px 0;">No units match "${esc(q)}".</p>`;
+    hostEl.innerHTML = `<p class="muted" style="margin:6px 0;">No units match "${esc(q)}".</p>`;
     return;
   }
 
@@ -1189,10 +1276,10 @@ function renderThorUnits() {
     const dsp = r.dsp || {};
     const qnn = r.qnn_upscalers || {};
     const key = `${rec.unit_alias}::${chk.firmware || idx}`;
-    const isOpen = state.openUnit === key;
+    const isOpen = state.openUnit[prefix] === key;
 
     const chkPill = chk.result ? pill(chk.result, chk.result === "running" || chk.result === "eligible" ? "good" : "warn") : `<span class="zero">\u2014</span>`;
-    const tenPill = ten.status ? pill(ten.status, ten.status === "exact" ? "good" : (ten.status === "fault" ? "bad" : "")) : `<span class="zero">\u2014</span>`;
+    const tenPill = ten.status ? pill(ten.status, ten.status === "exact" || ten.status === "exact_all" ? "good" : (ten.status === "fault" ? "bad" : "")) : `<span class="zero">\u2014</span>`;
     const qnnCell = qnn.of ? pill(`${qnn.ok}/${qnn.of}`, qnn.ok === qnn.of ? "good" : (qnn.ok > 0 ? "warn" : "bad")) : `<span class="zero">\u2014</span>`;
 
     return `<tr>`
@@ -1208,22 +1295,22 @@ function renderThorUnits() {
       + (isOpen ? `<tr class="unit-detail-row"><td colspan="8">${renderUnitDrawer(rec)}</td></tr>` : "");
   }).join("");
 
-  document.getElementById("thor-units").innerHTML =
+  hostEl.innerHTML =
     `<table><thead><tr>`
     + `<th>Unit</th><th>Firmware &amp; SKU</th><th>Check</th><th class="num">LSFG 2&times;</th><th>HMX</th><th>DSP</th><th>QNN</th><th class="num">Details</th>`
     + `</tr></thead><tbody>${rows}</tbody></table>`;
 
-  for (const btn of document.querySelectorAll("[data-toggle-unit]")) {
+  for (const btn of hostEl.querySelectorAll("[data-toggle-unit]")) {
     btn.addEventListener("click", () => {
       const k = btn.dataset.toggleUnit;
-      state.openUnit = state.openUnit === k ? null : k;
-      renderThorUnits();
+      state.openUnit[prefix] = state.openUnit[prefix] === k ? null : k;
+      renderHandheldUnits(prefix);
     });
   }
-  for (const btn of document.querySelectorAll("[data-copy-unit]")) {
+  for (const btn of hostEl.querySelectorAll("[data-copy-unit]")) {
     btn.addEventListener("click", async () => {
       const alias = btn.dataset.copyUnit;
-      const found = state.thorUnits.find((u) => u.unit_alias === alias);
+      const found = allUnits.find((u) => u.unit_alias === alias);
       if (!found) return;
       try {
         await navigator.clipboard.writeText(JSON.stringify(found, null, 2));
@@ -1236,32 +1323,35 @@ function renderThorUnits() {
   }
 }
 
-async function load() {
-  const [sumRes, thorRes, otherRes] = await Promise.all([
-    fetch("./data/summary.json"),
-    fetch("./data/thor-reports.jsonl").catch(() => null),
-    fetch("./data/other-devices.jsonl").catch(() => null)
-  ]);
-  const s = await sumRes.json();
-  state.summary = s;
-  state.thorUnits = (thorRes && thorRes.ok) ? parseJsonl(await thorRes.text()) : [];
-  state.otherUnits = (otherRes && otherRes.ok) ? parseJsonl(await otherRes.text()) : [];
+function renderHandheldSection(prefix) {
+  const cfg = HANDHELDS[prefix];
+  const t = state.summary[cfg.summaryKey] || {
+    distinct_units: 0, total_records: 0, by_check_result: {}, by_firmware: {}, by_chip_sku: {},
+    by_subset_parts: {}, by_selinux: {}, by_bootloader_state: {}, vector_status: {},
+    lsfg: { runs_with_dll: 0, runs_without_dll: 0, psnr_median_db: null, motion_checksums: {}, timings: {} },
+    tensor: { runs: 0, status_counts: {}, by_width: {} },
+    dsp: { runs: 0, by_generation: {}, by_hvx_128b: {}, by_vtcm_mb: {}, unsigned_pd_yes: 0 },
+    qnn_upscalers: { runs: 0, all_exact: 0, partial: 0, none_exact: 0, by_network: {} }
+  };
+  const units = state.units[prefix] || [];
+  const emptyEl = document.getElementById(prefix + "-empty");
+  const contentEl = document.getElementById(prefix + "-content");
 
-  const t = s.thor, o = s.other_devices;
-  document.getElementById("cnt-thor").textContent = t.distinct_units;
-  document.getElementById("cnt-other").textContent = o.distinct_units;
+  if (!t.total_records) {
+    contentEl.classList.add("hidden");
+    const extraNote = prefix === "portal"
+      ? "Odin2 Portal support landed in Thor NPU Kit v0.10.0 after community confirmation on firmware <span class=\"mono\">Odin2Portal_V1.0.0.338_20260319</span> (same <span class=\"mono\">QCS_KALAMAP-3-AC</span> / <span class=\"mono\">subset_parts=8000</span> silicon as AYN Thor). "
+      : "";
+    emptyEl.innerHTML = `<div class="card"><div class="empty-state">`
+      + `<h3>No ${esc(cfg.label)} reports published yet</h3>`
+      + `<p>${extraNote}Install Thor NPU Kit, run Check, Self-test, Ask the DSP, or Check QNN, and opt in on the <strong>Contribute</strong> tab to add the first ${esc(cfg.label)} unit.</p>`
+      + `<a class="btn btn-primary" href="https://github.com/daniel-h-0/thor-npu-kit/releases/latest" target="_blank" rel="noopener">Download Thor NPU Kit</a>`
+      + `</div></div>`;
+    return;
+  }
 
-  document.getElementById("meta-line").innerHTML =
-    `<div class="meta-info">`
-    + `<span>Updated <strong>${esc(s.generated_date)}</strong></span><span class="meta-sep">&middot;</span>`
-    + `<span>Schema <strong>v${esc(s.schema_version)}</strong></span><span class="meta-sep">&middot;</span>`
-    + `<span>License <strong>${esc(s.license)}</strong></span>`
-    + `</div>`
-    + `<div class="dl-chips">`
-    + `<a class="dl-chip" href="./data/thor-reports.jsonl">&darr; thor-reports.jsonl</a>`
-    + `<a class="dl-chip" href="./data/thor-reports.csv">&darr; thor-reports.csv</a>`
-    + `<a class="dl-chip" href="./data/summary.json">&darr; summary.json</a>`
-    + `</div>`;
+  emptyEl.innerHTML = "";
+  contentEl.classList.remove("hidden");
 
   // KPI cards
   const vecExact = Number(t.vector_status?.exact_all || 0);
@@ -1269,13 +1359,13 @@ async function load() {
   const vecPct = vecTotal ? Math.round((vecExact / vecTotal) * 100) + "%" : "\u2014";
   const t2x = t.lsfg.timings?.["2x"] || {};
   const dsp = t.dsp || {};
-  const topGen = Object.keys(dsp.by_generation || {})[0] || (state.thorUnits[0]?.report?.dsp?.generation) || "\u2014";
-  const topHvx = Object.keys(dsp.by_hvx_128b || {})[0] || (state.thorUnits[0]?.report?.dsp?.hvx_128b);
-  const topVtcm = Object.keys(dsp.by_vtcm_mb || {})[0] || (state.thorUnits[0]?.report?.dsp?.vtcm_page_bytes ? `${Math.round(state.thorUnits[0].report.dsp.vtcm_page_bytes / 1048576)} MiB` : null);
+  const topGen = Object.keys(dsp.by_generation || {})[0] || (units[0]?.report?.dsp?.generation) || "\u2014";
+  const topHvx = Object.keys(dsp.by_hvx_128b || {})[0] || (units[0]?.report?.dsp?.hvx_128b);
+  const topVtcm = Object.keys(dsp.by_vtcm_mb || {})[0] || (units[0]?.report?.dsp?.vtcm_page_bytes ? `${Math.round(units[0].report.dsp.vtcm_page_bytes / 1048576)} MiB` : null);
   const dspSub = (topHvx && topVtcm) ? `${topHvx}\u00d7 128B HVX \u00b7 ${topVtcm} VTCM` : `${dsp.runs || 0} DSP queries`;
 
-  document.getElementById("thor-stats").innerHTML =
-    kpiCard("Distinct AYN Thor Units", t.distinct_units, `${t.total_records} firmware record${t.total_records === 1 ? "" : "s"}`)
+  document.getElementById(prefix + "-stats").innerHTML =
+    kpiCard(`Distinct ${cfg.label} Units`, t.distinct_units, `${t.total_records} firmware record${t.total_records === 1 ? "" : "s"}`)
     + kpiCard("HVX Vector Unit", vecPct, vecTotal ? `${vecExact}/${vecTotal} exact across all speeds` : "No self-tests yet", "k-good")
     + kpiCard("LSFG 2\u00d7 Median (1080p)", t2x.median_ms != null ? fmtNum(t2x.median_ms, 2) + " ms" : "\u2014",
         t2x.n ? `of 16.7 ms \u00b7 ${fmtNum(t.lsfg.psnr_median_db, 1)} dB PSNR` : "No LSFG runs yet", "k-cyan")
@@ -1284,7 +1374,7 @@ async function load() {
     + kpiCard("Hexagon Compute DSP", topGen, dspSub, "k-purple");
 
   // Compatibility & Hardware Profile
-  document.getElementById("thor-compat-pills").innerHTML =
+  document.getElementById(prefix + "-compat-pills").innerHTML =
     pill(`Units: ${t.distinct_units}`, "cyan")
     + pill(`Records: ${t.total_records}`);
 
@@ -1297,14 +1387,14 @@ async function load() {
   for (const [k, v] of Object.entries(t.by_chip_sku || {})) skuAndSubset[k] = v;
   for (const [k, v] of Object.entries(t.by_subset_parts || {})) skuAndSubset[`subset_parts=${k}`] = v;
 
-  document.getElementById("thor-compat").innerHTML =
+  document.getElementById(prefix + "-compat").innerHTML =
     breakdownCard("Check Result", t.by_check_result, "", t.total_records)
     + breakdownCard("Firmware Builds", t.by_firmware, "cyan", t.total_records)
     + breakdownCard("Chip SKU & Subset Flags", skuAndSubset, "purple", t.total_records)
     + breakdownCard("Runtime Posture", posture, "good", t.total_records);
 
   // LSFG 1080p Frame Generation
-  document.getElementById("thor-lsfg-pills").innerHTML =
+  document.getElementById(prefix + "-lsfg-pills").innerHTML =
     pill(`With DLL: ${t.lsfg.runs_with_dll}`, t.lsfg.runs_with_dll ? "good" : "")
     + pill(`Without DLL: ${t.lsfg.runs_without_dll}`)
     + pill(`Median PSNR: ${t.lsfg.psnr_median_db != null ? fmtNum(t.lsfg.psnr_median_db, 1) + " dB" : "\u2014"}`, t.lsfg.psnr_median_db ? "cyan" : "");
@@ -1338,16 +1428,16 @@ async function load() {
     pill(`${crc} \u00b7 ${cnt} run${cnt === 1 ? "" : "s"}`, "cyan")
   ).join(" ") || `<span class="muted">None recorded yet</span>`;
 
-  document.getElementById("thor-lsfg").innerHTML =
+  document.getElementById(prefix + "-lsfg").innerHTML =
     `<table><thead><tr>`
     + `<th>Mode</th><th class="num">Samples</th><th>Median NPU Time vs. 120 Hz Budget</th><th class="num">Min &ndash; Max</th><th class="num">Budget</th><th class="num">Within Budget</th>`
     + `</tr></thead><tbody>${lRows}</tbody></table>`
     + `<div class="checksum-bar"><strong>Motion Checksums (CRC-32):</strong> ${crcChips}</div>`;
 
   // HMX Tensor Unit
-  document.getElementById("thor-tensor-pills").innerHTML =
+  document.getElementById(prefix + "-tensor-pills").innerHTML =
     pill(`Runs: ${t.tensor.runs}`)
-    + Object.entries(t.tensor.status_counts || {}).map(([k, v]) => pill(`${k}: ${v}`, k === "exact" ? "good" : (k === "fault" ? "bad" : "warn"))).join("");
+    + Object.entries(t.tensor.status_counts || {}).map(([k, v]) => pill(`${k}: ${v}`, k === "exact" || k === "exact_all" ? "good" : (k === "fault" ? "bad" : "warn"))).join("");
 
   const wRows = ["8", "16", "24", "32"].map((ch) => {
     const w = t.tensor.by_width[ch] || {};
@@ -1373,30 +1463,69 @@ async function load() {
       + `</tr>`;
   }).join("");
 
-  document.getElementById("thor-tensor").innerHTML =
+  document.getElementById(prefix + "-tensor").innerHTML =
     `<table><thead><tr>`
     + `<th>Width</th><th>Status</th><th class="num">Exact</th><th class="num">Faulted</th><th class="num">Varied</th><th>Channel % 8 Lane Slots (0&ndash;7)</th>`
     + `</tr></thead><tbody>${wRows}</tbody></table>`;
 
-  // QNN & Units
-  renderQnnTable();
-  renderThorUnits();
+  renderQnnTable(prefix);
+  renderHandheldUnits(prefix);
+}
+
+function renderMetaBar() {
+  const s = state.summary;
+  if (!s) return;
+  const active = HANDHELDS[state.activeTab] || HANDHELDS.thor;
+  document.getElementById("meta-line").innerHTML =
+    `<div class="meta-info">`
+    + `<span>Updated <strong>${esc(s.generated_date)}</strong></span><span class="meta-sep">&middot;</span>`
+    + `<span>Schema <strong>v${esc(s.schema_version)}</strong></span><span class="meta-sep">&middot;</span>`
+    + `<span>License <strong>${esc(s.license)}</strong></span>`
+    + `</div>`
+    + `<div class="dl-chips">`
+    + `<a class="dl-chip" href="./data/${esc(active.jsonl)}">&darr; ${esc(active.jsonl)}</a>`
+    + `<a class="dl-chip" href="./data/${esc(active.csv)}">&darr; ${esc(active.csv)}</a>`
+    + `<a class="dl-chip" href="./data/summary.json">&darr; summary.json</a>`
+    + `</div>`;
+}
+
+async function load() {
+  const [sumRes, thorRes, portalRes, otherRes] = await Promise.all([
+    fetch("./data/summary.json"),
+    fetch("./data/thor-reports.jsonl").catch(() => null),
+    fetch("./data/odin2-portal-reports.jsonl").catch(() => null),
+    fetch("./data/other-devices.jsonl").catch(() => null)
+  ]);
+  const s = await sumRes.json();
+  state.summary = s;
+  state.units.thor = (thorRes && thorRes.ok) ? parseJsonl(await thorRes.text()) : [];
+  state.units.portal = (portalRes && portalRes.ok) ? parseJsonl(await portalRes.text()) : [];
+  state.units.other = (otherRes && otherRes.ok) ? parseJsonl(await otherRes.text()) : [];
+
+  const t = s.thor, p = s.odin2_portal || { distinct_units: 0, total_records: 0 }, o = s.other_devices;
+  document.getElementById("cnt-thor").textContent = t.distinct_units;
+  document.getElementById("cnt-portal").textContent = p.distinct_units;
+  document.getElementById("cnt-other").textContent = o.distinct_units;
+
+  renderMetaBar();
+  renderHandheldSection("thor");
+  renderHandheldSection("portal");
 
   // Other Android Devices
   document.getElementById("other-stats").innerHTML =
-    kpiCard("Distinct Non-Thor Devices", o.distinct_units, "Rootless arm64 Android 12+")
+    kpiCard("Distinct Other Devices", o.distinct_units, "Rootless arm64 Android 12+")
     + kpiCard("Total Reports", o.total_records, "Device + FastRPC DSP facts", "k-cyan")
     + kpiCard("Unsigned PD Supported", o.unsigned_pd_yes, "FastRPC attribute 1 == 1", "k-good");
 
   if (!o.total_records) {
     document.getElementById("other-body").innerHTML =
       `<div class="empty-state">`
-      + `<h3>No non-Thor Android reports yet</h3>`
+      + `<h3>No other Android reports yet</h3>`
       + `<p>Any arm64 Android 12+ phone or handheld can contribute rootless FastRPC &amp; Hexagon DSP capability facts without root access. Open Thor NPU Kit &rarr; <strong>This device</strong> &rarr; <strong>Ask the DSP</strong>, then opt in on the <strong>Contribute</strong> tab.</p>`
       + `<a class="btn btn-primary" href="https://github.com/daniel-h-0/thor-npu-kit/releases/latest" target="_blank" rel="noopener">Download Thor NPU Kit</a>`
       + `</div>`;
   } else {
-    const oRows = state.otherUnits.map((rec) => {
+    const oRows = state.units.other.map((rec) => {
       const r = rec.report || {};
       const d = r.device || {};
       const dspO = r.dsp || {};
@@ -1419,16 +1548,19 @@ async function load() {
   }
 }
 
-document.getElementById("unit-search").addEventListener("input", renderThorUnits);
-for (const name of ["thor", "other", "privacy"]) {
+document.getElementById("thor-unit-search").addEventListener("input", () => renderHandheldUnits("thor"));
+document.getElementById("portal-unit-search").addEventListener("input", () => renderHandheldUnits("portal"));
+for (const name of ["thor", "portal", "other", "privacy"]) {
   document.getElementById("tab-" + name).addEventListener("click", () => {
-    for (const n of ["thor", "other", "privacy"]) {
+    state.activeTab = name;
+    for (const n of ["thor", "portal", "other", "privacy"]) {
       const btn = document.getElementById("tab-" + n);
       const active = n === name;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
       document.getElementById("view-" + n).classList.toggle("hidden", !active);
     }
+    renderMetaBar();
   });
 }
 load().catch((e) => {
@@ -1447,6 +1579,7 @@ def publish(export_data: dict[str, Any], out_dir: Path, include_pending: bool = 
         raise ValueError("export payload missing 'records' list")
 
     thor: list[dict[str, Any]] = []
+    portal: list[dict[str, Any]] = []
     other: list[dict[str, Any]] = []
     rejected_invalid: list[str] = []
 
@@ -1457,12 +1590,19 @@ def publish(export_data: dict[str, Any], out_dir: Path, include_pending: bool = 
             continue
         if clean is None:
             continue
-        if clean["report"]["meta"]["device_class"] == "thor":
+        dc = clean["report"]["meta"]["device_class"]
+        if dc == "thor":
             thor.append(clean)
+        elif dc == "odin2_portal":
+            portal.append(clean)
         else:
             other.append(clean)
 
-    thor.sort(key=lambda r: (r["unit_alias"], r["report"].get("check", {}).get("firmware", "") if r["report"].get("check") else "", r["submitted_date"]))
+    def _handheld_sort_key(r: dict[str, Any]) -> tuple[str, str, str]:
+        return (r["unit_alias"], r["report"].get("check", {}).get("firmware", "") if r["report"].get("check") else "", r["submitted_date"])
+
+    thor.sort(key=_handheld_sort_key)
+    portal.sort(key=_handheld_sort_key)
     other.sort(key=lambda r: (r["unit_alias"], r["submitted_date"]))
 
     data_dir = out_dir / "data"
@@ -1474,13 +1614,16 @@ def publish(export_data: dict[str, Any], out_dir: Path, include_pending: bool = 
         "".join(json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n" for r in thor),
         encoding="utf-8",
     )
+    (data_dir / "odin2-portal-reports.jsonl").write_text(
+        "".join(json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n" for r in portal),
+        encoding="utf-8",
+    )
     (data_dir / "other-devices.jsonl").write_text(
         "".join(json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n" for r in other),
         encoding="utf-8",
     )
 
-    thor_rows = [_thor_csv_row(r) for r in thor]
-    thor_fields = list(thor_rows[0].keys()) if thor_rows else [
+    handheld_fields = [
         "unit_alias", "submitted_date", "updated_date", "kit_version", "firmware", "kernel",
         "selinux", "bootloader", "chip_sku", "nsp", "subset_parts", "cdsp_state", "module_crc_fit",
         "check_result", "switch_on_status", "vector_status", "lsfg_status", "lsfg_2x_ms",
@@ -1488,10 +1631,13 @@ def publish(export_data: dict[str, Any], out_dir: Path, include_pending: bool = 
         "tensor_8_status", "tensor_16_status", "tensor_24_status", "tensor_32_status",
         "tensor_32_mod8_mask", "dsp_generation", "dsp_hvx_128b", "dsp_vtcm_bytes", "qnn_ok", "qnn_of",
     ] + [f"qnn_{nid}_{sfx}" for nid in NET_IDS for sfx in ("status", "ms")]
-    with (data_dir / "thor-reports.csv").open("w", encoding="utf-8", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=thor_fields)
-        w.writeheader()
-        w.writerows(thor_rows)
+
+    for fname, recs in (("thor-reports.csv", thor), ("odin2-portal-reports.csv", portal)):
+        rows = [_thor_csv_row(r) for r in recs]
+        with (data_dir / fname).open("w", encoding="utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=handheld_fields)
+            w.writeheader()
+            w.writerows(rows)
 
     other_rows = [_other_csv_row(r) for r in other]
     other_fields = [
@@ -1506,16 +1652,24 @@ def publish(export_data: dict[str, Any], out_dir: Path, include_pending: bool = 
         w.writerows(other_rows)
 
     day = generated_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    summary = build_summary(thor, other, day)
+    summary = build_summary(thor, other, day, portal_records=portal)
     (data_dir / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     (site_dir / "index.html").write_text(DASHBOARD_HTML, encoding="utf-8")
     # Mirror data/ under site/data/ so GitHub Pages deployed from site/ works cleanly with relative ./data/ URLs.
     site_data = site_dir / "data"
     site_data.mkdir(parents=True, exist_ok=True)
-    for fname in ("thor-reports.jsonl", "thor-reports.csv", "other-devices.jsonl", "other-devices.csv", "summary.json"):
+    for fname in (
+        "thor-reports.jsonl",
+        "thor-reports.csv",
+        "odin2-portal-reports.jsonl",
+        "odin2-portal-reports.csv",
+        "other-devices.jsonl",
+        "other-devices.csv",
+        "summary.json",
+    ):
         (site_data / fname).write_bytes((data_dir / fname).read_bytes())
 
-    return {"thor": len(thor), "other": len(other), "invalid": rejected_invalid, "summary": summary}
+    return {"thor": len(thor), "odin2_portal": len(portal), "other": len(other), "invalid": rejected_invalid, "summary": summary}
 
 
 def main(argv: list[str]) -> int:
@@ -1528,7 +1682,10 @@ def main(argv: list[str]) -> int:
 
     data = json.loads(args.export_json.read_text(encoding="utf-8"))
     res = publish(data, args.out, include_pending=args.include_pending)
-    print(f"Published: {res['thor']} Thor record(s), {res['other']} non-Thor record(s), {len(res['invalid'])} invalid skipped.")
+    print(
+        f"Published: {res['thor']} Thor record(s), {res['odin2_portal']} Odin2 Portal record(s), "
+        f"{res['other']} other record(s), {len(res['invalid'])} invalid skipped."
+    )
     for msg in res["invalid"]:
         print("  INVALID:", msg, file=sys.stderr)
     return 1 if (args.strict and res["invalid"]) else 0

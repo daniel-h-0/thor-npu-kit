@@ -495,7 +495,7 @@ final class Report {
             "layer " + I + ": channel " + I + ", column " + I + " and row " + I + " of every 8x8 block: " + L + " times");
     private static final Pattern AFFECTED = Pattern.compile(I + " of " + I + " places are affected");
     private static final Pattern TEST_HEADER = Pattern.compile("^Thor NPU test (\\d{1,3})\\b");
-    private static final Pattern TEST_DEVICE_LINE = Pattern.compile("^AYN Thor,\\s*([^,]+),\\s*chip\\b");
+    private static final Pattern TEST_DEVICE_LINE = Pattern.compile("^(?:AYN Thor|Odin2 Portal),\\s*([^,]+),\\s*chip\\b");
     private static final Pattern NPU_ANSWERS = Pattern.compile("the NPU answers: " + I + " vector units, " + I + " MB of fast memory");
     private static final Pattern SYS_QNN = Pattern.compile("with the system's own QNN, interface (\\d+\\.\\d+\\.\\d+),\\s*([A-Za-z0-9._-]+)");
     private static final Pattern BIT_PATTERN = Pattern.compile("every wrong value: bits ([0-7]) and ([0-7]) are both switched (off|on)");

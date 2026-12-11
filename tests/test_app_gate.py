@@ -47,16 +47,18 @@ for c in pidof rm mktemp cp chmod setsid head; do eval "$c() {{ echo $c >> calle
             return r, sorted(p.name for p in Path(d).iterdir())
 
     def test_demo_does_nothing_off_the_thor(self):
-        for maker, model in [("samsung", "SM-S911B"), ("AYN", "AYN Odin2"), ("", ""), ("ayn", "AYN Thor")]:
+        for maker, model in [("samsung", "SM-S911B"), ("AYN", "AYN Odin2"), ("AYN", "Odin 2 Portal"), ("", ""), ("ayn", "AYN Thor"), ("ayn", "Odin2 Portal")]:
             with self.subTest(maker=maker, model=model):
                 r, left = self.run_demo(maker, model)
-                self.assertEqual((r.returncode, r.stdout), (1, "demo.sh: not an AYN Thor: nothing was done\n"), r)
+                self.assertEqual((r.returncode, r.stdout), (1, "demo.sh: not an AYN Thor or Odin2 Portal: nothing was done\n"), r)
                 self.assertEqual(left, [], "something ran before the identity check")
 
     def test_demo_passes_the_identity_on_a_thor(self):
-        # the control: on a Thor it goes on to its own first stop
-        r, _ = self.run_demo("AYN", "AYN Thor")
-        self.assertEqual((r.returncode, r.stdout), (1, "demo.sh: no folder\n"), r)
+        # the control: on supported AYN handhelds it goes on to its own first stop
+        for model in ("AYN Thor", "Odin2 Portal"):
+            with self.subTest(model=model):
+                r, _ = self.run_demo("AYN", model)
+                self.assertEqual((r.returncode, r.stdout), (1, "demo.sh: no folder\n"), r)
 
 
 class Versions(unittest.TestCase):
@@ -79,11 +81,14 @@ class AppGate(unittest.TestCase):
 
     def test_one_identity_for_scripts_and_app(self):
         sh = (R / "scripts" / "identity.sh").read_text(encoding="utf-8")
-        maker, model = re.search(r'is_thor\(\) \{ \[ "\$1" = (\S+) \] && \[ "\$2" = "([^"]+)" \]; \}', sh).groups()
+        maker, model_thor, model_portal = re.search(
+            r'is_thor\(\) \{ \[ "\$1" = (\S+) \] && \{ \[ "\$2" = "([^"]+)" \] \|\| \[ "\$2" = "([^"]+)" \]; \}; \}', sh
+        ).groups()
         java = (APP / "Device.java").read_text(encoding="utf-8")
         self.assertIn(f'MAKER = "{maker}"', java)
-        self.assertIn(f'MODEL = "{model}"', java)
-        self.assertIn("return MAKER.equals(maker) && MODEL.equals(model);", java)
+        self.assertIn(f'MODEL = "{model_thor}"', java)
+        self.assertIn(f'ODIN2_PORTAL = "{model_portal}"', java)
+        self.assertIn("return MAKER.equals(maker) && (MODEL.equals(model) || ODIN2_PORTAL.equals(model));", java)
         self.assertIn("return Device.isThor(Build.MANUFACTURER, Build.MODEL);", body(self.root, "static boolean onThor()"))
 
     def test_the_root_service_is_gated_in_one_place(self):

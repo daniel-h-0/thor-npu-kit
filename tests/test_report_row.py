@@ -64,10 +64,15 @@ class ReportRow(unittest.TestCase):
         other = modern.replace("RESULT: offline", "RESULT: not-thor").replace(
             "ANSWER: this Thor's NPU is switched on already.", "ANSWER: this is not an AYN Thor (samsung, SM-S911B): the kit changes nothing here.")
         self.assertIn("| not-thor: samsung, SM-S911B |", report_row.row(other))
-        # since 0.6.1 the check's whole answer off a Thor is one line, and that line is a row of its own
+        # since 0.6.1 the check's whole answer off supported models is one line, and that line is a row of its own (both legacy and 0.10.0+ wording)
         line = "RESULT: not-thor: this is not an AYN Thor (AYN, AYN Odin2): nothing was written or changed"
         self.assertTrue(report_row.row("\n" + line + "\n\n").endswith("| not-thor: AYN, AYN Odin2 |"), report_row.row(line))
+        line_new = "RESULT: not-thor: this is not an AYN Thor or Odin2 Portal (AYN, Odin2 Mini): nothing was written or changed"
+        self.assertTrue(report_row.row(line_new).endswith("| not-thor: AYN, Odin2 Mini |"), report_row.row(line_new))
         self.assertTrue(report_row.row(line.replace("AYN, AYN Odin2", ", ")).endswith("| not-thor: unnamed device |"))
+        portal = FACTORY_BOOT_CHECK_1.replace("AYN Thor (AYN)", "Odin2 Portal (AYN)").replace(
+            "Thor_V1.0.0.377_20260206_165408_user", "Odin2Portal_V1.0.0.338_20260319")
+        self.assertIn("| Odin2Portal 1.0.0.338 (2026-03-19) |", report_row.row(portal))
         with self.assertRaises(ValueError):
             report_row.row(line + "\nmore")
         self.assertNotIn("[", report_row.clean("![img](https://example.org/)"))

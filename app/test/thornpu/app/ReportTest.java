@@ -169,6 +169,17 @@ public final class ReportTest {
         Report.Test timingFailure = Report.test("2. Frame generation\n  3x timing: request failed\nANSWER\n  Frame generation: incomplete\n");
         check(!timingFailure.frameWorks() && timingFailure.frameNotes.size() == 1, "failed timing retained");
 
+        // Odin2 Portal self-test header line extracts firmware cleanly (matching georgepauna's v0.9.0 community report)
+        Report.Test portalTest = Report.test("Thor NPU test 4 (it takes about a minute; the answer is at the end)\n"
+                + "Odin2 Portal, Odin2Portal_V1.0.0.338_20260319, chip QCS_KALAMAP (id 603)\n"
+                + "1. Vector unit\n  at the highest speed: exact, all 120 answers (187 million values)\n"
+                + "3. Tensor unit\n   8 channels: exact, all 28.3 million values\n"
+                + "  16 channels: exact, all 56.6 million values\n"
+                + "  24 channels: exact, all 84.9 million values\n"
+                + "  32 channels: exact, all 113.2 million values\n");
+        check(portalTest.version == 4 && "Odin2Portal_V1.0.0.338_20260319".equals(portalTest.firmware) && portalTest.allExact(),
+                "Odin2 Portal test header firmware parsed: " + portalTest.firmware);
+
         // the self-test's picture: IEND's checksum (written as 0 up to self-test 3) is put right, nothing else is touched
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();
         crc.update(new byte[] {'I', 'E', 'N', 'D'});

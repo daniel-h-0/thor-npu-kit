@@ -68,8 +68,8 @@ final class ContributeView extends LinearLayout {
         // 2. Privacy, consent & submit card
         LinearLayout privacy = Ui.card(c, "Privacy & public dataset");
         privacy.addView(Ui.text(c,
-                "Nothing is sent automatically. Submitting is completely optional and helps map AYN Thor NPU compatibility and benchmark performance "
-                        + "(non-Thor Android devices are accepted too; public summaries spotlight the AYN Thor dataset).",
+                "Nothing is sent automatically. Submitting is completely optional and helps map AYN Thor and Odin2 Portal NPU compatibility and benchmark performance "
+                        + "(other Android devices are accepted too; public summaries spotlight AYN Thor and Odin2 Portal).",
                 13, Ui.TEXT, false));
         privacy.addView(bullet(c, "Included: ",
                 "Structured device/SoC facts, Check compatibility flags, and whichever benchmark metrics you have run (HVX exactness, LSFG 1080p "
@@ -188,8 +188,8 @@ final class ContributeView extends LinearLayout {
                     current.hasQnn ? "Included (" + current.qnnOk + "/" + current.qnnOf + " exact, 10 upscalers)"
                             : current.qnnStale ? "Skipped (recorded on an older firmware)" : "Optional — run to add upscaler benchmarks");
         } else {
-            readyLead.setText("Non-Thor arm64 devices can contribute rootless chip and FastRPC capability facts. "
-                    + "The public dashboard spotlights AYN Thor data and lists other devices in a secondary table.");
+            readyLead.setText("Other arm64 devices can contribute rootless chip and FastRPC capability facts. "
+                    + "The public dashboard spotlights AYN Thor and Odin2 Portal data and lists other devices in a secondary table.");
             addCheckRow(c, true, "This device · Chip & FastRPC facts", "Included (no custom build fingerprint)");
             addCheckRow(c, current.hasDsp, "This device · Ask the DSP",
                     current.hasDsp ? "Included" : "Optional — tap Ask the DSP on This device first if supported");
@@ -263,7 +263,7 @@ final class ContributeView extends LinearLayout {
                             ? Ui.WARN : Ui.BAD;
             setNote(out.message, col);
         } else if (!current.canSubmit()) {
-            setNote("Run Step 1 (Check) first before submitting results from an AYN Thor.", Ui.WARN);
+            setNote("Run Step 1 (Check) first before submitting full results from this device.", Ui.WARN);
         } else if (!hasEndpoint) {
             setNote("Online submission endpoint is not configured in this build. You can still inspect, copy, or share the anonymized JSON below.", Ui.DIM);
         } else if (upToDate) {

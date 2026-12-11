@@ -28,7 +28,7 @@ final class Root {
     /** The service, looked up once; null if this app cannot reach it (see {@link #why()}), and never looked up off the Thor. */
     static synchronized IBinder service() {
         if (!onThor()) {
-            unreachable = "This is not an AYN Thor: the kit uses no root service here.";
+            unreachable = "This is not an AYN Thor or Odin2 Portal: the kit uses no root service here.";
             return null;
         }
         if (service != null && service.isBinderAlive()) {
@@ -38,11 +38,11 @@ final class Root {
         try {
             service = (IBinder) Class.forName("android.os.ServiceManager")
                     .getMethod("getService", String.class).invoke(null, "PServerBinder");
-            unreachable = service == null ? "The Thor's root service is not there, or this app may not see it." : null;
+            unreachable = service == null ? "AYN's root service is not there, or this app may not see it." : null;
         } catch (InvocationTargetException e) {
-            unreachable = "Android refused the way to the Thor's root service (" + e.getCause() + ").";
+            unreachable = "Android refused the way to AYN's root service (" + e.getCause() + ").";
         } catch (Throwable t) {
-            unreachable = "Android refused the way to the Thor's root service (" + t + ").";
+            unreachable = "Android refused the way to AYN's root service (" + t + ").";
         }
         return service;
     }
@@ -57,7 +57,7 @@ final class Root {
      */
     static String run(String command) throws RootException {
         if (!onThor()) {
-            throw new RootException("not sent: this is not an AYN Thor, and the kit only reads here");
+            throw new RootException("not sent: this is not an AYN Thor or Odin2 Portal, and the kit only reads here");
         }
         if (command.length() > LIMIT) {
             throw new RootException("not sent: a command for the root service must stay under " + LIMIT + " characters");

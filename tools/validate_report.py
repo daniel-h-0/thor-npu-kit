@@ -166,10 +166,14 @@ def validate_report(report: Any, schema: dict[str, Any] | None = None) -> list[s
     device = report["device"]
     device_class = meta["device_class"]
     is_thor = device["manufacturer"] == "AYN" and device["model"] == "AYN Thor"
+    is_portal = device["manufacturer"] == "AYN" and device["model"] == "Odin2 Portal"
     if device_class == "thor" and not is_thor:
         errors.append("$.meta.device_class: 'thor' requires manufacturer='AYN' and model='AYN Thor'")
-    if device_class == "other" and is_thor:
-        errors.append("$.meta.device_class: AYN Thor must use device_class='thor'")
+    if device_class == "odin2_portal" and not is_portal:
+        errors.append("$.meta.device_class: 'odin2_portal' requires manufacturer='AYN' and model='Odin2 Portal'")
+    if device_class == "other" and (is_thor or is_portal):
+        expected = "thor" if is_thor else "odin2_portal"
+        errors.append(f"$.meta.device_class: {device['model']} must use device_class='{expected}'")
 
     check = report.get("check")
     switch_on = report.get("switch_on")
@@ -179,10 +183,10 @@ def validate_report(report: Any, schema: dict[str, Any] | None = None) -> list[s
 
     if device_class == "other":
         if check is not None or switch_on is not None or selftest is not None or qnn is not None:
-            errors.append("$: non-thor reports may only include device and dsp sections")
+            errors.append("$: other-device reports may only include device and dsp sections")
     else:
         if check is None and dsp is None and selftest is None and qnn is None:
-            errors.append("$: thor report must include at least one check or benchmark section")
+            errors.append(f"$: {device_class} report must include at least one check or benchmark section")
 
     if selftest is not None:
         widths = [w["channels"] for w in selftest["tensor"]["widths"]]
@@ -233,7 +237,7 @@ def firmware_key(report: dict[str, Any]) -> str:
     """Coarse firmware/OS key scoping per-device uniqueness (allows new entries across OTAs)."""
     check = report.get("check")
     if check is not None and check.get("firmware"):
-        return f"thor:{check['firmware']}"
+        return f"{report['meta']['device_class']}:{check['firmware']}"
     dev = report["device"]
     return f"{report['meta']['device_class']}:{dev['manufacturer']}:{dev['model']}:api{dev['sdk_int']}"
 

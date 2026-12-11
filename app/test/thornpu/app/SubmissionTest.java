@@ -136,6 +136,27 @@ public final class SubmissionTest {
         check(!other.compactJson.contains("\"check\":"), "other: no check block");
         check(!other.compactJson.contains("\"selftest\":"), "other: no selftest block");
 
+        // 5b. Odin2 Portal full report: first-class odin2_portal device_class, scoped firmwareKey, and full sections
+        Submission.DeviceFacts portalFacts = new Submission.DeviceFacts(
+                "AYN", "Odin2 Portal", "QTI", "QCS8550", "kalama", "qcom",
+                "13", 33, "QCS_KALAMAP", "603", "2.0",
+                "fastrpc-cdsp there", "adsprpc-smd not there", "listed by the vendor (public.libraries.txt)");
+        String portalCheck = checkEligible
+                .replace("model: AYN Thor (AYN)", "model: Odin2 Portal (AYN)")
+                .replace("Thor_V1.0.0.377_20260206_165408_user", "Odin2Portal_V1.0.0.338_20260319")
+                .replace("5.15.123-android13-8-gafd857749d1f", "5.15.123-android13-8-g94ea6c79c823");
+        String portalTest = testReport
+                .replace("AYN Thor, Thor_V1.0.0.377_20260206_165408_user", "Odin2 Portal, Odin2Portal_V1.0.0.338_20260319");
+        Submission.Bundle portal = Submission.build(meta, portalFacts, portalCheck, onReport, Boolean.TRUE,
+                portalTest, dsp, qnn, "Odin2Portal_V1.0.0.338_20260319");
+        check(portal.thor && "odin2_portal".equals(portal.deviceClass) && portal.canSubmit(), "portal: supported odin2_portal");
+        check(portal.hasCheck && portal.hasSwitchOn && portal.hasSelftest && portal.hasLsfg && portal.hasTensor && portal.hasDsp && portal.hasQnn,
+                "portal: all sections present");
+        check(!portal.selftestStale && !portal.qnnStale, "portal: firmware matches without staleness");
+        check("odin2_portal:Odin2Portal_V1.0.0.338_20260319".equals(portal.firmwareKey), "portal: fwKey=" + portal.firmwareKey);
+        check(portal.compactJson.contains("\"device_class\":\"odin2_portal\""), "portal: device_class json");
+        check(!portal.compactJson.contains("g94ea6c79c823"), "portal: kernel commit hash stripped");
+
         // 6. Privacy poisoning in custom kernel / build strings is sanitized or dropped
         String poisonedCheck = checkEligible
                 .replace("5.15.123-android13-8-gafd857749d1f", "5.15.123-user@myhost")
@@ -165,6 +186,7 @@ public final class SubmissionTest {
             Files.write(Paths.get(emitDir, "thor-full.json"), full.prettyJson.getBytes(StandardCharsets.UTF_8));
             Files.write(Paths.get(emitDir, "thor-check-only.json"), checkOnly.prettyJson.getBytes(StandardCharsets.UTF_8));
             Files.write(Paths.get(emitDir, "thor-no-dll.json"), noDll.prettyJson.getBytes(StandardCharsets.UTF_8));
+            Files.write(Paths.get(emitDir, "odin2-portal-full.json"), portal.prettyJson.getBytes(StandardCharsets.UTF_8));
             Files.write(Paths.get(emitDir, "other-dsp.json"), other.prettyJson.getBytes(StandardCharsets.UTF_8));
         }
 

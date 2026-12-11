@@ -2,6 +2,7 @@
 """Tests for schema/report-v1.schema.json and tools/validate_report.py."""
 import copy
 import json
+import sqlite3
 import sys
 import unittest
 from pathlib import Path
@@ -247,6 +248,23 @@ def sample_other_report():
     }
 
 
+def sample_odin2_portal_report() -> dict:
+    r = sample_thor_report()
+    r["meta"]["device_class"] = "odin2_portal"
+    r["meta"]["kit_version"] = "0.10.0"
+    r["device"]["model"] = "Odin2 Portal"
+    r["check"]["firmware"] = "Odin2Portal_V1.0.0.338_20260319"
+    r["check"]["vendor_build"] = "qti/kalama/kalama:13/TKQ1.231222.001/Odin2Portal0319:user/release-keys"
+    r["selftest"]["tensor"]["status"] = "exact"
+    r["selftest"]["tensor"]["widths"] = [
+        {"channels": 8, "status": "exact", "checked_millions": 28.3},
+        {"channels": 16, "status": "exact", "checked_millions": 56.6},
+        {"channels": 24, "status": "exact", "checked_millions": 84.9},
+        {"channels": 32, "status": "exact", "checked_millions": 113.2},
+    ]
+    return r
+
+
 class ValidateReportTest(unittest.TestCase):
     def test_valid_full_thor_report(self):
         r = sample_thor_report()
@@ -270,6 +288,16 @@ class ValidateReportTest(unittest.TestCase):
         self.assertEqual(vr.validate_report(r), [])
         self.assertEqual(vr.section_mask(r), vr.BIT_DSP)
         self.assertEqual(vr.firmware_key(r), "other:samsung:SM-S911B:api34")
+
+    def test_valid_full_odin2_portal_report(self):
+        r = sample_odin2_portal_report()
+        self.assertEqual(vr.validate_report(r), [])
+        self.assertEqual(vr.firmware_key(r), "odin2_portal:Odin2Portal_V1.0.0.338_20260319")
+        self.assertEqual(
+            vr.section_mask(r),
+            vr.BIT_CHECK | vr.BIT_SWITCH_ON | vr.BIT_SELFTEST_VECTOR | vr.BIT_SELFTEST_FRAME
+            | vr.BIT_SELFTEST_TENSOR | vr.BIT_DSP | vr.BIT_QNN,
+        )
 
     def test_schema_nets_match_shipped_nets(self):
         schema = vr.load_schema()
@@ -309,10 +337,81 @@ class ValidateReportTest(unittest.TestCase):
         r2["meta"]["device_class"] = "other"
         self.assertTrue(vr.validate_report(r2))
 
+        r2b = sample_thor_report()
+        r2b["meta"]["device_class"] = "odin2_portal"
+        self.assertTrue(vr.validate_report(r2b))
+
+        p_bad_class = sample_odin2_portal_report()
+        p_bad_class["meta"]["device_class"] = "thor"
+        self.assertTrue(vr.validate_report(p_bad_class))
+
+        p_bad_other = sample_odin2_portal_report()
+        p_bad_other["meta"]["device_class"] = "other"
+        for k in ("check", "switch_on", "selftest", "qnn_upscalers"):
+            p_bad_other[k] = None
+        self.assertTrue(vr.validate_report(p_bad_other))
+
         r3 = sample_thor_report()
         for k in ("check", "switch_on", "selftest", "dsp", "qnn_upscalers"):
             r3[k] = None
         self.assertTrue(vr.validate_report(r3))
+
+    def test_d1_migration_0002_preserves_units_and_admits_odin2_portal(self):
+        schema_sql = (R / "intake" / "schema.sql").read_text(encoding="utf-8")
+        # Simulate pre-0002 production D1 schema with the older two-value CHECK constraint.
+        old_schema = schema_sql.replace("('thor', 'odin2_portal', 'other')", "('thor', 'other')")
+        migration_sql = (R / "intake" / "migrations" / "0002_odin2_portal.sql").read_text(encoding="utf-8")
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.executescript(old_schema)
+        for i in range(1, 8):
+            h = f"{i:064x}"
+            conn.execute(
+                "INSERT INTO units (dedup_hash, device_class, first_seen_date) VALUES (?, 'thor', '2026-12-09')",
+                (h,),
+            )
+            conn.execute(
+                "INSERT INTO submissions (dedup_hash, firmware_key, device_class, kit_version, section_mask, content_hash, "
+                "report_json, status, submitted_date, updated_date, update_count) "
+                "VALUES (?, 'thor:Thor_V1.0.0.377', 'thor', '0.9.0', 93, ?, '{}', 'approved', '2026-12-09', '2026-12-09', 0)",
+                (h, h),
+            )
+        # Pre-migration rejects odin2_portal.
+        with self.assertRaises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO units (dedup_hash, device_class, first_seen_date) VALUES (?, 'odin2_portal', '2026-12-10')",
+                ("a" * 64,),
+            )
+
+        # Apply migration with foreign_keys = ON.
+        conn.executescript(migration_sql)
+        self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM units").fetchone()[0], 7)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM submissions").fetchone()[0], 7)
+        sub_sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='submissions'").fetchone()[0]
+        self.assertNotIn("units_new", sub_sql)
+
+        # Post-migration accepts odin2_portal and continues AUTOINCREMENT at 8.
+        ph = "b" * 64
+        conn.execute(
+            "INSERT INTO units (dedup_hash, device_class, first_seen_date) VALUES (?, 'odin2_portal', '2026-12-10')",
+            (ph,),
+        )
+        new_seq = conn.execute("SELECT unit_seq FROM units WHERE dedup_hash = ?", (ph,)).fetchone()[0]
+        self.assertEqual(new_seq, 8)
+        conn.execute(
+            "INSERT INTO submissions (dedup_hash, firmware_key, device_class, kit_version, section_mask, content_hash, "
+            "report_json, status, submitted_date, updated_date, update_count) "
+            "VALUES (?, 'odin2_portal:Odin2Portal_V1.0.0.338_20260319', 'odin2_portal', '0.10.0', 93, ?, '{}', 'pending', '2026-12-10', '2026-12-10', 0)",
+            (ph, ph),
+        )
+        # Bogus device_class is still rejected by CHECK constraint.
+        with self.assertRaises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO units (dedup_hash, device_class, first_seen_date) VALUES (?, 'bogus', '2026-12-10')",
+                ("c" * 64,),
+            )
 
     def test_rejects_bool_as_int_and_invalid_bounds(self):
         r = sample_thor_report()

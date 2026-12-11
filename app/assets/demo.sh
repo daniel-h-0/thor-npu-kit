@@ -6,10 +6,10 @@
 # and it must be an installed app's lib/arm64 under /data/app, which no app can write). It waits 15 seconds for the app to connect to demo.sock
 # in this folder, serves that one connection and ends with it. What it prints is appended to demo.log (a file the app made, so it may read it);
 # its last line is "##EXIT <code>".
-# This prints one line and returns at once (the root service reads one line). Off an AYN Thor it does nothing (app\build.ps1 pastes in the
-# scripts' identity check, scripts/identity.sh).
+# This prints one line and returns at once (the root service reads one line). Off a supported AYN handheld it does nothing (app\build.ps1 pastes in
+# the scripts' identity check, scripts/identity.sh).
 @IDENTITY@
-is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || { echo "demo.sh: not an AYN Thor: nothing was done"; exit 1; }
+is_thor "$(prop ro.product.manufacturer)" "$(prop ro.product.model)" || { echo "demo.sh: not an AYN Thor or Odin2 Portal: nothing was done"; exit 1; }
 cd "${0%/*}" || { echo "demo.sh: no folder"; exit 1; }
 case "$1" in '' | *[!0-9]*) echo "demo.sh: no uid"; exit 1 ;; esac
 pidof thor-npu-demo > /dev/null && { echo "busy demo"; exit 1; }

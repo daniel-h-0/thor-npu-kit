@@ -5,14 +5,14 @@
 CREATE TABLE IF NOT EXISTS units (
     unit_seq INTEGER PRIMARY KEY AUTOINCREMENT,
     dedup_hash TEXT NOT NULL UNIQUE,
-    device_class TEXT NOT NULL CHECK (device_class IN ('thor', 'other')),
+    device_class TEXT NOT NULL CHECK (device_class IN ('thor', 'odin2_portal', 'other')),
     first_seen_date TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS submissions (
     dedup_hash TEXT NOT NULL,
     firmware_key TEXT NOT NULL,
-    device_class TEXT NOT NULL CHECK (device_class IN ('thor', 'other')),
+    device_class TEXT NOT NULL CHECK (device_class IN ('thor', 'odin2_portal', 'other')),
     kit_version TEXT NOT NULL,
     section_mask INTEGER NOT NULL,
     content_hash TEXT NOT NULL,

@@ -24,7 +24,7 @@ final class SettingsView extends LinearLayout {
         void openGitHub();
     }
 
-    /** thor: whether this is an AYN Thor; elsewhere the scripts for its menu are not offered. */
+    /** thor: whether this is a supported AYN handheld (AYN Thor or Odin2 Portal); elsewhere the scripts for AYN's menu are not offered. */
     SettingsView(Context c, Actions a, boolean thor) {
         super(c);
         setOrientation(VERTICAL);
@@ -52,7 +52,7 @@ final class SettingsView extends LinearLayout {
         LinearLayout scripts = Ui.card(c, "Without the app");
         saveNote = Ui.text(c, "", 13, Ui.DIM, false);
         if (thor) {
-            scripts.addView(Ui.text(c, "The same three scripts run from Thor settings > Run script as Root. Their answers are written beside them.",
+            scripts.addView(Ui.text(c, "The same three scripts run from AYN settings > Run script as Root. Their answers are written beside them.",
                     13, Ui.DIM, false));
             LinearLayout row = Ui.row(c);
             row.setPadding(0, Ui.dp(c, 8), 0, 0);
@@ -60,7 +60,7 @@ final class SettingsView extends LinearLayout {
             row.addView(saveNote, Ui.weight(1));
             scripts.addView(row);
         } else {
-            scripts.addView(Ui.text(c, "The kit's scripts are for the AYN Thor's own settings menu, so they aren't offered on this device.", 13,
+            scripts.addView(Ui.text(c, "The kit's scripts are for AYN's own settings menu (AYN Thor and Odin2 Portal), so they aren't offered on this device.", 13,
                     Ui.DIM, false));
         }
         main.addView(scripts);
@@ -69,7 +69,7 @@ final class SettingsView extends LinearLayout {
         about.addView(Ui.text(c, "Thor NPU Kit " + BuildInfo.VERSION, 15, Ui.TEXT, true));
         about.addView(Ui.text(c, "Built from " + BuildInfo.COMMIT + ". Requests only Android's internet permission (used solely when you "
                 + "explicitly submit an anonymized report on the Contribute tab); no storage permission, nothing sent in the background, and "
-                + "nothing starts at boot. On a Thor, the scripts run unchanged through the Thor's own root service.", 13, Ui.DIM, false));
+                + "nothing starts at boot. On supported AYN handhelds (AYN Thor and Odin2 Portal), the scripts run unchanged through AYN's own root service.", 13, Ui.DIM, false));
         TextView link = Ui.link(c, GITHUB.replace("https://", ""), v -> a.openGitHub());
         link.setPadding(0, Ui.dp(c, 8), 0, 0);
         about.addView(link);

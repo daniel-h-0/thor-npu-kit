@@ -152,7 +152,7 @@ export function validateReport(report) {
     checkBool(meta.modified_build, "$.meta.modified_build", errors);
     checkBool(meta.qnn_bundled, "$.meta.qnn_bundled", errors);
     checkStr(meta.engine_revision, "$.meta.engine_revision", errors, { min: 7, max: 40, pattern: /^[0-9a-f]{7,40}$/ });
-    checkEnum(meta.device_class, ["thor", "other"], "$.meta.device_class", errors);
+    checkEnum(meta.device_class, ["thor", "odin2_portal", "other"], "$.meta.device_class", errors);
     checkEnum(meta.source, ["app", "script"], "$.meta.source", errors);
   }
 
@@ -221,18 +221,22 @@ export function validateReport(report) {
 
   // Cross-field consistency rules
   const isThor = dev.manufacturer === "AYN" && dev.model === "AYN Thor";
+  const isPortal = dev.manufacturer === "AYN" && dev.model === "Odin2 Portal";
   if (meta.device_class === "thor" && !isThor) {
     errors.push("$.meta.device_class: 'thor' requires AYN / AYN Thor");
   }
-  if (meta.device_class === "other" && isThor) {
-    errors.push("$.meta.device_class: AYN Thor must use 'thor'");
+  if (meta.device_class === "odin2_portal" && !isPortal) {
+    errors.push("$.meta.device_class: 'odin2_portal' requires AYN / Odin2 Portal");
+  }
+  if (meta.device_class === "other" && (isThor || isPortal)) {
+    errors.push(`$.meta.device_class: ${dev.model} must use '${isThor ? "thor" : "odin2_portal"}'`);
   }
   if (meta.device_class === "other") {
     if (report.check != null || report.switch_on != null || report.selftest != null || report.qnn_upscalers != null) {
-      errors.push("$: non-thor reports may only include device and dsp");
+      errors.push("$: other-device reports may only include device and dsp");
     }
   } else if (report.check == null && report.selftest == null && report.dsp == null && report.qnn_upscalers == null) {
-    errors.push("$: thor report must include at least one check or benchmark section");
+    errors.push(`$: ${meta.device_class} report must include at least one check or benchmark section`);
   }
   return errors;
 }
@@ -480,7 +484,7 @@ export function sectionMask(report) {
 }
 
 export function firmwareKey(report) {
-  if (report.check?.firmware) return `thor:${report.check.firmware}`;
+  if (report.check?.firmware) return `${report.meta.device_class}:${report.check.firmware}`;
   const d = report.device;
   return `${report.meta.device_class}:${d.manufacturer}:${d.model}:api${d.sdk_int}`;
 }
