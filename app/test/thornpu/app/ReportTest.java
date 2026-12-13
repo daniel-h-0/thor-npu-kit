@@ -186,8 +186,9 @@ public final class ReportTest {
         Report.Test oddVaried = Report.test(frameHead
                 + "  99999999999 of 24 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs\n"
                 + "  0 of 24 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs\n"
-                + "  9 of 99999 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs\n");
-        check(oddVaried.same < 0 && oddVaried.sameOf < 0 && oddVaried.checksum == null && oddVaried.frameNotes.size() == 3,
+                + "  9 of 99999 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs\n"
+                + "  10000000005 of 24 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs\n");
+        check(oddVaried.same < 0 && oddVaried.sameOf < 0 && oddVaried.checksum == null && oddVaried.frameNotes.size() == 4,
                 "odd repeat counts left out, the lines kept as notes");
 
         // Odin2 Portal self-test header line extracts firmware cleanly (matching georgepauna's v0.9.0 community report)

@@ -489,7 +489,7 @@ final class Report {
             "the generated picture: " + D + " dB from the truth \\(the old frame shown again: " + D + " dB; more is better\\): (\\S+)");
     private static final Pattern SAME = Pattern.compile("the same answer " + I + " times out of " + I + ", checksum (\\w+)");
     // frame.c when a repeat differs: "D of N repeats gave ANOTHER answer (first, then other)", N repeats after the first run
-    private static final Pattern VARIED = Pattern.compile(I + " of " + I + " repeats gave ANOTHER answer \\((\\w+), then (\\w+)\\)");
+    private static final Pattern VARIED = Pattern.compile("^\\s*" + I + " of " + I + " repeats gave ANOTHER answer \\((\\w+), then (\\w+)\\)");
     private static final Pattern EXACT = Pattern.compile("^\\s*" + I + " channels: exact, all " + D + " million values");
     private static final Pattern WRONG = Pattern.compile("^\\s*" + I + " channels: " + L + " of " + D + " million values WRONG \\(1 in " + L + "\\)");
     private static final Pattern OTHER = Pattern.compile("^\\s*" + I + " channels: (.+)$");
