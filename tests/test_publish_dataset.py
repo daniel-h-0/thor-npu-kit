@@ -73,6 +73,7 @@ class PublishDatasetTest(unittest.TestCase):
             self.assertEqual(summary["odin2_portal"]["tensor"]["status_counts"], {"exact": 1})
             self.assertEqual(summary["thor"]["lsfg"]["timings"]["2x"]["median_ms"], 11.3)
             self.assertEqual(summary["thor"]["lsfg"]["motion_checksums"], {"d4dfc9c6": 2})
+            self.assertNotIn("motion_varied", summary["thor"]["lsfg"])   # absent while no motion varied
             self.assertEqual(summary["thor"]["tensor"]["by_width"]["32"]["mod8_slot_counts"][2], 2)
             self.assertEqual(summary["thor"]["tensor"]["by_width"]["32"]["mod8_slot_counts"][4], 2)
             self.assertEqual(summary["thor"]["dsp"]["runs"], 2)
@@ -103,6 +104,36 @@ class PublishDatasetTest(unittest.TestCase):
             self.assertTrue((out / "site" / "data" / "summary.json").is_file())
             self.assertTrue((out / "site" / "data" / "odin2-portal-reports.jsonl").is_file())
             self.assertTrue((out / "site" / "data" / "odin2-portal-reports.csv").is_file())
+
+    def test_motion_checksum_counts_only_clean_runs(self):
+        def thor(same, total, checksum):
+            r = sample_thor_report()
+            fr = r["selftest"]["frame"]
+            fr["repeats_same"], fr["repeats_total"], fr["motion_checksum"] = same, total, checksum
+            return r
+
+        rows = [
+            ("thor-0001", thor(25, 25, "d4dfc9c6")),      # every repeat the same: counted
+            ("thor-0002", thor(20, 25, "d4dfc9c6")),      # varied: never counted, counted apart
+            ("thor-0003", thor(1, 25, "0badf00d")),       # varied, another first answer
+            ("thor-0004", thor(None, None, "aaaaaaaa")),  # legacy row without repeat counts: counted as before
+            ("thor-0005", thor(None, None, None)),        # legacy row from motion that varied (up to 0.10.0): nothing
+        ]
+        export = {"schema_version": 1, "records": [
+            {"unit_alias": a, "status": "approved", "submitted_date": "2026-12-13", "updated_date": "2026-12-13", "report": r}
+            for a, r in rows]}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            res = pd.publish(export, out, generated_date="2026-12-13")
+            self.assertEqual((res["thor"], len(res["invalid"])), (5, 0))
+            lsfg = json.loads((out / "data" / "summary.json").read_text(encoding="utf-8"))["thor"]["lsfg"]
+            self.assertEqual(lsfg["motion_checksums"], {"d4dfc9c6": 1, "aaaaaaaa": 1})
+            self.assertEqual(lsfg["motion_varied"], 2)
+            self.assertEqual(lsfg["runs_with_dll"], 5)
+            # the records keep what each report sent (the dashboard's unit drawer shows the checksum beside its repeats)
+            with (out / "data" / "thor-reports.csv").open(encoding="utf-8") as fh:
+                self.assertEqual([r["lsfg_checksum"] for r in csv.DictReader(fh)], ["d4dfc9c6", "d4dfc9c6", "0badf00d", "aaaaaaaa", ""])
+            self.assertIn("varied between repeats", (out / "site" / "index.html").read_text(encoding="utf-8"))
 
     def test_excludes_pending_by_default(self):
         export = {

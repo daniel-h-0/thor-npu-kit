@@ -181,6 +181,7 @@ def _summarize_handheld(records: list[dict[str, Any]]) -> dict[str, Any]:
     lsfg_with_dll = 0
     lsfg_no_dll = 0
     lsfg_checksums: Counter[str] = Counter()
+    lsfg_varied = 0
     lsfg_psnrs: list[float] = []
     lsfg_times: dict[int, list[float]] = defaultdict(list)
     lsfg_fast: Counter[int] = Counter()
@@ -228,7 +229,14 @@ def _summarize_handheld(records: list[dict[str, Any]]) -> dict[str, Any]:
                 lsfg_no_dll += 1
             elif fr["status"] in ("works", "fault", "incomplete"):
                 lsfg_with_dll += 1
-                if fr.get("motion_checksum"):
+                # A checksum counts only for motion that came out the same in every repeat, or from a row without repeat
+                # counts (reports up to 0.10.0 sent none when the motion varied). Motion that varied is counted apart,
+                # without its first run's checksum: it is not a clean run.
+                same, total = fr.get("repeats_same"), fr.get("repeats_total")
+                varied = isinstance(same, int) and isinstance(total, int) and same < total
+                if varied:
+                    lsfg_varied += 1
+                elif fr.get("motion_checksum") and ((same is None and total is None) or (same is not None and same == total)):
                     lsfg_checksums[fr["motion_checksum"]] += 1
                 if fr.get("psnr_db") is not None:
                     lsfg_psnrs.append(float(fr["psnr_db"]))
@@ -329,6 +337,8 @@ def _summarize_handheld(records: list[dict[str, Any]]) -> dict[str, Any]:
             "psnr_median_db": _median(lsfg_psnrs),
             "motion_checksums": dict(lsfg_checksums.most_common()),
             "timings": lsfg_timings_summary,
+            # only when some motion varied (absent means none did, so summaries without it stay byte-identical)
+            **({"motion_varied": lsfg_varied} if lsfg_varied else {}),
         },
         "tensor": {
             "runs": tensor_runs,
@@ -1424,9 +1434,11 @@ function renderHandheldSection(prefix) {
       + `</tr>`;
   }).join("");
 
-  const crcChips = Object.entries(t.lsfg.motion_checksums || {}).map(([crc, cnt]) =>
+  const varied = t.lsfg.motion_varied || 0;
+  const crcChips = (Object.entries(t.lsfg.motion_checksums || {}).map(([crc, cnt]) =>
     pill(`${crc} \u00b7 ${cnt} run${cnt === 1 ? "" : "s"}`, "cyan")
-  ).join(" ") || `<span class="muted">None recorded yet</span>`;
+  ).join(" ") || (varied ? "" : `<span class="muted">None recorded yet</span>`))
+    + (varied ? " " + pill(`varied between repeats \u00b7 ${varied} run${varied === 1 ? "" : "s"}`, "warn") : "");
 
   document.getElementById(prefix + "-lsfg").innerHTML =
     `<table><thead><tr>`
