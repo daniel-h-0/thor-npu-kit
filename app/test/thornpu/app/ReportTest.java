@@ -169,6 +169,27 @@ public final class ReportTest {
         Report.Test timingFailure = Report.test("2. Frame generation\n  3x timing: request failed\nANSWER\n  Frame generation: incomplete\n");
         check(!timingFailure.frameWorks() && timingFailure.frameNotes.size() == 1, "failed timing retained");
 
+        // frame.c's two repeat lines: every run the same, or some repeats differing from the first run
+        String frameHead = "2. Frame generation itself, with your own Lossless.dll\n"
+                + "  the generated picture: 36.6 dB from the truth (the old frame shown again: 19.9 dB; more is better): good\n";
+        Report.Test allSame = Report.test(frameHead + "  the same answer 25 times out of 25, checksum d4dfc9c6\n");
+        check(allSame.same == 25 && allSame.sameOf == 25 && "d4dfc9c6".equals(allSame.checksum) && allSame.frameNotes.isEmpty(),
+                "all repeats the same");
+        Report.Test varied = Report.test(frameHead
+                + "  5 of 24 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs\n");
+        check(varied.same == 20 && varied.sameOf == 25 && "d4dfc9c6".equals(varied.checksum), "varied repeats counted, got "
+                + varied.same + " of " + varied.sameOf + ", " + varied.checksum);
+        check(varied.frameNotes.size() == 1 && varied.frameNotes.get(0).contains("ANOTHER"), "varied repeats still shown as a note");
+        Report.Test everyOther = Report.test(frameHead
+                + "  24 of 24 repeats gave ANOTHER answer (1234abcd, then 5678ef90): motion output varied between runs\n");
+        check(everyOther.same == 1 && everyOther.sameOf == 25 && "1234abcd".equals(everyOther.checksum), "every repeat differing");
+        Report.Test oddVaried = Report.test(frameHead
+                + "  99999999999 of 24 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs\n"
+                + "  0 of 24 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs\n"
+                + "  9 of 99999 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs\n");
+        check(oddVaried.same < 0 && oddVaried.sameOf < 0 && oddVaried.checksum == null && oddVaried.frameNotes.size() == 3,
+                "odd repeat counts left out, the lines kept as notes");
+
         // Odin2 Portal self-test header line extracts firmware cleanly (matching georgepauna's v0.9.0 community report)
         Report.Test portalTest = Report.test("Thor NPU test 4 (it takes about a minute; the answer is at the end)\n"
                 + "Odin2 Portal, Odin2Portal_V1.0.0.338_20260319, chip QCS_KALAMAP (id 603)\n"

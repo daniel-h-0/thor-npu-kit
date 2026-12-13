@@ -123,6 +123,16 @@ public final class SubmissionTest {
         check(noDll.hasSelftest && !noDll.hasLsfg && (noDll.sectionMask & Submission.BIT_SELFTEST_FRAME) == 0,
                 "noDll: BIT_SELFTEST_FRAME unset");
         check(noDll.compactJson.contains("\"status\":\"skipped_no_dll\""), "noDll: skipped_no_dll status");
+        check(full.compactJson.contains("\"repeats_same\":25,\"repeats_total\":25"), "full: every repeat the same");
+
+        // 4b. Motion that varied between repeats keeps its counts and the first run's checksum (both sent as null up to 0.10.0)
+        Submission.Bundle varied = Submission.build(meta, thorFacts, checkEligible, onReport, Boolean.TRUE,
+                testReport.replace("the same answer 25 times out of 25, checksum d4dfc9c6",
+                        "5 of 24 repeats gave ANOTHER answer (d4dfc9c6, then 0badf00d): motion output varied between runs"),
+                dsp, qnn, "Thor_V1.0.0.377_20260206_165408_user");
+        check(varied.hasLsfg && varied.compactJson.contains("\"repeats_same\":20,\"repeats_total\":25,\"motion_checksum\":\"d4dfc9c6\""),
+                "varied: repeat counts and first checksum sent");
+        check(!varied.compactJson.contains("0badf00d"), "varied: only the first run's checksum is sent");
 
         // 5. Non-Thor device: root/Thor sections stripped even if accidentally passed
         Submission.DeviceFacts otherFacts = new Submission.DeviceFacts(

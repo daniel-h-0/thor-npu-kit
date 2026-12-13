@@ -488,6 +488,8 @@ final class Report {
     private static final Pattern DB = Pattern.compile(
             "the generated picture: " + D + " dB from the truth \\(the old frame shown again: " + D + " dB; more is better\\): (\\S+)");
     private static final Pattern SAME = Pattern.compile("the same answer " + I + " times out of " + I + ", checksum (\\w+)");
+    // frame.c when a repeat differs: "D of N repeats gave ANOTHER answer (first, then other)", N repeats after the first run
+    private static final Pattern VARIED = Pattern.compile(I + " of " + I + " repeats gave ANOTHER answer \\((\\w+), then (\\w+)\\)");
     private static final Pattern EXACT = Pattern.compile("^\\s*" + I + " channels: exact, all " + D + " million values");
     private static final Pattern WRONG = Pattern.compile("^\\s*" + I + " channels: " + L + " of " + D + " million values WRONG \\(1 in " + L + "\\)");
     private static final Pattern OTHER = Pattern.compile("^\\s*" + I + " channels: (.+)$");
@@ -543,6 +545,15 @@ final class Report {
                         t.same = Integer.parseInt(m.group(1));
                         t.sameOf = Integer.parseInt(m.group(2));
                         t.checksum = m.group(3);
+                    } else if ((m = VARIED.matcher(s)).find()) {
+                        // runs the same as the first, out of every run: the first run's checksum (its picture is the one measured)
+                        int differ = Integer.parseInt(m.group(1)), repeats = Integer.parseInt(m.group(2));
+                        if (differ >= 1 && differ <= repeats && repeats < 1000) {
+                            t.same = repeats + 1 - differ;
+                            t.sameOf = repeats + 1;
+                            t.checksum = m.group(3);
+                        }
+                        t.frameNotes.add(s);
                     } else if (!s.isEmpty()) {
                         if ((m = NPU_ANSWERS.matcher(s)).find()) {
                             t.hvxUnits = Integer.parseInt(m.group(1));
