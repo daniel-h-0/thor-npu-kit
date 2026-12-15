@@ -26,7 +26,7 @@ The Snapdragon 8 Gen 2 inside the AYN Thor and AYN Odin2 Portal carries a **Hexa
 
 ## Inside the Android app
 
-Designed for the AYN Thor's dual screens with automatic single-screen tabbed mode (used on AYN Odin2 Portal or when dual-screen is toggled off), the app walks through compatibility checking, volatile activation, self-testing, live NPU demos, and optional anonymized result submission—requesting only Android's `INTERNET` permission (used solely when you explicitly submit on the **Contribute** tab).
+The Android app supports both screens on Thor and a single-screen tab layout on either handheld. The development version (0.11.0) adds [optional activation after a restart](app/README.md#optional-startup-development-version). The public 0.10.0 release still uses manual activation. Internet access is used only when you submit results.
 
 ![Thor NPU Kit across both AYN Thor screens: self-test results and 120 Hz timing bars on the upper screen, setup steps on the lower screen.](docs/images/app-dual-screen.png)
 

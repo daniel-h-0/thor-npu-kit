@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Thor NPU Kit: the kit's own scripts from buttons. Requests only INTERNET (used solely when the user explicitly submits an anonymized
-     report on the Contribute tab; HTTPS only). package is the classes' Java package; the app's id on Android is
+<!-- package is the classes' Java package; the app's id on Android is
      io.github.daniel_h_0.thornpukit, which app/build.ps1 gives it (aapt2 rename-manifest-package). 0.7.2 and earlier had the id thornpu.app. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="thornpu.app"
-    android:versionCode="30"
-    android:versionName="0.10.0">
+    android:versionCode="31"
+    android:versionName="0.11.0">
 
     <uses-sdk
         android:minSdkVersion="31"
@@ -13,6 +12,7 @@
 
     <!-- Used solely for opt-in HTTPS submission of anonymized results on the Contribute tab. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
@@ -38,6 +38,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".BootJob" android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
 
         <!-- This device's questions (the DSP's capability query, QNN's check) in a process of its own, started for each and ended after it. -->
         <service

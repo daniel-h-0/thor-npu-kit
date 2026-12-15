@@ -23,8 +23,12 @@ final class Work {
     final File dir;
 
     Work(Context context) {
+        this(context, "run");
+    }
+
+    Work(Context context, String folder) {
         this.context = context;
-        this.dir = new File(context.getFilesDir(), "run");
+        this.dir = new File(context.getFilesDir(), folder);
     }
 
     /** The folder's path, as it goes into a root command (only plain characters). */

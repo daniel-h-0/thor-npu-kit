@@ -1,17 +1,25 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # App Architecture
 
-Implementation reference for the Thor NPU Kit Android app (**0.10.0**, `io.github.daniel_h_0.thornpukit`). For installation and usage, see the [Android App Guide](../app/README.md).
+Implementation reference for the Thor NPU Kit Android app (**0.11.0 development**, `io.github.daniel_h_0.thornpukit`). For installation and usage, see the [Android App Guide](../app/README.md).
 
 ![Thor NPU Kit process and privilege boundaries: unprivileged UI process, Thor-only PServerBinder root path, and crash-isolated :probe process.](app-architecture.svg)
 
 ## Execution pipeline: from tap to report
 
 1. **Asset staging & verification** ([Work.java](../app/java/thornpu/app/Work.java)) — Copies executable payloads into private `files/run` and checks every file against build-time SHA-256 hashes baked into the APK: the three packed scripts, [status.sh](../app/assets/status.sh), [go.sh](../app/assets/go.sh), [demo.sh](../app/assets/demo.sh), `thor-npu-demo`, `libthorflow_skel.so`, the 10 `.net` files, and (in `-Qairt` builds) `libQnnHtpV73Skel.so`. Native libraries (`libthornpu_probe.so`, `libthornpu_qnn.so`, and QNN's 3 ARM libraries) stay extracted in Android's read-only `lib/arm64-v8a`.
-2. **Device gate & root channel** ([Device.java](../app/java/thornpu/app/Device.java), [Root.java](../app/java/thornpu/app/Root.java)) — Requires `Build.MANUFACTURER == "AYN"` and `Build.MODEL` in `{"AYN Thor", "Odin2 Portal"}`. On any other device, `Root` never looks up `PServerBinder`, disables steps/demos/export, and opens directly on **This device**. On supported AYN handhelds, each root call is a single line capped at 200 bytes; the manifest requests **only** `android.permission.INTERNET` (enforced by `app/build.ps1`), used solely for explicit opt-in HTTPS submission on the **Contribute** tab.
+2. **Device gate & root channel** ([Device.java](../app/java/thornpu/app/Device.java), [Root.java](../app/java/thornpu/app/Root.java)) — Requires `Build.MANUFACTURER == "AYN"` and `Build.MODEL` in `{"AYN Thor", "Odin2 Portal"}`. On any other device, `Root` never looks up `PServerBinder`, disables steps/demos/export, and opens directly on **This device**. On supported AYN handhelds, each root call is a single line capped at 200 bytes. The build verifies the [two Android permissions](PRIVACY.md#android-permissions).
 3. **Status polling** ([status.sh](../app/assets/status.sh)) — Writes live system state into an app-owned file; the app verifies `uid=0` and the completion marker. "NPU on" requires the remoteproc cDSP state to read `running` (a device-tree node alone is not enough).
 4. **Gated activation & detached steps** ([MainActivity.java](../app/java/thornpu/app/MainActivity.java), [go.sh](../app/assets/go.sh)) — **Switch on** unlocks only after a current-boot Check 4 `eligible` or `offline` verdict with SELinux permissive. `go.sh` executes the verified private packed script detached, streaming `<step>.log` until a final `##EXIT <code>` marker. [Report.java](../app/java/thornpu/app/Report.java) parses structured summaries while preserving the raw text.
 5. **Offline licences** ([LicencesView.java](../app/java/thornpu/app/LicencesView.java)) — Reads `assets/licenses/` generated from [app/licenses/index](../app/licenses/index) (`NOTICE.txt`, index copy, licence texts, and QAIRT PDF/notice when bundled) completely offline.
+
+## Optional activation after restart
+
+[BootReceiver](../app/java/thornpu/app/BootReceiver.java) handles [BOOT_COMPLETED](https://developer.android.com/reference/android/content/Intent#ACTION_BOOT_COMPLETED) for an opted-in supported device's system user. It schedules a one-shot [JobService](https://developer.android.com/reference/android/app/job/JobService). No privileged service or hook survives a reboot.
+
+[BootJob](../app/java/thornpu/app/BootJob.java) commits the off state before the first check. [BootPolicy](../app/java/thornpu/app/BootPolicy.java) requires a new boot, a recognized user or shell restart, 2–10 minutes of uptime, no competing activation and a fresh stock `eligible` Check. The job uses the same verified Work steps in a separate private directory. A successful exit, the matching boot marker, a loaded module and a running cDSP are required to rearm. A device already running or exposing the processor is left alone. The kit never retries a rejected start.
+
+Hardware validation is pending. Test a manual opt-in, a normal restart, disable and restart, an interrupted job and a second restart after interruption on a stock test unit. Keep the option off on modified devices with another boot manager.
 
 ## Lifecycle and dual-screen layout
 

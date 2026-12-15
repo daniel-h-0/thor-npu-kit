@@ -200,6 +200,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     @Override
     protected void onStart() {
         super.onStart();
+        BootJob.visible++;
         started = true;
         losses = 0;
         refused = false;
@@ -224,6 +225,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
 
     @Override
     protected void onStop() {
+        BootJob.visible--;
         started = false;
         displays.unregisterDisplayListener(this);
         dropLower();   // (a Presentation is not hidden with its activity: it would stay over the lower screen)
@@ -887,8 +889,45 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         }
     }
 
+    private boolean canAutomate() {
+        if (!thor || !rootOk() || BootJob.busy || running != null || demoOn || deviceBusy
+                || !getSystemService(android.os.UserManager.class).isSystemUser()) return false;
+        String[] start = work.started("on");
+        return start != null && BootPolicy.confirmed(status, start[0], Work.exitCode(work.log("on")));
+    }
+
+    @Override public void automaticStart(boolean on) {
+        if (!on) {
+            BootJob.disable(this, "Off. The current session is unchanged.");
+            renderSettings();
+            return;
+        }
+        renderSettings();
+        if (!canAutomate()) return;
+        new AlertDialog.Builder(this).setTitle("Switch on after restart?")
+                .setMessage("After you unlock the device, the kit can run Check and Switch on through AYN’s root service. "
+                        + "It waits at least two minutes from power-on. A refused start can reboot the device. "
+                        + "An unexpected restart or failed check turns this option off. Do not combine it with another startup tool.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Enable", (dialog, which) -> {
+                    if (canAutomate() && !BootJob.enable(this, status.get("boot"))) {
+                        BootJob.disable(this, "Could not save the setting.");
+                    }
+                    renderSettings();
+                }).show();
+    }
+
     private void renderSettings() {
         if (settings != null) {
+            if (thor) {
+                boolean enabled = BootJob.enabled(this), ready = canAutomate();
+                String note = BootJob.note(this);
+                String hint = enabled ? "Turn off to skip future starts. The current session stays on."
+                        : ready ? "Optional. The kit checks compatibility again on each normal restart."
+                        : "First complete Check and Switch on in this app on a stock boot.";
+                settings.setAutomatic(enabled, !BootJob.busy && (enabled || ready),
+                        BootJob.busy ? "Checking this boot…" : note.isEmpty() ? hint : note + " " + hint);
+            }
             settings.setBoth(prefs.getBoolean(BOTH, true), dualNote);
             settings.setSaveNote(saveNote);
             settings.setLinkNote(dual ? "Opens on the upper screen." : null, linkNote);
@@ -903,6 +942,11 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             status = Collections.emptyMap();
             statusError = null;
             render();
+            return;
+        }
+        if (BootJob.busy) {
+            renderSettings();
+            ui.postDelayed(() -> { if (resumed && !destroyed) readStatus(); }, 500);
             return;
         }
         inBackground(() -> {

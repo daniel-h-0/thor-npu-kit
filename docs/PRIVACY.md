@@ -7,11 +7,13 @@ Thor NPU Kit includes an optional **Contribute** tab that lets volunteers submit
 
 ---
 
-## Android permission
+## Android permissions
 
-The Android app requests **only one Android permission**: `android.permission.INTERNET` (enforced by [app/build.ps1](../app/build.ps1), which fails the build if any other permission appears in the APK).
+The 0.11.0 development APK declares two permissions. [The build](../app/build.ps1) verifies the exact list.
 
-- Used **only** when you explicitly review the JSON preview, check the consent box, and tap **Submit anonymously** (or **Update submission**) on the **Contribute** tab.
+- `RECEIVE_BOOT_COMPLETED` lets the app schedule a local check if the device owner has enabled automatic activation. The boot job never contacts the intake service. It keeps its own private reports, separate from the reports used for contributions.
+
+- `INTERNET` is used **only** when you explicitly review the JSON preview, check the consent box, and tap **Submit anonymously** (or **Update submission**) on the **Contribute** tab.
 - Cleartext HTTP is disabled (`android:usesCleartextTraffic="false"`), and [SubmitClient.java](../app/java/thornpu/app/SubmitClient.java) refuses any non-`https://` endpoint.
 - If you prefer never to transmit over the network from the app, use **Copy JSON** or **Share JSON** instead.
 

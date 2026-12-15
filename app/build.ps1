@@ -170,8 +170,9 @@ if ($LASTEXITCODE) { throw 'the licence notices failed' }
 
 # ---- the report parser's tests (plain Java, on this PC)
 $src = Join-Path $PSScriptRoot 'java\thornpu\app'
-Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $src 'QnnCheck.java'), (Join-Path $src 'Nets.java'), (Join-Path $src 'Licences.java'), (Join-Path $src 'Slots.java'), (Join-Path $src 'SavedName.java'), (Join-Path $src 'Submission.java'), (Join-Path $src 'SubmitClient.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\QnnCheckTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\LicencesTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SlotsTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SavedNameTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SubmissionTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SubmitClientTest.java')))) 'test compilation failed'
+Invoke-JdkTool $jdk javac (@('--release', '8', '-encoding', 'UTF-8', '-d', (J $tests)) + (J @((Join-Path $src 'BootPolicy.java'), (Join-Path $src 'Report.java'), (Join-Path $src 'Png.java'), (Join-Path $src 'Device.java'), (Join-Path $src 'DspInfo.java'), (Join-Path $src 'QnnCheck.java'), (Join-Path $src 'Nets.java'), (Join-Path $src 'Licences.java'), (Join-Path $src 'Slots.java'), (Join-Path $src 'SavedName.java'), (Join-Path $src 'Submission.java'), (Join-Path $src 'SubmitClient.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\BootPolicyTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\ReportTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DeviceTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\DspInfoTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\QnnCheckTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\LicencesTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SlotsTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SavedNameTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SubmissionTest.java'), (Join-Path $PSScriptRoot 'test\thornpu\app\SubmitClientTest.java')))) 'test compilation failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.ReportTest', (J (Join-Path $PSScriptRoot 'test\fixtures'))) 'the report parser tests failed'
+Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.BootPolicyTest') 'the startup tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DeviceTest') 'the identity tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.DspInfoTest') 'the DSP answer tests failed'
 Invoke-JdkTool $jdk java @('-cp', (J $tests), 'thornpu.app.QnnCheckTest') 'the QNN check tests failed'
@@ -240,10 +241,11 @@ if ($LASTEXITCODE) { throw 'the licence check failed: a file of the APK, or a li
 if ($Qairt) { "build: with QNN (QAIRT 2.52.0.261104's runtime and its licence files inside)" }
 else { "build: without QNN (no -Qairt): Check QNN and the Upscaling demo say the runtime is missing" }
 $permLines = @((& $aapt2 dump permissions $signed) -split "`r?`n" | Where-Object { $_ -match 'uses-permission' })
-$badPerms = @($permLines | Where-Object { $_ -notmatch "uses-permission: name='android\.permission\.INTERNET'$" })
-if ($badPerms.Count -gt 0) { throw "the app may request only android.permission.INTERNET:`n$($badPerms -join "`n")" }
-if ($permLines.Count -ne 1) { throw "expected exactly android.permission.INTERNET, got $($permLines.Count) permission(s)" }
-"permissions: android.permission.INTERNET only (explicit opt-in report submission)"
+$allowed = @("uses-permission: name='android.permission.INTERNET'", "uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'")
+if ($permLines.Count -ne $allowed.Count -or (Compare-Object $allowed @($permLines | ForEach-Object { $_.Trim() }) -CaseSensitive)) {
+    throw "unexpected permission list: $($permLines -join ', ')"
+}
+"permissions verified: INTERNET and RECEIVE_BOOT_COMPLETED"
 $badging = (& $aapt2 dump badging $signed | Out-String)
 if ($badging -notmatch "(?m)^package: name='$([regex]::Escape($AppId))' ") { throw "the APK's id is not $AppId" }
 if ($badging -notmatch "(?m)^launchable-activity: name='thornpu\.app\.MainActivity' ") { throw 'the launcher activity is not thornpu.app.MainActivity' }

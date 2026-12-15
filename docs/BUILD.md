@@ -58,9 +58,9 @@ No Qualcomm binaries live in this repository. To include the **Upscaling** demo 
 
 1. Verifies the pinned [lsfg-hexagon v0.1.0](https://github.com/daniel-h-0/lsfg-hexagon/releases/tag/v0.1.0) checkout and DSP checksum ([tools/engine.ps1](../tools/engine.ps1)) under `.deps/`.
 2. Compiles both kernel modules, the native self-test, the demo helper (`thor-npu-demo`), and both unprivileged probe libraries (`libthornpu_probe.so`, `libthornpu_qnn.so`).
-3. Packs all three root scripts and compiles/runs the Java unit tests (`DeviceTest`, `DspInfoTest`, `LicencesTest`, `QnnCheckTest`, `ReportTest`, `SavedNameTest`, `SlotsTest`, `SubmissionTest`, `SubmitClientTest`).
+3. Packs all three root scripts and compiles/runs the Java unit tests (`BootPolicyTest`, `DeviceTest`, `DspInfoTest`, `LicencesTest`, `QnnCheckTest`, `ReportTest`, `SavedNameTest`, `SlotsTest`, `SubmissionTest`, `SubmitClientTest`).
 4. Generates `assets/licenses/` (`NOTICE.txt`, index copy, licence texts) via [tools/licences.py](../tools/licences.py).
-5. Signs `app/out/thor-npu-<version>.apk` (`thor-npu-<version>-noqnn.apk` without `-Qairt`; generating a private local dev key in `app/.signing/` on first run—keep it for local upgrades), audits every zip entry against [app/licenses/index](../app/licenses/index), and enforces that `android.permission.INTERNET` is the sole declared permission. `-IntakeUrl` defaults to the live production intake Worker (`https://thor-npu-intake.thornpukit.workers.dev`); pass `-IntakeUrl ''` to build an offline-only APK (keeping JSON preview, Copy JSON, and Share JSON active with network send disabled), or pass your own `https://` Worker URL.
+5. Signs `app/out/thor-npu-<version>.apk` (`thor-npu-<version>-noqnn.apk` without `-Qairt`; generating a private local dev key in `app/.signing/` on first run—keep it for local upgrades), audits every zip entry against [app/licenses/index](../app/licenses/index), and enforces that the only declared permissions are `INTERNET` and `RECEIVE_BOOT_COMPLETED`. `-IntakeUrl` defaults to the live production intake Worker (`https://thor-npu-intake.thornpukit.workers.dev`); pass `-IntakeUrl ''` to build an offline-only APK (keeping JSON preview, Copy JSON, and Share JSON active with network send disabled), or pass your own `https://` Worker URL.
 
 </details>
 

@@ -11,6 +11,8 @@ import android.widget.TextView;
 final class SettingsView extends LinearLayout {
     static final String GITHUB = "https://github.com/daniel-h-0/thor-npu-kit";
     private final Switch both;
+    private final Switch automatic;
+    private final TextView automaticNote;
     private final LinearLayout main;
     private LicencesView licences;
     private final TextView bothNote, saveNote, linkNote;
@@ -18,6 +20,8 @@ final class SettingsView extends LinearLayout {
 
     interface Actions {
         void bothScreens(boolean on);
+
+        void automaticStart(boolean on);
 
         void saveScripts();
 
@@ -49,6 +53,21 @@ final class SettingsView extends LinearLayout {
         screens.addView(bothNote);
         main.addView(screens);
 
+        LinearLayout startup = Ui.card(c, "Startup");
+        automatic = new Switch(c);
+        automatic.setText("Switch on the NPU after restart");
+        automatic.setTextSize(15);
+        automatic.setTextColor(Ui.TEXT);
+        automatic.setThumbTintList(both.getThumbTintList());
+        automatic.setTrackTintList(both.getTrackTintList());
+        automatic.setOnCheckedChangeListener((button, on) -> {
+            if (!quiet) a.automaticStart(on);
+        });
+        startup.addView(automatic, Ui.wide());
+        automaticNote = Ui.text(c, "", 13, Ui.DIM, false);
+        startup.addView(automaticNote);
+        if (thor) main.addView(startup);
+
         LinearLayout scripts = Ui.card(c, "Without the app");
         saveNote = Ui.text(c, "", 13, Ui.DIM, false);
         if (thor) {
@@ -67,9 +86,8 @@ final class SettingsView extends LinearLayout {
 
         LinearLayout about = Ui.card(c, "About");
         about.addView(Ui.text(c, "Thor NPU Kit " + BuildInfo.VERSION, 15, Ui.TEXT, true));
-        about.addView(Ui.text(c, "Built from " + BuildInfo.COMMIT + ". Requests only Android's internet permission (used solely when you "
-                + "explicitly submit an anonymized report on the Contribute tab); no storage permission, nothing sent in the background, and "
-                + "nothing starts at boot. On supported AYN handhelds (AYN Thor and Odin2 Portal), the scripts run unchanged through AYN's own root service.", 13, Ui.DIM, false));
+        about.addView(Ui.text(c, "Built from " + BuildInfo.COMMIT + ". Internet access is for reports you submit. The boot permission "
+                + "supports optional startup through AYN's root service. Nothing is sent in the background.", 13, Ui.DIM, false));
         TextView link = Ui.link(c, GITHUB.replace("https://", ""), v -> a.openGitHub());
         link.setPadding(0, Ui.dp(c, 8), 0, 0);
         about.addView(link);
@@ -112,6 +130,14 @@ final class SettingsView extends LinearLayout {
         licences.reset();
         licences.setVisibility(GONE);
         main.setVisibility(VISIBLE);
+    }
+
+    void setAutomatic(boolean on, boolean available, String note) {
+        quiet = true;
+        automatic.setChecked(on);
+        automatic.setEnabled(available);
+        quiet = false;
+        automaticNote.setText(note);
     }
 
     /** The switch's state (without telling anyone) and the line under it. */

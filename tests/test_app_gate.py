@@ -122,13 +122,31 @@ class AppGate(unittest.TestCase):
     def test_permissions_and_https_submission_guards(self):
         manifest = (R / "app" / "AndroidManifest.xml").read_text(encoding="utf-8")
         perms = re.findall(r'<uses-permission\s+android:name="([^"]+)"', manifest)
-        self.assertEqual(perms, ["android.permission.INTERNET"])
+        self.assertEqual(perms, ["android.permission.INTERNET", "android.permission.RECEIVE_BOOT_COMPLETED"])
         self.assertIn('android:usesCleartextTraffic="false"', manifest)
         client = (APP / "SubmitClient.java").read_text(encoding="utf-8")
         self.assertIn('t.startsWith("https://")', client)
         self.assertIn('throw new IOException("Refusing non-HTTPS URL")', client)
         build = (R / "app" / "build.ps1").read_text(encoding="utf-8")
-        self.assertIn("uses-permission: name='android\\.permission\\.INTERNET'$", build)
+        for name in perms:
+            self.assertIn("uses-permission: name='" + name + "'", build)
+        self.assertIn("Compare-Object $allowed", build)
+
+    def test_optional_startup_uses_the_existing_guarded_steps(self):
+        manifest = (R / "app" / "AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn('android:name=".BootReceiver" android:exported="false"', manifest)
+        self.assertIn('android:permission="android.permission.BIND_JOB_SERVICE"', manifest)
+        self.assertNotIn("LOCKED_BOOT_COMPLETED", manifest)
+        receiver = (APP / "BootReceiver.java").read_text(encoding="utf-8")
+        job = (APP / "BootJob.java").read_text(encoding="utf-8")
+        for gate in ("!Root.onThor()", "isSystemUser()", "enabled("):
+            self.assertIn(gate, receiver)
+            self.assertIn(gate, job)
+        self.assertNotIn("Root.run(", receiver + job)
+        self.assertNotIn("setPersisted(", receiver)
+        self.assertLess(job.index("p.edit().clear().putString(NOTE, problem).commit()"), job.index("BootPolicy.run("))
+        self.assertIn("work.checkedForBoot(id)", job)
+        self.assertIn("jobFinished(params, false)", job)
 
 
 if __name__ == "__main__":
