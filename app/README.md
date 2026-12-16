@@ -13,7 +13,7 @@ Check your **AYN Thor** or **AYN Odin2 Portal** Hexagon NPU, enable it for the c
 ## Installation
 
 1. Read **[Before you run anything](../README.md#before-you-run-anything)** (especially the SELinux permissive note).
-2. Download `thor-npu-0.11.0.apk` from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and verify its [release signing certificate](../README.md#releases)—or [build your own development APK](../docs/BUILD.md#development-apk).
+2. Download `thor-npu-0.11.1.apk` from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and verify its [release signing certificate](../README.md#releases)—or [build your own development APK](../docs/BUILD.md#development-apk).
    - **Upgrading from an older development build?** The app's id is `io.github.daniel_h_0.thornpukit` (since 0.8.0; 0.8.1 is the first release). Older builds (`0.7.2` and earlier) used `thornpu.app`; Android treats them as separate apps, so uninstall `thornpu.app` first *(its private reports and copied DLL will be removed)*.
 3. Open the APK on your handheld in **Files** and install it (allowing unknown sources if prompted). Keep the same signing key for future in-place upgrades.
 4. Launch **Thor NPU Kit**. On supported AYN handhelds it reads live NPU status through AYN's built-in root service. The Kit requests Android's boot notification for optional startup. Internet access is for reports you submit.
@@ -49,9 +49,9 @@ Save your work and close games first, then read the confirmation prompt carefull
 
 Startup is off by default. The device owner can select **Settings → Startup → Switch on the NPU after restart** after switching it on successfully in the app on a stock boot. Confirm the restart risk. Leave this off if another tool or modified boot image manages your NPU.
 
-On a normal restart, unlock the device and let it finish starting before opening a game. The kit waits at least two minutes from power-on. It runs a fresh Check and can make one activation attempt. It never flashes a partition or installs a startup script. If the kit is already open when the job starts, it skips that boot.
+After a normal restart, unlock the device and leave the Kit closed until startup finishes. The Kit runs a fresh Check and can make one activation attempt. It never flashes a partition or installs a startup script. If the Kit is open when the job starts, it skips that boot.
 
-**0.11.1 development build only.** On Thor firmware 1.0.0.377, automatic activation can start after 75 seconds if the Kit verifies that Android has finished its own NPU startup attempt. Without that confirmation it keeps the two-minute wait. Actual timing depends on Android. [Timing checks and test status](../docs/APP.md#startup-timing-in-the-development-build).
+On Thor firmware 1.0.0.377, the Kit can switch on the NPU as early as **75 seconds after boot** if it confirms that Android’s own startup attempt has ended. Otherwise it waits at least two minutes. Other firmware, Odin2 Portal and manual activation keep the two-minute minimum. Android can schedule the job later. [How the Kit checks startup timing](../docs/APP.md#startup-timing).
 
 Check **Settings → Startup** for the result. A failed or interrupted attempt, firmware change, unrecognized restart reason or missed ten-minute startup window turns the option off when the job runs. Android may defer or suppress the job. If needed, run the steps manually. Turning the option off cancels future starts and leaves a running NPU alone.
 

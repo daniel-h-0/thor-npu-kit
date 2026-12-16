@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # App Architecture
 
-Implementation reference for the Thor NPU Kit Android app (**0.11.1 development**, `io.github.daniel_h_0.thornpukit`). For installation and usage, see the [Android App Guide](../app/README.md).
+Implementation reference for the Thor NPU Kit Android app (**0.11.1**, `io.github.daniel_h_0.thornpukit`). For installation and usage, see the [Android App Guide](../app/README.md).
 
 ![Thor NPU Kit process and privilege boundaries: unprivileged UI process, Thor-only PServerBinder root path, and crash-isolated :probe process.](app-architecture.svg)
 
@@ -19,15 +19,24 @@ Implementation reference for the Thor NPU Kit Android app (**0.11.1 development*
 
 [BootJob](../app/java/thornpu/app/BootJob.java) commits the off state before the first check. [BootPolicy](../app/java/thornpu/app/BootPolicy.java) requires a new boot, a recognized user or shell restart, no competing activation and a fresh stock `eligible` Check. The job uses the same verified Work steps in a separate private directory. A successful exit, the matching boot marker, a loaded module and a running cDSP are required to rearm. A device already running or exposing the processor is left alone. The kit never retries a rejected start.
 
-### Startup timing in the development build
+### Startup timing
 
 On AYN Thor `Thor_V1.0.0.377_20260206_165408_user` the job can begin its read-only Check after 70 seconds. Switch on can start at 75 seconds only when the Kit confirms that Android's own one-shot cDSP writer timed out. That writer could otherwise see the newly created switch and request a second start. Android can schedule the job later. The ten-minute upper limit stays in effect.
 
 [The shared loader check](../scripts/loader.sh) looks for exactly one matching timeout from the current kernel ring and requires both an absent loader switch and a successful process search with no live writer. It retains only a yes/no result. Missing, unreadable or ambiguous evidence leaves the job waiting for 120 seconds. The app can cancel that wait and rechecks the boot, policy and processor state before proceeding. The packed script checks the evidence independently before any early activation. If proof disappears at that point it aborts. Manual activation, the standalone scripts, Odin2 Portal and other firmware retain the two-minute minimum.
 
-**Validation pending on hardware.** Five boots on one Thor running 0.11.0 recorded the writer's exit at 65.23–65.49 seconds. The signed 0.11.0 app started the DSP at 137.3 and 133.6 seconds on consecutive normal restarts. The earlier timing has only been tested offline.
+**Hardware measurements.** On one Thor running firmware 1.0.0.377, the signed 0.11.0 APK brought the DSP up at 137.3 and 133.6 seconds. The following times are seconds from kernel boot with the signed 0.11.1 update and automatic startup enabled. They exclude time spent shutting down the previous session.
 
-For device qualification, use an opted-in test installation with no competing manager. Record the vendor writer exit, job, module and running DSP timestamps on two normal restarts. Verify one start each, recovery enabled, a matching boot marker, successful rearming and unchanged manual reports. Run Self-test and Check QNN. Check opt-out across a restart. Verify cancellation and missing evidence without forcing a processor failure. Disable startup and revert to the released build if the timing or ownership checks fail.
+| Test | Vendor writer exited | DSP running |
+|---|---:|---:|
+| In-place upgrade | 65.7 | 85.3 |
+| Concurrent diagnostic query | 65.3 | Skipped |
+| First repeat | 65.2 | 107.7 |
+| Second repeat | 65.3 | 79.1 |
+
+The diagnostic query contained the literal switch path in its command line. That can match the live-writer check. The early guard stopped before loading the module and disabled automatic activation. After a successful manual Check and Switch on, Startup was enabled again. Both consecutive repeats ran once, with recovery enabled, a matching boot marker and unchanged manual reports. Android controls when the job runs. These timings apply to this device and firmware only.
+
+For future tests, collect timestamps after the job finishes. Avoid commands containing the switch path while the process check runs. Verify one start per boot, the recorded boot ID, the rearmed setting and the running DSP. Use offline fixtures for missing or ambiguous evidence and cancellation. Never force a processor failure.
 
 ## Lifecycle and dual-screen layout
 
