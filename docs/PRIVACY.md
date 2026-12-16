@@ -9,7 +9,7 @@ Thor NPU Kit includes an optional **Contribute** tab that lets volunteers submit
 
 ## Android permissions
 
-The 0.11.0 development APK declares two permissions. [The build](../app/build.ps1) verifies the exact list.
+The 0.11.0 APK declares two permissions. [The build](../app/build.ps1) verifies the exact list.
 
 - `RECEIVE_BOOT_COMPLETED` lets the app schedule a local check if the device owner has enabled automatic activation. The boot job never contacts the intake service. It keeps its own private reports, separate from the reports used for contributions.
 

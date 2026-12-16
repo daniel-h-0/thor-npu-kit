@@ -3,7 +3,7 @@
 
 **Unlock, verify, and benchmark the dormant Snapdragon 8 Gen 2 Hexagon NPU on AYN Thor and AYN Odin2 Portal at runtime—with no boot-partition flashing.**
 
-> **Status:** Experimental · **Release `0.10.0`** · Supported: **AYN Thor** & **AYN Odin2 Portal** *(Snapdragon 8 Gen 2; not Thor Lite or other AYN models)* · **[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/)**
+> **Status:** Experimental · **Release `0.11.0`** · Supported: **AYN Thor** & **AYN Odin2 Portal** *(Snapdragon 8 Gen 2; not Thor Lite or other AYN models)* · **[Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/)**
 
 [Live Community Dataset](https://daniel-h-0.github.io/thor-npu-data/) · [Use the App](app/README.md) · [How It Works](docs/FINDINGS.md) · [Privacy](docs/PRIVACY.md) · [Build from Source](docs/BUILD.md) · [Releases](#releases)
 
@@ -26,7 +26,7 @@ The Snapdragon 8 Gen 2 inside the AYN Thor and AYN Odin2 Portal carries a **Hexa
 
 ## Inside the Android app
 
-The Android app supports both screens on Thor and a single-screen tab layout on either handheld. The development version (0.11.0) adds [optional activation after a restart](app/README.md#optional-startup-development-version). The public 0.10.0 release still uses manual activation. Internet access is used only when you submit results.
+The Android app supports both screens on Thor and a single-screen tab layout on either handheld. Version 0.11.0 adds [optional activation after a restart](app/README.md#optional-startup). It is off by default. Run Check and Switch on manually once before enabling it. Internet access is used only when you submit results.
 
 ![Thor NPU Kit across both AYN Thor screens: self-test results and 120 Hz timing bars on the upper screen, setup steps on the lower screen.](docs/images/app-dual-screen.png)
 
@@ -87,12 +87,12 @@ Live anonymized reports from AYN Thor owners are published at **[daniel-h-0.gith
 
 ## Releases
 
-Download signed APKs from the **[GitHub Releases page](https://github.com/daniel-h-0/thor-npu-kit/releases)** (`0.10.0`; first public release: `0.8.1`).
+Download signed APKs from the **[GitHub Releases page](https://github.com/daniel-h-0/thor-npu-kit/releases)** (current version `0.11.0`, first public release `0.8.1`).
 
 Every official release APK is signed with one release key. Verify any downloaded APK before installing:
 
 ```sh
-apksigner verify --print-certs thor-npu-0.10.0.apk
+apksigner verify --print-certs thor-npu-0.11.0.apk
 ```
 
 Confirm the **sole** signer certificate SHA-256 matches:

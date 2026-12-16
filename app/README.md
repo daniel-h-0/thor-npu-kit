@@ -13,10 +13,10 @@ Check your **AYN Thor** or **AYN Odin2 Portal** Hexagon NPU, enable it for the c
 ## Installation
 
 1. Read **[Before you run anything](../README.md#before-you-run-anything)** (especially the SELinux permissive note).
-2. Download `thor-npu-0.10.0.apk` from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and verify its [release signing certificate](../README.md#releases)—or [build your own development APK](../docs/BUILD.md#development-apk).
+2. Download `thor-npu-0.11.0.apk` from the [releases page](https://github.com/daniel-h-0/thor-npu-kit/releases) and verify its [release signing certificate](../README.md#releases)—or [build your own development APK](../docs/BUILD.md#development-apk).
    - **Upgrading from an older development build?** The app's id is `io.github.daniel_h_0.thornpukit` (since 0.8.0; 0.8.1 is the first release). Older builds (`0.7.2` and earlier) used `thornpu.app`; Android treats them as separate apps, so uninstall `thornpu.app` first *(its private reports and copied DLL will be removed)*.
 3. Open the APK on your handheld in **Files** and install it (allowing unknown sources if prompted). Keep the same signing key for future in-place upgrades.
-4. Launch **Thor NPU Kit**. On supported AYN handhelds it reads live NPU status through AYN's built-in root service. The development version requests Android's boot notification for optional startup. Internet access is for reports you submit.
+4. Launch **Thor NPU Kit**. On supported AYN handhelds it reads live NPU status through AYN's built-in root service. The Kit requests Android's boot notification for optional startup. Internet access is for reports you submit.
 
 ---
 
@@ -45,9 +45,9 @@ Save your work and close games first, then read the confirmation prompt carefull
 - Enables the compute DSP in RAM without flashing boot partitions. A refused cDSP start can reboot the Thor.
 - The module file and boot markers stay in `/data/local/thor-npu`. Android clears the activation at restart.
 
-#### Optional startup (development version)
+#### Optional startup
 
-In 0.11.0, the device owner can select **Settings → Startup → Switch on the NPU after restart** after switching it on successfully in the app on a stock boot. Confirm the restart risk. Leave this off if another tool or modified boot image manages your NPU.
+Startup is off by default. The device owner can select **Settings → Startup → Switch on the NPU after restart** after switching it on successfully in the app on a stock boot. Confirm the restart risk. Leave this off if another tool or modified boot image manages your NPU.
 
 On a normal restart, unlock the device and let it finish starting before opening a game. The kit waits at least two minutes from power-on. It runs a fresh Check and can make one activation attempt. It never flashes a partition or installs a startup script. If the kit is already open when the job starts, it skips that boot.
 
