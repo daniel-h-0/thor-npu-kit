@@ -4,10 +4,17 @@ import java.util.Map;
 
 /** Stock, runtime activation only. Keep the existing manual path for unusual boots and other owners of the DSP. */
 final class BootPolicy {
-    static final long EARLIEST = 120_000L;
+    static final long NORMAL = 120_000L;
+    static final long EARLY_START = 75_000L;
     static final long LATEST = 600_000L;
 
     private BootPolicy() {}
+
+    // The job can look for the vendor writer's exit before it is allowed to start the DSP.
+    static long checkFrom(String model, String firmware) {
+        return "AYN Thor".equals(model) && "Thor_V1.0.0.377_20260206_165408_user".equals(firmware)
+                ? 70_000L : NORMAL;
+    }
 
     static boolean confirmed(Map<String, String> s, String started, int exit) {
         return exit == 0 && started != null && started.matches("[0-9a-f]{8}") && started.equals(s.get("boot"))
@@ -19,7 +26,8 @@ final class BootPolicy {
         String boot = s.get("boot");
         if (boot == null || !boot.matches("[0-9a-f]{8}") || previousBoot == null || !previousBoot.matches("[0-9a-f]{8}")
                 || previousBoot.equals(boot)) return "No new boot confirmed.";
-        if (elapsed < EARLIEST || elapsed > LATEST) return "Outside the startup window.";
+        if (elapsed < checkFrom(s.get("model"), s.get("firmware")) || elapsed > LATEST)
+            return "Outside the startup window.";
         String reason = s.get("boot_reason");
         if (!"reboot,userrequested".equals(reason) && !"reboot,shell".equals(reason)
                 && !"shutdown,userrequested".equals(reason)) return "The restart reason was unexpected or unknown.";
@@ -33,6 +41,7 @@ final class BootPolicy {
     interface Steps {
         Map<String, String> status() throws Exception;
         long elapsed();
+        boolean waitUntil(long deadline) throws Exception;
         boolean check(String boot) throws Exception;
         boolean start(String boot) throws Exception;
     }
@@ -44,10 +53,18 @@ final class BootPolicy {
         if (reason != null) return reason;
         String boot = s.get("boot");
         if (!steps.check(boot)) return "Check did not confirm a compatible stock boot.";
-        s = steps.status();
-        reason = blocked(s, previousBoot, steps.elapsed());
-        if (reason != null) return reason;
-        if (!boot.equals(s.get("boot")) || !steps.start(boot)) return "Switch on did not complete.";
+        // Wait here, where cancellation still works, never in a detached early Switch on.
+        while (true) {
+            s = steps.status();
+            long now = steps.elapsed();
+            reason = blocked(s, previousBoot, now);
+            if (reason != null) return reason;
+            if (!boot.equals(s.get("boot"))) return "Boot changed during startup.";
+            long deadline = "1".equals(s.get("writer_finished")) ? EARLY_START : NORMAL;
+            if (now >= deadline) break;
+            if (!steps.waitUntil(deadline) || steps.elapsed() < deadline) return "Startup wait was interrupted.";
+        }
+        if (!steps.start(boot)) return "Switch on did not complete.";
         return confirmed(steps.status(), boot, 0) ? null : "The new start could not be verified.";
     }
 }

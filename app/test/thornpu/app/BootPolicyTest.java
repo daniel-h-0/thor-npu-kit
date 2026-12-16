@@ -10,8 +10,10 @@ public class BootPolicyTest {
         Map<String, String> state = new HashMap<>();
         int checks, starts;
         boolean eligible = true, started = true, verified = true;
-        String afterCheck;
+        String afterCheck, afterWait;
+        boolean cancelled, lostEvidence;
         long now = 120_000;
+        long startedAt = -1;
 
         Fake() {
             state.put("boot", CURRENT);
@@ -20,6 +22,14 @@ public class BootPolicyTest {
             state.put("selinux", "Permissive");
         }
         public long elapsed() { return now; }
+        public boolean waitUntil(long deadline) {
+            if (cancelled) return false;
+            if (deadline <= now) throw new AssertionError("redundant wait");
+            now = deadline;
+            if (afterWait != null) state.put(afterWait, "1");
+            if (lostEvidence) state.remove("writer_finished");
+            return true;
+        }
         public Map<String, String> status() { return state; }
         public boolean check(String boot) {
             checks++;
@@ -28,6 +38,7 @@ public class BootPolicyTest {
         }
         public boolean start(String boot) {
             starts++;
+            startedAt = now;
             if (verified) {
                 state.put("npu_processor", "running");
                 state.put("module", "loaded");
@@ -42,7 +53,49 @@ public class BootPolicyTest {
         }
     }
 
+    private static Fake thor(long elapsed, boolean evidence) {
+        Fake f = new Fake();
+        f.now = elapsed;
+        f.state.put("model", "AYN Thor");
+        f.state.put("firmware", "Thor_V1.0.0.377_20260206_165408_user");
+        if (evidence) f.state.put("writer_finished", "1");
+        return f;
+    }
+
+    private static void expectTime(Fake f, long expected) throws Exception {
+        f.expect(true, 1, 1);
+        if (f.startedAt != expected) throw new AssertionError("started at " + f.startedAt + ", expected " + expected);
+    }
+
     public static void main(String[] args) throws Exception {
+        thor(69_999, true).expect(false, 0, 0);
+        expectTime(thor(70_000, true), 75_000);
+        expectTime(thor(74_999, true), 75_000);
+        expectTime(thor(82_000, true), 82_000);
+        expectTime(thor(75_000, false), 120_000);
+        expectTime(thor(120_000, false), 120_000);
+        Fake early = thor(80_000, true);
+        early.state.put("writer_finished", "unknown");
+        expectTime(early, 120_000);
+        early = thor(70_000, true);
+        early.lostEvidence = true;
+        expectTime(early, 120_000);
+        early = thor(75_000, false);
+        early.cancelled = true;
+        early.expect(false, 1, 0);
+        for (String key : new String[]{"busy_demo", "busy_test", "npu_processor", "boot", "boot_reason", "selinux"}) {
+            early = thor(75_000, false);
+            early.afterWait = key;
+            early.expect(false, 1, 0);
+        }
+        for (String key : new String[]{"firmware", "model"}) {
+            early = thor(119_999, true);
+            early.state.put(key, "unvalidated");
+            early.expect(false, 0, 0);
+        }
+        early = thor(75_000, true);
+        early.started = false;
+        early.expect(false, 1, 1);
         for (String reason : new String[]{"reboot,userrequested", "shutdown,userrequested", "reboot,shell"}) {
             Fake f = new Fake();
             f.state.put("boot_reason", reason);

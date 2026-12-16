@@ -20,6 +20,7 @@ stop() { say "NOT ON: $*"; exit 1; }
 cdsp() { for q in /sys/class/remoteproc/remoteproc*; do case "$(cat $q/name 2>/dev/null)" in 32300000.*) echo $q ;; esac; done | head -n 1; }
 
 @PREFLIGHT@
+@LOADER@
 [ -n "$out" ] || stop "cannot create a report"
 [ "$(getprop sys.boot_completed)" = 1 ] || stop "Android is still starting"
 boot=$(cut -c1-8 /proc/sys/kernel/random/boot_id)
@@ -27,17 +28,22 @@ boot=$(cut -c1-8 /proc/sys/kernel/random/boot_id)
 case "$boot" in *[!0-9a-f]*) stop "invalid boot ID" ;; esac
 # Android's start-up writes "1" to the NPU loader's start switch once (init.qti.kernel.rc, on early-boot) and waits about a minute for that switch to appear
 # (61 s on the Thor tested). The loader only appears once the NPU does: switched on inside that minute, that write would start the NPU a second time,
-# without recovery on. So wait until it has given up, and in any case until two minutes after the start
-i=0; while pgrep -f '[b]oot_cdsp/boot' > /dev/null 2>&1 && [ $i -lt 120 ]; do sleep 1; i=$((i + 1)); done
-pgrep -f '[b]oot_cdsp/boot' > /dev/null 2>&1 && stop "Android is still starting the NPU's loader: run this again in two minutes"
-up=$(cut -d. -f1 /proc/uptime); [ "$up" -ge 120 ] 2>/dev/null || sleep $((120 - up))
+# without recovery on. Manual callers always wait two minutes. The automatic job already waited in the app, where it can be cancelled.
+if ! automatic_dir "$here"; then
+  i=0; while pgrep -f '[b]oot_cdsp/boot' > /dev/null 2>&1 && [ $i -lt 120 ]; do sleep 1; i=$((i + 1)); done
+  pgrep -f '[b]oot_cdsp/boot' > /dev/null 2>&1 && stop "Android is still starting the NPU's loader: run this again in two minutes"
+  up=$(cut -d. -f1 /proc/uptime); [ "$up" -ge 120 ] 2>/dev/null || sleep $((120 - up))
+fi
 preflight >/dev/null
 case "$result" in
   running) say "ON: the NPU was on already"; exit 0 ;;
   eligible|offline) q=$remote ;;
   *) stop "$reason" ;;
 esac
-[ "$(cut -d. -f1 /proc/uptime)" -ge 120 ] || stop "cannot verify startup delay"
+up=$(cut -d. -f1 /proc/uptime)
+if ! [ "$up" -ge 120 ] 2>/dev/null; then
+  automatic_dir "$here" && [ "$up" -ge 75 ] 2>/dev/null && [ "$result" = eligible ] && writer_finished || stop "cannot verify startup delay"
+fi
 pgrep -f '[b]oot_cdsp/boot' >/dev/null 2>&1
 [ "$?" = 1 ] || stop "cannot confirm the loader has finished"
 umask 077; mkdir -p $H || stop "no room for its notes"

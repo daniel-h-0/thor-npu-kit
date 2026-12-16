@@ -906,7 +906,8 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         if (!canAutomate()) return;
         new AlertDialog.Builder(this).setTitle("Switch on after restart?")
                 .setMessage("After you unlock the device, the kit can run Check and Switch on through AYN’s root service. "
-                        + "It waits at least two minutes from power-on. A refused start can reboot the device. "
+                        + "It waits at least two minutes, or 75 seconds on a supported Thor when Android’s NPU startup has finished. "
+                        + "A refused start can reboot the device. "
                         + "An unexpected restart or failed check turns this option off. Do not combine it with another startup tool.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Enable", (dialog, which) -> {

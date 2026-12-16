@@ -84,15 +84,17 @@ foreach ($n in 'thor-npu-check.sh', 'thor-npu-on.sh', 'thor-npu-test.sh') {
     if (-not (Test-Path -LiteralPath $f)) { throw "dist\$n is missing: build it first (module\pack.py, selftest\pack.py)" }
     $files += Get-Item -LiteralPath $f
 }
-# The asset scripts as they are, except demo.sh (the one that changes anything): the scripts' identity check pasted in, as the packed ones carry it
-$identity = [IO.File]::ReadAllText((Join-Path $repo 'scripts\identity.sh')).TrimEnd("`n")
+# Share the identity and loader checks with the packed scripts.
+$includes = @{ 'demo.sh' = 'identity'; 'status.sh' = 'loader' }
 foreach ($f in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -Filter '*.sh') {
     $t = [IO.File]::ReadAllText($f.FullName)
-    $n = ([regex]::Matches($t, '@IDENTITY@')).Count
-    if ($n -ne [int]($f.Name -eq 'demo.sh')) { throw "$($f.Name): @IDENTITY@ $n times (demo.sh once, the others never)" }
-    if ($n -eq 0) { $files += $f; continue }
+    $include = $includes[$f.Name]
+    $markers = [regex]::Matches($t, '@(IDENTITY|LOADER)@')
+    if (!$include -and !$markers.Count) { $files += $f; continue }
+    if (!$include -or $markers.Count -ne 1 -or $markers[0].Value -cne "@$($include.ToUpperInvariant())@") { throw "Unexpected include in $($f.Name)" }
+    $body = [IO.File]::ReadAllText((Join-Path $repo "scripts\$include.sh")).TrimEnd("`n")
     $g = Join-Path $gen $f.Name
-    [IO.File]::WriteAllText($g, $t.Replace('@IDENTITY@', $identity), [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($g, $t.Replace($markers[0].Value, $body), [Text.UTF8Encoding]::new($false))
     $files += Get-Item -LiteralPath $g
 }
 $files += Get-ChildItem -LiteralPath (Join-Path $repo 'demo\nets') -Filter '*.net'

@@ -51,6 +51,8 @@ Startup is off by default. The device owner can select **Settings → Startup �
 
 On a normal restart, unlock the device and let it finish starting before opening a game. The kit waits at least two minutes from power-on. It runs a fresh Check and can make one activation attempt. It never flashes a partition or installs a startup script. If the kit is already open when the job starts, it skips that boot.
 
+**0.11.1 development build only.** On Thor firmware 1.0.0.377, automatic activation can start after 75 seconds if the Kit verifies that Android has finished its own NPU startup attempt. Without that confirmation it keeps the two-minute wait. Actual timing depends on Android. [Timing checks and test status](../docs/APP.md#startup-timing-in-the-development-build).
+
 Check **Settings → Startup** for the result. A failed or interrupted attempt, firmware change, unrecognized restart reason or missed ten-minute startup window turns the option off when the job runs. Android may defer or suppress the job. If needed, run the steps manually. Turning the option off cancels future starts and leaves a running NPU alone.
 
 The kit's own **Check QNN** and a game's upscaler run in separate processes. A passing check means the kit could use its own libraries. For DroidDeck, check the live backend line under **In-game upscaler**. `FSR4.1-Lite-GPU (no NPU)` indicates GPU fallback even when the preparation badge says Ready.

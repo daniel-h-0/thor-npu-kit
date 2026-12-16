@@ -42,6 +42,10 @@ def source(name: str) -> str:
         if text.count("@PREFLIGHT@") != 1:
             raise ValueError("missing shared preflight")
         text = text.replace("@PREFLIGHT@", (scripts / "preflight.sh").read_text(encoding="utf-8"))
+    if name == "thor-npu-on":
+        if text.count("@LOADER@") != 1:
+            raise ValueError("missing loader check")
+        text = text.replace("@LOADER@", (scripts / "loader.sh").read_text(encoding="utf-8").rstrip("\n"))
     return text
 
 

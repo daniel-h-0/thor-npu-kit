@@ -289,8 +289,49 @@ echo 1 > dump; echo offline > state
 
     KO = b"not a real module\n"
     BOOT = "9c42260a"
+    WRITER = ("[   65.305380] init: Service 'exec 23 (/vendor/bin/init.qti.write.sh /sys/kernel/boot_cdsp/boot 1)' "
+              "(pid 1236) exited with status 1 oneshot service took 60.705002 seconds in background")
 
-    def switch_on(self, setup=None, env="", crcs=None, payload=None):
+    def test_writer_evidence(self):
+        # Both the app and the packed shell use this exact helper. Only the loader switch path is a host fixture.
+        loader = (Path(__file__).resolve().parents[1] / "scripts/loader.sh").read_text(encoding="utf-8")
+        code = loader.replace("loader=/sys/", "loader=./sys/")
+        code += r"""
+getprop() {
+  case "$1" in
+    ro.product.model) echo "$model" ;;
+    ro.build.display.id) echo "$firmware" ;;
+    sys.boot_completed) echo 1 ;;
+    sys.boot.reason) echo reboot,userrequested ;;
+  esac
+}
+pgrep() { return 1; }
+dmesg() { cat ring; return "$read_status"; }
+model='AYN Thor'
+firmware=Thor_V1.0.0.377_20260206_165408_user
+read_status=0
+"""
+        line = self.WRITER
+        for log, change, ok in [
+                ("before\n" + line + "\nafter", "", True),
+                (line.replace("65.305380", "65.22772"), "", True),
+                ("", "", False), (line, "read_status=1", False),
+                (line + "\n" + line, "", False), (line + "\n" + line.replace("status 1", "status 0"), "", False),
+                (line.replace("status 1", "status 0"), "", False),
+                (line.replace("65.305380", "165.305380"), "", False),
+                (line.replace("60.705002", "0.705002"), "", False),
+                (line.replace("boot_cdsp", "boot_adsp"), "", False),
+                (line.replace("/vendor/bin", "/other/bin"), "", False),
+                ("unexpected " + line, "", False), (line, "model='Odin2 Portal'", False),
+                (line, "firmware=unknown", False),
+                (line, "mkdir -p sys/kernel/boot_cdsp; touch sys/kernel/boot_cdsp/boot", False)]:
+            with self.subTest(log=log, change=change):
+                (self.d / "ring").write_bytes((log + "\n").encode())
+                result = self.shell(code + change + "\nwriter_finished\n")
+                self.assertEqual(result.returncode, 0 if ok else 1, result)
+                self.assertEqual(result.stdout + result.stderr, "")
+
+    def switch_on(self, setup=None, env="", crcs=None, payload=None, automatic=False):
         """The packed switch-on run whole, as the launcher runs it (sh -c <script> <packed file>), on a stock Thor's files: past
         boot_completed, the loader's wait and the start-up delay, the preflight with the real kcrc on the vendor's module files, the
         payload's check, crash-dump mode, the module load and the start. Only commands are faked: insmod makes the NPU's processor appear,
@@ -300,18 +341,24 @@ echo 1 > dump; echo offline > state
         text = menu_safe.source(name).replace("@SHA@", hashlib.sha256(self.KO).hexdigest())
         b = base64.b64encode(self.KO if payload is None else payload).decode()
         packed = menu_safe.wrap(name, text, "".join(f"#KO {b[i:i + 100]}\n" for i in range(0, len(b), 100)))
-        (self.d / "packed.sh").write_bytes(packed.encode())
-        code = ANDROID.sub(r".\g<0>", menu_safe.unwrap(packed).replace("/dev/thor-npu-", "./dev/thor-npu-"))
+        folder = "data/user/0/kit/files/boot-run/" if automatic else ""
+        (self.d / folder).mkdir(parents=True, exist_ok=True)
+        (self.d / folder / "packed.sh").write_bytes(packed.encode())
+        # Remap filesystem accesses, but preserve the literal vendor command matched in the kernel log.
+        body = menu_safe.unwrap(packed).replace("/dev/thor-npu-", "./dev/thor-npu-")
+        code = "".join(line if line.startswith('  writer="') else ANDROID.sub(r".\g<0>", line)
+                       for line in body.splitlines(keepends=True)).replace("./data/user/0/", "*/data/user/0/")
         fakes = """id() { echo 0; }
 getprop() { case "$1" in ro.product.manufacturer) echo AYN ;; ro.product.model) echo 'AYN Thor' ;; sys.boot_completed) echo 1 ;;
+ro.build.display.id) echo Thor_V1.0.0.377_20260206_165408_user ;;
 sys.boot.reason) echo "${REASON-reboot}" ;; esac; }
 uname() { echo 5.15.123-android13-8-gabc; }
 getenforce() { echo "${SEL-Permissive}"; }
 chown() { :; }
 chmod() { :; }
 sync() { :; }
-dmesg() { :; }
-pgrep() { return 1; }
+dmesg() { cat ring; }
+pgrep() { return "${PGREP-1}"; }
 sleep() { for s in ./sys/class/remoteproc/remoteproc*/state; do [ "$(cat "$s" 2>/dev/null)" = start ] && [ -z "$STUCK" ] && echo running > "$s"; done; :; }
 insmod() {
   echo "$1 $(sha256sum "$1" | cut -c1-64)" > insmod-called
@@ -348,7 +395,7 @@ insmod() {
         # (sourced by a short sh -c, so that $0 is the packed file, as the launcher has it, and no long argument meets Windows quoting)
         (self.d / "run.sh").write_bytes((env + "\n" + fakes + code).encode())
         before = set(self.d.rglob("*"))
-        r = subprocess.run([sh(), "-c", ". ./run.sh", "packed.sh"], cwd=self.d, text=True, capture_output=True, timeout=120)
+        r = subprocess.run([sh(), "-c", ". ./run.sh", folder + "packed.sh"], cwd=self.d, text=True, capture_output=True, timeout=120)
         left = sorted(p.relative_to(self.d).as_posix() for p in self.d.rglob("*") if p not in before and p.is_file()
                       and p.parts[len(self.d.parts)] != "sys" and p.name != "insmod-called")
 
@@ -357,11 +404,32 @@ insmod() {
             return f.read_text().strip() if f.is_file() else None
 
         q = "sys/class/remoteproc/remoteproc3/"
-        report = read("thor-npu-on.txt")
+        report = read(folder + "thor-npu-on.txt")
         self.assertEqual(r.stdout.strip(), report, "the report holds what was said")
         self.assertEqual(list((self.d / "dev").iterdir()), [], "the lock went with the trap")
         return r, left, {"insmod": read("insmod-called"), "dump": read("sys/module/qcom_dload_mode/parameters/download_mode"),
                          "state": read(q + "state"), "recovery": read(q + "recovery"), "started": read("data/local/thor-npu/started")}
+
+    def test_early_start_needs_current_writer_timeout_and_automatic_context(self):
+        def at(up, log):
+            def setup(write):
+                write("proc/uptime", f"{up}.05 100.0\n")
+                write("ring", log + "\n")
+            return setup
+
+        for up, log, auto, pgrep, success in [
+                (75, self.WRITER, True, 1, True), (74, self.WRITER, True, 1, False),
+                (90, self.WRITER, False, 1, False), (90, "", True, 1, False),
+                (90, self.WRITER, True, 0, False), (90, self.WRITER, True, 2, False),
+                (120, "", True, 1, True), (120, "", True, 0, False)]:
+            with self.subTest(up=up, auto=auto, pgrep=pgrep, evidence=bool(log)):
+                self.setUp()
+                r, _, s = self.switch_on(at(up, log), f"REASON=reboot,shell; PGREP={pgrep}", automatic=auto)
+                self.assertEqual(r.returncode, 0 if success else 1, r)
+                if success:
+                    self.assertEqual((s["state"], s["recovery"], s["started"]), ("running", "enabled", self.BOOT))
+                else:
+                    self.assertEqual((s["insmod"], s["state"], s["started"], s["dump"]), (None, None, None, "1"))
 
     def test_switch_on_starts_a_stock_thors_npu(self):
         r, left, s = self.switch_on()

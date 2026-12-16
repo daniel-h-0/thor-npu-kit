@@ -98,6 +98,15 @@ public final class BootJob extends JobService {
         @Override public long elapsed() { return SystemClock.elapsedRealtime(); }
         @Override public Map<String, String> status() throws Exception { return work.status(); }
 
+        @Override public boolean waitUntil(long deadline) throws InterruptedException {
+            while (!stopped && visible == 0) {
+                long remaining = deadline - elapsed();
+                if (remaining <= 0) return true;
+                Thread.sleep(Math.min(remaining, 400L));
+            }
+            return false;
+        }
+
         @Override public boolean check(String id) throws Exception {
             boot = id;
             return step("check", 120_000L) && work.checkedForBoot(id)

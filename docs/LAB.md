@@ -60,7 +60,7 @@ flashed from a PC. It shows that Qualcomm's signed NPU firmware starts on these 
 
 ## How the runtime route works
 
-1. The script waits until Android's start-up has given up on the NPU's loader (below), and in any case until two minutes after the start.
+1. Manual activation waits until Android's start-up has given up on the NPU's loader (below) and at least two minutes have passed. The app's [experimental automatic timing](APP.md#startup-timing-in-the-development-build) has a separate guard.
 2. `thor_npu.ko` looks up the entry and refuses unless it is exactly the expected one and says "no".
 3. It points that word at "ok" and asks the kernel to create the device. Qualcomm's own driver takes it at once.
 4. The script then starts the NPU's processor, with automatic recovery on.

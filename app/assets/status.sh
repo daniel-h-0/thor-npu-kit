@@ -3,6 +3,7 @@
 # key=value a line; it prints one line.
 cd "${0%/*}" || { echo "status.sh: no folder"; exit 1; }
 v() { tr -d '\000' < "$1" 2>/dev/null | tr '\012' ' ' | sed 's/ *$//'; }
+@LOADER@
 {
   echo "uid=$(id -u)"
   echo "context=$(v /proc/self/attr/current)"
@@ -11,7 +12,11 @@ v() { tr -d '\000' < "$1" 2>/dev/null | tr '\012' ' ' | sed 's/ *$//'; }
   echo "firmware=$(getprop ro.build.display.id)"
   echo "kernel=$(uname -r)"
   echo "boot=$(cut -c1-8 /proc/sys/kernel/random/boot_id)"
-  echo "uptime=$(cut -d. -f1 /proc/uptime)"
+  up=$(cut -d. -f1 /proc/uptime)
+  echo "uptime=$up"
+  if automatic_dir "$PWD" && [ "$up" -ge 70 ] && [ "$up" -lt 120 ] && writer_finished; then
+    echo "writer_finished=1"
+  fi
   echo "boot_reason=$(getprop sys.boot.reason)"
   for n in /proc/device-tree/soc/*cdsp*@32300000 /proc/device-tree/soc/*npu*@32300000; do
     [ -d "$n" ] && echo "npu_entry=$(basename "$n") $(v "$n/status")"
