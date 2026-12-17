@@ -908,7 +908,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                 .setMessage("After you unlock the device, the kit can run Check and Switch on through AYN’s root service. "
                         + "It waits at least two minutes, or 75 seconds on a supported Thor when Android’s NPU startup has finished. "
                         + "A refused start can reboot the device. "
-                        + "An unexpected restart or failed check turns this option off. Do not combine it with another startup tool.")
+                        + "An unexpected restart or failed check turns this option off.\n\n"
+                        + "Use only one tool to start the NPU. You can leave AynRamScript’s RAM autostart on. "
+                        + "Add the Kit to AYN’s App whitelist to protect it from Clear all.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Enable", (dialog, which) -> {
                     if (canAutomate() && !BootJob.enable(this, status.get("boot"))) {
@@ -922,7 +924,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         if (settings != null) {
             if (thor) {
                 boolean enabled = BootJob.enabled(this), ready = canAutomate();
-                String note = BootJob.note(this);
+                String note = BootJob.note(this, status.get("boot"));
                 String hint = enabled ? "Turn off to skip future starts. The current session stays on."
                         : ready ? "Optional. The kit checks compatibility again on each normal restart."
                         : "First complete Check and Switch on in this app on a stock boot.";

@@ -49,11 +49,15 @@ Save your work and close games first, then read the confirmation prompt carefull
 
 Startup is off by default. The device owner can select **Settings → Startup → Switch on the NPU after restart** after switching it on successfully in the app on a stock boot. Confirm the restart risk. Leave this off if another tool or modified boot image manages your NPU.
 
+**Using [AynRamScript 9.2](https://github.com/asa07-salihg/AynRamScript/releases/tag/9.2)?** You can enable its **Autostart** for DroidDeck and the Kit’s **Startup** separately. AynRamScript uses AYN’s `/data/boot_start.sh` for RAM management. The Kit schedules its own Android job and leaves that file alone. Keep the Kit as the only tool that starts the NPU. After a restart, check the RAM script’s notification and the Kit’s **Settings → Startup** result independently.
+
 After a normal restart, unlock the device and leave the Kit closed until startup finishes. The Kit runs a fresh Check and can make one activation attempt. It never flashes a partition or installs a startup script. If the Kit is open when the job starts, it skips that boot.
 
 On Thor firmware 1.0.0.377, the Kit can switch on the NPU as early as **75 seconds after boot** if it confirms that Android’s own startup attempt has ended. Otherwise it waits at least two minutes. Other firmware, Odin2 Portal and manual activation keep the two-minute minimum. Android can schedule the job later. [How the Kit checks startup timing](../docs/APP.md#startup-timing).
 
 Check **Settings → Startup** for the result. A failed or interrupted attempt, firmware change, unrecognized restart reason or missed ten-minute startup window turns the option off when the job runs. Android may defer or suppress the job. If needed, run the steps manually. Turning the option off cancels future starts and leaves a running NPU alone.
+
+If Startup stays on but the NPU stays off, check **AYN Settings → App whitelist**. Add Thor NPU Kit if you use **Clear all**. Open the Kit once if Android has already stopped it, then return home. Leave it closed during the next normal restart. A previous successful start only confirms the boot it ran on.
 
 The kit's own **Check QNN** and a game's upscaler run in separate processes. A passing check means the kit could use its own libraries. For DroidDeck, check the live backend line under **In-game upscaler**. `FSR4.1-Lite-GPU (no NPU)` indicates GPU fallback even when the preparation badge says Ready.
 

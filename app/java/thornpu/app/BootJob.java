@@ -27,8 +27,9 @@ public final class BootJob extends JobService {
         return prefs(c).contains(ARMED);
     }
 
-    static String note(Context c) {
-        return prefs(c).getString(NOTE, "");
+    static String note(Context c, String currentBoot) {
+        SharedPreferences p = prefs(c);
+        return BootPolicy.startupNote(p.getString(NOTE, ""), p.getString(BOOT, null), currentBoot, enabled(c));
     }
 
     static boolean enable(Context c, String boot) {
@@ -82,7 +83,7 @@ public final class BootJob extends JobService {
             if (stopped) return;
             if (result == null) {
                 p.edit().putString(ARMED, Build.FINGERPRINT).putString(BOOT, attempt.boot)
-                        .putString(NOTE, "Last automatic start verified.").apply();
+                        .putString(NOTE, BootPolicy.VERIFIED).apply();
             } else {
                 p.edit().clear().putString(NOTE, result).apply();
             }

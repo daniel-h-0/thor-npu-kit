@@ -68,6 +68,14 @@ public class BootPolicyTest {
     }
 
     public static void main(String[] args) throws Exception {
+        String success = "Last automatic start verified.";
+        if (!BootPolicy.startupNote(success, PREVIOUS, CURRENT, true).contains("whitelist")
+                || !success.equals(BootPolicy.startupNote(success, CURRENT, CURRENT, true))
+                || !"skipped".equals(BootPolicy.startupNote("skipped", PREVIOUS, CURRENT, true))
+                || !BootPolicy.startupNote("", PREVIOUS, CURRENT, true).contains("whitelist")
+                || !"failed".equals(BootPolicy.startupNote("failed", null, CURRENT, false))
+                || !BootPolicy.startupNote("", CURRENT, CURRENT, true).isEmpty())
+            throw new AssertionError("startup note must distinguish this boot from a previous success");
         thor(69_999, true).expect(false, 0, 0);
         expectTime(thor(70_000, true), 75_000);
         expectTime(thor(74_999, true), 75_000);

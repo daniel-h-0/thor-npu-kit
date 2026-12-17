@@ -19,6 +19,35 @@ Implementation reference for the Thor NPU Kit Android app (**0.11.1**, `io.githu
 
 [BootJob](../app/java/thornpu/app/BootJob.java) commits the off state before the first check. [BootPolicy](../app/java/thornpu/app/BootPolicy.java) requires a new boot, a recognized user or shell restart, no competing activation and a fresh stock `eligible` Check. The job uses the same verified Work steps in a separate private directory. A successful exit, the matching boot marker, a loaded module and a running cDSP are required to rearm. A device already running or exposing the processor is left alone. The kit never retries a rejected start.
 
+### Using AynRamScript alongside Startup
+
+[AynRamScript 9.2](https://github.com/asa07-salihg/AynRamScript/releases/tag/9.2)
+uses AYN’s `/data/boot_start.sh` to start a RAM monitor. The Kit leaves that file
+and the monitor alone. Keep a single owner for NPU activation. Both tools can
+run on the same boot without chaining scripts, a custom scheduler or an extra delay.
+
+On one rooted 16 GB Thor with firmware 1.0.0.377 and stock NPU boot configuration,
+the signed Kit 0.11.1 ran beside the 16 GB Plus profile with Autostart on for
+DroidDeck. Times are seconds from kernel boot. The monitor time comes from its
+process start ticks and the DSP time from the kernel’s remoteproc event.
+
+| Consecutive normal restarts | RAM monitor started | Vendor writer exited | DSP ready |
+| --- | ---: | ---: | ---: |
+| First | 5.21 | 65.43 | 93.45 |
+| Second | 5.00 | 65.39 | 79.48 |
+
+Each boot produced one successful Check and activation, a matching boot marker,
+a running processor with recovery enabled and a rearmed job preference. The Kit
+UI stayed closed. A cold DroidDeck launch after the second boot triggered Plus
+while the DSP stayed up. These checks cover startup on this unit, not game stability.
+
+**If the Kit misses a boot.** On that Thor, the Kit had previously been marked
+stopped despite its enabled preference. Android could resolve the boot receiver
+only when stopped packages were included. After adding the Kit to AYN’s App
+whitelist and opening the app once, the receiver resolved normally. The original
+cause of the stopped flag was not established. Settings checks the recorded boot
+against the current one before presenting an earlier success as current.
+
 ### Startup timing
 
 On AYN Thor `Thor_V1.0.0.377_20260206_165408_user` the job can begin its read-only Check after 70 seconds. Switch on can start at 75 seconds only when the Kit confirms that Android's own one-shot cDSP writer timed out. That writer could otherwise see the newly created switch and request a second start. Android can schedule the job later. The ten-minute upper limit stays in effect.

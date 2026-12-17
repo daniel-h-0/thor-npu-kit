@@ -358,7 +358,14 @@ chown() { :; }
 chmod() { :; }
 sync() { :; }
 dmesg() { cat ring; }
-pgrep() { return "${PGREP-1}"; }
+pgrep() {
+  if [ -f processes ]; then
+    [ "$1" = -f ] && [ "$#" = 2 ] || return 2
+    grep -E -e "$2" processes
+  else
+    return "${PGREP-1}"
+  fi
+}
 sleep() { for s in ./sys/class/remoteproc/remoteproc*/state; do [ "$(cat "$s" 2>/dev/null)" = start ] && [ -z "$STUCK" ] && echo running > "$s"; done; :; }
 insmod() {
   echo "$1 $(sha256sum "$1" | cut -c1-64)" > insmod-called
@@ -430,6 +437,34 @@ insmod() {
                     self.assertEqual((s["state"], s["recovery"], s["started"]), ("running", "enabled", self.BOOT))
                 else:
                     self.assertEqual((s["insmod"], s["state"], s["started"], s["dump"]), (None, None, None, "1"))
+
+    def test_automatic_start_alongside_ayn_ram_script(self):
+        # Model the 9.2 Plus hook and process list, without downloading or running third-party code.
+        ram = "sh /data/local/tmp/dropcache_body.sh plus"
+        files = {"data/boot_start.sh": ram + " > /dev/null 2>&1 &\n",
+                 "data/local/tmp/dropcache.lock/pid": "4321\n",
+                 "data/local/tmp/dropcache.conf": "APPS=com.droiddeck.launcher\nAUTOSTART=on\n"}
+        writer = "/vendor/bin/init.qti.write.sh /sys/kernel/boot_cdsp/boot 1\n"
+        for up, live in [(75, False), (120, False), (120, True)]:
+            with self.subTest(uptime=up, live_writer=live):
+                self.setUp()
+
+                def setup(write):
+                    for path, data in files.items():
+                        write(path, data)
+                    write("proc/uptime", f"{up}.05 100.0\n")
+                    write("ring", self.WRITER + "\n")
+                    write("processes", ram + "\naynramscript_status\n" + (writer if live else ""))
+
+                r, _, s = self.switch_on(setup, "REASON=reboot,userrequested", automatic=True)
+                self.assertEqual(r.returncode, 1 if live else 0, r)
+                if live:
+                    self.assertIsNone(s["insmod"])
+                    self.assertIsNone(s["started"])
+                else:
+                    self.assertEqual((s["state"], s["recovery"], s["started"]), ("running", "enabled", self.BOOT))
+                for path, data in files.items():
+                    self.assertEqual((self.d / path).read_bytes(), data.encode())
 
     def test_switch_on_starts_a_stock_thors_npu(self):
         r, left, s = self.switch_on()

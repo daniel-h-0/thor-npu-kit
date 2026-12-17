@@ -7,8 +7,17 @@ final class BootPolicy {
     static final long NORMAL = 120_000L;
     static final long EARLY_START = 75_000L;
     static final long LATEST = 600_000L;
+    static final String VERIFIED = "Last automatic start verified.";
 
     private BootPolicy() {}
+
+    // A stopped package can miss BOOT_COMPLETED entirely. Its last success then belongs to an older boot.
+    static String startupNote(String saved, String previous, String current, boolean enabled) {
+        if (!enabled || (!saved.isEmpty() && !VERIFIED.equals(saved)) || current == null
+                || !current.matches("[0-9a-f]{8}") || current.equals(previous))
+            return saved;
+        return "No automatic start confirmed this boot. Check AYN’s App whitelist and leave the Kit closed during startup.";
+    }
 
     // The job can look for the vendor writer's exit before it is allowed to start the DSP.
     static long checkFrom(String model, String firmware) {
