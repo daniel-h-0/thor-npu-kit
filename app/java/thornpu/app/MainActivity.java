@@ -834,7 +834,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         card.addView(fallback);
 
         addStep(c, card, 1, "check", "Check", "Reads this Thor. Changes nothing.", "Run");
-        addStep(c, card, 2, "on", "Switch on", "Starts the NPU until the next restart. Settings > Startup can repeat it after a restart.", "Switch on");
+        addStep(c, card, 2, "on", "Switch on", "Starts the NPU until the next restart. Startup, in the Settings tab, can repeat it after a restart.", "Switch on");
         StepView test = addStep(c, card, 3, "test", "Self-test", "About a minute. Changes nothing.", "Run");
         LinearLayout dll = Ui.row(c);
         dll.setPadding(0, Ui.dp(c, 6), 0, 0);
@@ -1161,8 +1161,9 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         if (!"loaded".equals(status.get("module"))) {
             return "The NPU is on.";
         }
-        return BootJob.enabled(this) ? "The NPU is on. Settings > Startup is set to switch it on after a restart."
-                : "The NPU is on. Settings > Startup can switch it on after a restart.";
+        // ("the Settings tab": this card's own notes name Thor settings too, which is another place)
+        return BootJob.enabled(this) ? "The NPU is on. Startup, in the Settings tab, is set to switch it on after a restart."
+                : "The NPU is on. Startup, in the Settings tab, can switch it on after a restart.";
     }
 
     /**

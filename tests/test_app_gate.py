@@ -175,7 +175,9 @@ class AppGate(unittest.TestCase):
             self.assertIn(busy, waits)
 
     def test_switch_on_says_where_the_start_after_a_restart_is_set(self):
-        self.assertIn('"Starts the NPU until the next restart. Settings > Startup can repeat it after a restart."', self.main)
+        # by the tab's name: "Settings" alone could be read as Thor settings, which this card names too
+        self.assertIn('"Starts the NPU until the next restart. Startup, in the Settings tab, can repeat it after a restart."', self.main)
+        self.assertNotIn("Settings > Startup", self.main)
         self.assertIn("on.setNote(npuOn() ? onNote() : ", body(self.main, "private void renderSteps()"))
         # only for an NPU the kit's own module started: one that something else starts is left to that
         self.assertEqual(first_statement(self.main, "private String onNote()"), 'if (!"loaded".equals(status.get("module"))) {')
