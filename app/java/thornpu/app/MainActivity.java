@@ -834,7 +834,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         card.addView(fallback);
 
         addStep(c, card, 1, "check", "Check", "Reads this Thor. Changes nothing.", "Run");
-        addStep(c, card, 2, "on", "Switch on", "Starts the NPU until the next restart.", "Switch on");
+        addStep(c, card, 2, "on", "Switch on", "Starts the NPU until the next restart. Settings > Startup can repeat it after a restart.", "Switch on");
         StepView test = addStep(c, card, 3, "test", "Self-test", "About a minute. Changes nothing.", "Run");
         LinearLayout dll = Ui.row(c);
         dll.setPadding(0, Ui.dp(c, 6), 0, 0);
@@ -896,8 +896,27 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private boolean canAutomate() {
         if (!thor || !rootOk() || BootJob.busy || running != null || demoOn || deviceBusy
                 || !getSystemService(android.os.UserManager.class).isSystemUser()) return false;
+        return startConfirmed();
+    }
+
+    /** This app's own Switch on of this boot ended well, and the NPU it started is running. */
+    private boolean startConfirmed() {
         String[] start = work.started("on");
         return start != null && BootPolicy.confirmed(status, start[0], Work.exitCode(work.log("on")));
+    }
+
+    /** What is at work now that the Startup switch waits for (as canAutomate() does), or null. */
+    private String startupWaits() {
+        if (running != null) {
+            return "A step is at work. This option waits for it.";
+        }
+        if (demoOn) {
+            return "A live demo is running" + (dual ? " on the upper screen" : "") + ". Stop it first.";
+        }
+        if (deviceBusy) {
+            return "This device has a question out to the NPU" + (dual ? " on the upper screen" : "") + ". This option waits for its answer.";
+        }
+        return null;
     }
 
     @Override public void automaticStart(boolean on) {
@@ -931,7 +950,8 @@ public final class MainActivity extends Activity implements SettingsView.Actions
                 String note = BootJob.note(this, status.get("boot"));
                 String hint = enabled ? "Turn off to skip future starts. The current session stays on."
                         : ready ? "Optional. The kit checks compatibility again on each normal restart."
-                        : "First complete Check and Switch on in this app on a stock boot.";
+                        : BootPolicy.lockedHint(statusRead, rootOk(), getSystemService(android.os.UserManager.class).isSystemUser(),
+                                startConfirmed(), startupWaits());
                 settings.setAutomatic(enabled, !BootJob.busy && (enabled || ready),
                         BootJob.busy ? "Checking this boot…" : note.isEmpty() ? hint : note + " " + hint);
             }
@@ -1102,7 +1122,7 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         on.button.setEnabled(checked && permissive && !npuOn() && !status.containsKey("busy_on"));
         test.button.setEnabled(ok && npuOn() && !status.containsKey("busy_test"));
         check.setNote(statusRead && !rootOk() ? "Needs the root service." : null);
-        on.setNote(npuOn() ? "The NPU is on." : !ok ? null : !permissive ? "Needs Force SELinux off." : !checked ? "Run Check first (once after every restart)." : null);
+        on.setNote(npuOn() ? onNote() : !ok ? null : !permissive ? "Needs Force SELinux off." : !checked ? "Run Check first (once after every restart)." : null);
         test.setNote(rootOk() && !npuOn() ? "Switch the NPU on first." : null);
         if (!thor) {
             for (StepView v : steps.values()) {
@@ -1131,6 +1151,18 @@ public final class MainActivity extends Activity implements SettingsView.Actions
         dllChoose.setEnabled(thor && !"test".equals(running));   // (off the Thor nothing would read it)
         dllRemove.setVisibility(dll ? View.VISIBLE : View.GONE);
         dllRemove.setEnabled(!"test".equals(running));
+    }
+
+    /**
+     * Under Switch on while the NPU is on: where the start after a restart is set. Only for an NPU the kit's own module started: one that
+     * something else starts is left to that.
+     */
+    private String onNote() {
+        if (!"loaded".equals(status.get("module"))) {
+            return "The NPU is on.";
+        }
+        return BootJob.enabled(this) ? "The NPU is on. Settings > Startup is set to switch it on after a restart."
+                : "The NPU is on. Settings > Startup can switch it on after a restart.";
     }
 
     /**

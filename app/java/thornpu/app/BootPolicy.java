@@ -19,6 +19,17 @@ final class BootPolicy {
         return "No automatic start confirmed this boot. Check AYN’s App whitelist and leave the Kit closed during startup.";
     }
 
+    /**
+     * Under the Startup switch while it is off and locked: what unlocks it. The lasting reason comes first. What is at work now (busy: a
+     * step, a live demo or a question to the NPU, or null) is named only once this boot's start is confirmed: until then its end unlocks nothing.
+     */
+    static String lockedHint(boolean stateRead, boolean root, boolean systemUser, boolean confirmed, String busy) {
+        if (!stateRead) return "Reading device state...";
+        if (!root) return "Needs the root service.";
+        if (!systemUser) return "For the device's main user only.";
+        return confirmed && busy != null ? busy : "First complete Check and Switch on in this app on a stock boot.";
+    }
+
     // The job can look for the vendor writer's exit before it is allowed to start the DSP.
     static long checkFrom(String model, String firmware) {
         return "AYN Thor".equals(model) && "Thor_V1.0.0.377_20260206_165408_user".equals(firmware)

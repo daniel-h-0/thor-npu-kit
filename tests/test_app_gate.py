@@ -34,6 +34,10 @@ def joined(java):
     return re.sub(r'"\s*\+\s*"', "", java)
 
 
+def one_line(java):
+    return " ".join(java.split())
+
+
 @unittest.skipUnless(sh(), "POSIX shell required")
 class DemoScript(unittest.TestCase):
     """app/assets/demo.sh as app/build.ps1 packs it (scripts/identity.sh pasted in for @IDENTITY@): off the Thor its one line, before it
@@ -152,6 +156,30 @@ class AppGate(unittest.TestCase):
         self.assertLess(job.index("p.edit().clear().putString(NOTE, problem).commit()"), job.index("BootPolicy.run("))
         self.assertIn("work.checkedForBoot(id)", job)
         self.assertIn("jobFinished(params, false)", job)
+
+    def test_the_startup_switch_unlocks_as_before(self):
+        # the line under a locked switch names what unlocks it (BootPolicy.lockedHint); what unlocks it stays one place, unchanged
+        self.assertEqual(one_line(body(self.main, "private boolean canAutomate()")),
+                         "if (!thor || !rootOk() || BootJob.busy || running != null || demoOn || deviceBusy "
+                         "|| !getSystemService(android.os.UserManager.class).isSystemUser()) return false; return startConfirmed();")
+        self.assertEqual(one_line(body(self.main, "private boolean startConfirmed()")),
+                         'String[] start = work.started("on"); '
+                         'return start != null && BootPolicy.confirmed(status, start[0], Work.exitCode(work.log("on")));')
+        settings = body(self.main, "private void renderSettings()")
+        self.assertIn("ready = canAutomate();", settings)
+        self.assertIn("settings.setAutomatic(enabled, !BootJob.busy && (enabled || ready),", settings)
+        self.assertIn("startConfirmed(), startupWaits());", settings)
+        # each thing at work that locks the switch has its sentence
+        waits = body(self.main, "private String startupWaits()")
+        for busy in ("if (running != null) {", "if (demoOn) {", "if (deviceBusy) {"):
+            self.assertIn(busy, waits)
+
+    def test_switch_on_says_where_the_start_after_a_restart_is_set(self):
+        self.assertIn('"Starts the NPU until the next restart. Settings > Startup can repeat it after a restart."', self.main)
+        self.assertIn("on.setNote(npuOn() ? onNote() : ", body(self.main, "private void renderSteps()"))
+        # only for an NPU the kit's own module started: one that something else starts is left to that
+        self.assertEqual(first_statement(self.main, "private String onNote()"), 'if (!"loaded".equals(status.get("module"))) {')
+        self.assertIn("BootJob.enabled(this) ? ", body(self.main, "private String onNote()"))
 
 
 class DemoPages(unittest.TestCase):

@@ -25,7 +25,7 @@ Check your **AYN Thor** or **AYN Odin2 Portal** Hexagon NPU, enable it for the c
 | Upper screen (1080 × 1920) | Lower screen (1080 × 1240) |
 |---|---|
 | Status bar (NPU state, firmware, uptime, **Refresh**) | **Steps** — Check, Switch on, Self-test |
-| **Results** — live step logs, visual scores, saved reports | **Settings** — Use both screens, Save to Download, About, Licences |
+| **Results** — live step logs, visual scores, saved reports | **Settings** — Use both screens, [Startup](#optional-startup), Save to Download, About, Licences |
 | **Frame generation** & **Upscaling** — [live NPU demos](#live-demos) | Confirmations stay on the lower screen; file picker and full reports open on the upper screen |
 | **This device** — [rootless chip & DSP inspection](#this-device) | |
 | **Contribute** — [opt-in anonymized dataset submission](#contribute-anonymous-results) | |
@@ -47,7 +47,7 @@ Save your work and close games first, then read the confirmation prompt carefull
 
 #### Optional startup
 
-Startup is off by default. The device owner can select **Settings → Startup → Switch on the NPU after restart** after switching it on successfully in the app on a stock boot. Confirm the restart risk. Leave this off if another tool or modified boot image manages your NPU.
+Startup is off by default. The device owner can select **Settings → Startup → Switch on the NPU after restart** after switching it on successfully in the app on a stock boot. Confirm the restart risk. Leave this off if another tool or modified boot image manages your NPU. While a step, a live demo or a **This device** question is at work, the switch can't be turned on; the line under it says what it waits for.
 
 **Using [AynRamScript 9.2](https://github.com/asa07-salihg/AynRamScript/releases/tag/9.2)?** You can enable its **Autostart** for DroidDeck and the Kit’s **Startup** separately. AynRamScript uses AYN’s `/data/boot_start.sh` for RAM management. The Kit schedules its own Android job and leaves that file alone. Keep the Kit as the only tool that starts the NPU. After a restart, check the RAM script’s notification and the Kit’s **Settings → Startup** result independently.
 
@@ -146,6 +146,7 @@ Read the full details in **[Privacy, Anonymization & Public Dataset Policy](../d
 | **No root access** | The app can't reach AYN's root service. Turn **Force SELinux** off in Thor settings, then tap **Refresh**. *(While off, any installed app can use that root service—[install only apps you trust](../README.md#before-you-run-anything).)* |
 | **Switch on unavailable** | Read the inline note: run **Check** once after every reboot, make sure **Force SELinux** is off, or verify the NPU isn't already running. |
 | **A demo stops when you leave its tab or the app** | Expected. **Frame generation** and **Upscaling** are [live demos](#live-demos) that run only while their tab is open. Only the demo stops: the status bar still shows **NPU on**. To have the NPU switched on after a restart, use [**Settings → Startup**](#optional-startup). |
+| **Startup switch is greyed out** | Read the line under it. It needs a successful **Check** and **Switch on** in the app since the last restart, and it waits while a step, a live demo or a **This device** question is at work. |
 | **Unexpected restart** | Save any available report and pause testing; the next Switch on attempt may warn about the previous boot (once, after a restart nobody asked for). |
 | **Step appears stuck** | Tap **Refresh** and inspect the log. Monitoring timeouts stop UI tracking without killing detached root jobs; stale `/dev` locks clear on reboot. |
 | **No picture in Self-test** | Inspect the report for a skipped/failed frame test and verify your selected `Lossless.dll`. Vector and tensor tests still run independently. |

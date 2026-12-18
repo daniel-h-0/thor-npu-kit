@@ -76,6 +76,15 @@ public class BootPolicyTest {
                 || !"failed".equals(BootPolicy.startupNote("failed", null, CURRENT, false))
                 || !BootPolicy.startupNote("", CURRENT, CURRENT, true).isEmpty())
             throw new AssertionError("startup note must distinguish this boot from a previous success");
+        String first = "First complete Check and Switch on in this app on a stock boot.", demo = "A live demo is running. Stop it first.";
+        if (!demo.equals(BootPolicy.lockedHint(true, true, true, true, demo))
+                || !first.equals(BootPolicy.lockedHint(true, true, true, false, demo))
+                || !first.equals(BootPolicy.lockedHint(true, true, true, false, null))
+                || !first.equals(BootPolicy.lockedHint(true, true, true, true, null))
+                || !"Reading device state...".equals(BootPolicy.lockedHint(false, false, false, false, demo))
+                || !"Needs the root service.".equals(BootPolicy.lockedHint(true, false, false, true, demo))
+                || !"For the device's main user only.".equals(BootPolicy.lockedHint(true, true, false, true, demo)))
+            throw new AssertionError("a locked Startup switch must name what unlocks it, the lasting reason before a passing one");
         thor(69_999, true).expect(false, 0, 0);
         expectTime(thor(70_000, true), 75_000);
         expectTime(thor(74_999, true), 75_000);
