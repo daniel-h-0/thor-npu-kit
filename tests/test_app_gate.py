@@ -29,6 +29,11 @@ def first_statement(text, signature):
     return body(text, signature).strip().split("\n", 1)[0].strip()
 
 
+def joined(java):
+    """Java source with the string literals that are added up across lines read as one."""
+    return re.sub(r'"\s*\+\s*"', "", java)
+
+
 @unittest.skipUnless(sh(), "POSIX shell required")
 class DemoScript(unittest.TestCase):
     """app/assets/demo.sh as app/build.ps1 packs it (scripts/identity.sh pasted in for @IDENTITY@): off the Thor its one line, before it
@@ -147,6 +152,45 @@ class AppGate(unittest.TestCase):
         self.assertLess(job.index("p.edit().clear().putString(NOTE, problem).commit()"), job.index("BootPolicy.run("))
         self.assertIn("work.checkedForBoot(id)", job)
         self.assertIn("jobFinished(params, false)", job)
+
+
+class DemoPages(unittest.TestCase):
+    """The two demo tabs say what they are: a user took their Start for the switch that turns frame generation on in games, and the stop on
+    leaving the tab for a fault. These read the source, as the tests above do."""
+
+    def setUp(self):
+        self.page = (APP / "DemoPage.java").read_text(encoding="utf-8")
+        self.main = (APP / "MainActivity.java").read_text(encoding="utf-8")
+
+    def test_each_page_says_that_it_is_a_demo(self):
+        self.assertIn('kind == DemoLink.FG ? "Frame generation demo" : "Neural upscaling demo"', self.page)
+        self.assertIn('"This demo runs only while this tab is open and changes nothing in your games."', self.page)
+        shown = joined(body(self.page, "void render()"))
+        self.assertIn('start.setText(on ? "Stop demo" : "Start demo");', shown)
+        # the empty stage, for either kind: where a game gets the feature, and that the demo switches nothing on there
+        for games in ("In your games, frame generation comes from the app that runs them, if that app supports the NPU.",
+                      "In your games, NPU upscaling comes from the app that runs them, if that app supports it."):
+            self.assertIn(games + " This demo switches nothing on there.", shown)
+
+    def test_a_demo_the_app_stopped_says_what_for(self):
+        self.assertEqual(body(self.main, "private void showTabs()").count("Page.stop(DemoPage.LEFT_TAB);"), 2)
+        self.assertEqual(body(self.main, "private void stopDemos()").count("Page.stop(DemoPage.LEFT_APP);"), 2)
+        self.assertEqual(self.main.count("Page.stop("), 4)   # (no stop of the activity's without its reason)
+        # a page with no demo running keeps what it shows: the activity stops both pages at every change of tab
+        self.assertEqual(first_statement(self.page, "void stop(String why)"), "if (session == null) {")
+        # with both screens every return to the app builds new pages: the reason goes to them, and a demo that the rebuild itself stops is told
+        upper = body(self.main, "private void upperPage()")
+        for p in ("fg", "up"):
+            self.assertLess(upper.index(p + "Page.handOver()"), upper.index(p + "Page = new DemoPage("))
+            self.assertLess(upper.index(p + "Page = new DemoPage("), upper.index(p + "Page.told(" + p + "Left);"))
+        self.assertIn("return session != null ? LEFT_LAYOUT : left;", body(self.page, "String handOver()"))
+        # the next start clears it first
+        self.assertEqual(first_statement(self.page, "private void begin()"), "left = null;")
+        # said on the stage, which is in sight wherever the column beside it is scrolled to; the sentence says what the stop did, not what
+        # state the NPU is in now, and a reason why no start is possible now comes before it
+        shown = body(self.page, "void render()")
+        self.assertIn('String first = left != null ? "Stopped when " + left + ". Only the demo stopped: the NPU was left on."', shown)
+        self.assertIn('placeholder.setText(why != null ? why : first + "\\n\\n" + (', shown)
 
 
 if __name__ == "__main__":

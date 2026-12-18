@@ -399,8 +399,12 @@ public final class MainActivity extends Activity implements SettingsView.Actions
     private void upperPage() {
         header = new HeaderView(this, v -> readStatus());
         results = new ResultsView(this);
+        // (what the pages being replaced have to say about a demo the app stopped: with both screens they are rebuilt at every return to the app)
+        String fgLeft = fgPage == null ? null : fgPage.handOver(), upLeft = upPage == null ? null : upPage.handOver();
         fgPage = new DemoPage(this, DemoLink.FG, this);
         upPage = new DemoPage(this, DemoLink.UP, this);
+        fgPage.told(fgLeft);
+        upPage.told(upLeft);
         device = new DeviceView(this, this);
         contribute = new ContributeView(this, this);
         shownTest = -1;
@@ -491,19 +495,19 @@ public final class MainActivity extends Activity implements SettingsView.Actions
             }
         }
         if (fgPage != null && up != 1) {
-            fgPage.stop();
+            fgPage.stop(DemoPage.LEFT_TAB);
         }
         if (upPage != null && up != 2) {
-            upPage.stop();
+            upPage.stop(DemoPage.LEFT_TAB);
         }
     }
 
     private void stopDemos() {
         if (fgPage != null) {
-            fgPage.stop();
+            fgPage.stop(DemoPage.LEFT_APP);
         }
         if (upPage != null) {
-            upPage.stop();
+            upPage.stop(DemoPage.LEFT_APP);
         }
     }
 

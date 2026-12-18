@@ -83,6 +83,8 @@ The kit's own **Check QNN** and a game's upscaler run in separate processes. A p
 
 Both demos require the NPU to be **on** (current boot) with no step running. Leaving the tab or app automatically stops the demo and cleans up its short-lived root helper.
 
+The two tabs are demos inside the Kit. Starting one switches nothing on in your games, and stopping one leaves the NPU on. A game gets NPU frame generation or upscaling from the app that runs it, if that app supports the NPU. To have the NPU switched on after a restart, see [Optional startup](#optional-startup).
+
 ### Frame generation
 
 Draws a moving 1080p scene at the screen's rate ÷ multiplier, sends each pair of game frames to the NPU for LSFG optical flow (using the `Lossless.dll` selected under Self-test), and blends intermediate frames on the GPU. *(First launch with a new DLL takes up to a minute to prepare the engine.)*
@@ -143,6 +145,7 @@ Read the full details in **[Privacy, Anonymization & Public Dataset Policy](../d
 |---|---|
 | **No root access** | The app can't reach AYN's root service. Turn **Force SELinux** off in Thor settings, then tap **Refresh**. *(While off, any installed app can use that root service—[install only apps you trust](../README.md#before-you-run-anything).)* |
 | **Switch on unavailable** | Read the inline note: run **Check** once after every reboot, make sure **Force SELinux** is off, or verify the NPU isn't already running. |
+| **A demo stops when you leave its tab or the app** | Expected. **Frame generation** and **Upscaling** are [live demos](#live-demos) that run only while their tab is open. Only the demo stops: the status bar still shows **NPU on**. To have the NPU switched on after a restart, use [**Settings → Startup**](#optional-startup). |
 | **Unexpected restart** | Save any available report and pause testing; the next Switch on attempt may warn about the previous boot (once, after a restart nobody asked for). |
 | **Step appears stuck** | Tap **Refresh** and inspect the log. Monitoring timeouts stop UI tracking without killing detached root jobs; stale `/dev` locks clear on reboot. |
 | **No picture in Self-test** | Inspect the report for a skipped/failed frame test and verify your selected `Lossless.dll`. Vector and tensor tests still run independently. |

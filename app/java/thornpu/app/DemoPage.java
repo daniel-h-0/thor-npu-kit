@@ -24,6 +24,10 @@ import java.nio.ByteBuffer;
  * ready (the first frame-generation start converts the user's Lossless.dll, up to a minute) and removed when the demo ends. A demo runs only while
  * its page is shown: leaving the tab, the app or the screen layout, or starting a step, stops it (the host calls stop()).
  *
+ * The page says that it is a demo (its title, its button, the line under the title, the text on the empty stage) and, after the host stopped a
+ * running one, on that stage why: a user took Start for the switch that turns frame generation on in games, and the stop on leaving the tab
+ * for a fault.
+ *
  * Frame generation: a scene drawn as a game at the screen's rate divided by the multiplier, and the frames between made from the motion the NPU
  * finds (LSFG's flow, from the user's Lossless.dll). Upscaling: the scene drawn at 960x540, doubled by a network on the NPU.
  */
@@ -41,6 +45,10 @@ final class DemoPage extends LinearLayout {
         QnnCheck qnnResult();
     }
 
+    /** What the host stopped a running demo for (stop(String)): the end of "Stopped when ...". */
+    static final String LEFT_TAB = "you opened another tab", LEFT_APP = "you left the app or the screen went off",
+            LEFT_LAYOUT = "the screen layout changed";
+
     private static final String[] FG_MODES = {"Generated", "Game rate", "Every refresh"};
     private static final int[] MULTS = {2, 3, 4};
 
@@ -56,6 +64,7 @@ final class DemoPage extends LinearLayout {
     // the choices (kept while the page lives, so a new start begins with them)
     private int fgMode = FgRenderer.GENERATED, mult = 2, net, view = UpRenderer.SPLIT, zoom = 1;
     private boolean mark, paused;
+    private String left;   // (what the host stopped the last run for, a LEFT_ text, until the next start; null: nothing to tell)
 
     // the run
     private DemoSession session;
@@ -109,18 +118,19 @@ final class DemoPage extends LinearLayout {
 
         LinearLayout controls = Ui.column(c);
         LinearLayout head = Ui.row(c);
-        head.addView(Ui.text(c, kind == DemoLink.FG ? "Frame generation on the NPU" : "Neural upscaling on the NPU", 17, Ui.TEXT, true), Ui.weight(1));
+        head.addView(Ui.text(c, kind == DemoLink.FG ? "Frame generation demo" : "Neural upscaling demo", 17, Ui.TEXT, true), Ui.weight(1));
         state = Ui.chip(c, "", Ui.DIM);
         state.setVisibility(GONE);
         head.addView(state);
         controls.addView(head);
+        controls.addView(Ui.text(c, "This demo runs only while this tab is open and changes nothing in your games.", 13, Ui.TEXT, false), Ui.wide(c, 4));
         controls.addView(Ui.text(c, kind == DemoLink.FG
                 ? "A scene drawn as a game at the screen's rate divided by the multiplier; the frames between come from the motion the NPU finds "
                         + "(LSFG's flow, from your Lossless.dll). A late answer shows the game frame again, never a frame made on the GPU."
                 : "A scene drawn at 960x540 (each pixel the mean of four, as a game drawn smaller with its own antialiasing), doubled to 1920x1080 by "
                         + "a network on the NPU, beside a plain bilinear doubling and the scene drawn at 1920x1080.",
                 12, Ui.DIM, false), Ui.wide(c, 4));
-        start = Ui.primary(c, "Start", v -> {
+        start = Ui.primary(c, "Start demo", v -> {
             if (session == null) {
                 begin();
             } else {
@@ -269,15 +279,22 @@ final class DemoPage extends LinearLayout {
     /** Puts the page's own state on screen (and, stopped, whether a start is possible now). */
     void render() {
         boolean on = session != null;
-        start.setText(on ? "Stop" : "Start");
+        start.setText(on ? "Stop demo" : "Start demo");
         String why = on ? null : host.blocked(kind);
         start.setEnabled(on || why == null);
         if (!on) {
-            placeholder.setText(why != null ? why : kind == DemoLink.FG
-                    ? "Start runs the scene and asks the NPU for the motion between its frames. The first start after a new Lossless.dll prepares the "
-                            + "engine first (up to a minute)."
-                    : "Start prepares the chosen network on Qualcomm's QNN runtime, which the app carries (under a second), and runs the scene "
-                            + "through it.");
+            // (the stage is in sight wherever the column beside it is scrolled to: the readout is at that column's lower end)
+            String first = left != null ? "Stopped when " + left + ". Only the demo stopped: the NPU was left on."
+                    : kind == DemoLink.FG
+                    ? "Start demo runs the scene and asks the NPU for the motion between its frames. The first start after a new Lossless.dll "
+                            + "prepares the engine first (up to a minute)."
+                    : "Start demo prepares the chosen network on Qualcomm's QNN runtime, which the app carries (under a second), and runs the "
+                            + "scene through it.";
+            placeholder.setText(why != null ? why : first + "\n\n" + (kind == DemoLink.FG
+                    ? "In your games, frame generation comes from the app that runs them, if that app supports the NPU. This demo switches "
+                            + "nothing on there."
+                    : "In your games, NPU upscaling comes from the app that runs them, if that app supports it. This demo switches nothing on "
+                            + "there."));
             placeholder.setVisibility(VISIBLE);
         }
         if (mults != null) {
@@ -299,6 +316,7 @@ final class DemoPage extends LinearLayout {
 
     /** Starts the demo: the helper first, the picture once it is ready. */
     private void begin() {
+        left = null;
         String why = host.blocked(kind);
         if (why != null) {
             setNote(why);
@@ -444,6 +462,32 @@ final class DemoPage extends LinearLayout {
             s.stop();   // (ended() follows on the session's thread; finish() then finds session already cleared)
         }
         finish(null);
+    }
+
+    /** The host stops the demo, and the page says what for (a LEFT_ text). A page with no demo running stays as it is. */
+    void stop(String why) {
+        if (session == null) {
+            return;   // (the host stops both pages at every change of tab, running or not)
+        }
+        stop();
+        told(why);
+    }
+
+    /** Says on the empty stage what the host stopped the page's demo for, until the next start (null: nothing to say). */
+    void told(String why) {
+        left = why;
+        if (why != null && session == null) {
+            setState("Stopped", Ui.DIM);
+        }
+        render();
+    }
+
+    /**
+     * What the page that replaces this one in a rebuilt layout has to say (told()): a demo still running here stops with this page, and a
+     * reason already on it goes along. With both screens every return to the app builds new pages. Nothing is kept beyond the process.
+     */
+    String handOver() {
+        return session != null ? LEFT_LAYOUT : left;
     }
 
     /** The demo ended (why == null: stopped): the picture goes, the last readout stays. */
