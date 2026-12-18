@@ -484,7 +484,8 @@ final class DemoPage extends LinearLayout {
 
     /**
      * What the page that replaces this one in a rebuilt layout has to say (told()): a demo still running here stops with this page, and a
-     * reason already on it goes along. With both screens every return to the app builds new pages. Nothing is kept beyond the process.
+     * reason already on it goes along. With both screens every return to the app builds new pages. The reason lives with the activity and
+     * is stored nowhere: it is gone once the app is closed (Back) or its process ends.
      */
     String handOver() {
         return session != null ? LEFT_LAYOUT : left;
